@@ -2372,6 +2372,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			GC_LobbyPlayerController voiceController = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
 			if (voiceController)
 				voiceController.RevokeLobbyAdminVoice();
+			string activeRoom = m_VoiceState.GetPriorityRoom(playerId);
+			if (!activeRoom.IsEmpty() && (activeRoom == GC_LobbyVoiceState.ADMIN_BROADCAST || !IsPrioritySpeaker(playerId)))
+				ReleaseLobbyVoiceTransmission(playerId);
 		}
 		QueuePlayerRolePresentation(playerId, roleFlags);
 		Rpc(RpcDo_PlayerRoleChanged, playerId, roleFlags);
@@ -4032,10 +4035,10 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		}
 
 		if (priorityControl)
-			assignment.SetPrioritySpeaker(enabled, IsVoiceCommander(targetId));
+			assignment.SetPrioritySpeaker(enabled, HasAutomaticVoicePriority(targetId));
 		else
 			assignment.SetAdminMuted(enabled);
-		if (assignment.IsAdminMuted() || (!enabled && priorityControl && GetAuthorizedPriorityRoom(targetId) != m_VoiceState.GetPriorityRoom(targetId)))
+		if (assignment.IsAdminMuted() || (priorityControl && !enabled && !IsAdminBroadcasting(targetId)))
 			ReleaseLobbyVoiceTransmission(targetId);
 		PublishVoiceAssignment(assignment);
 		GC_AdminActionLogger.Log(requesterId, action, target, "applied", targetId, expectedIdentity);
@@ -4068,6 +4071,12 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	protected bool HasAutomaticVoicePriority(int playerId)
+	{
+		return SCR_Global.IsAdmin(playerId) || IsVoiceCommander(playerId);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	//! T and Caps Lock share the speaker grant. G always requires admin login.
 	protected bool HasVoicePriority(GC_VoiceChannelAssignment assignment, int slot)
 	{
@@ -4075,11 +4084,11 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			return SCR_Global.IsAdmin(assignment.GetPlayerId());
 		if (slot != GC_LobbyRadio.FACTION && slot != GC_LobbyRadio.CHAT)
 			return false;
-		return assignment.HasManualPriority() || (!assignment.IsCommanderPriorityDisabled() && IsVoiceCommander(assignment.GetPlayerId()));
+		return assignment.HasManualPriority() || (!assignment.IsAutomaticPriorityDisabled() && HasAutomaticVoicePriority(assignment.GetPlayerId()));
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! The admin toggle covers manual grants and the CO default.
+	//! The same toggle controls manual grants and the admin/CO default.
 	bool IsPrioritySpeaker(int playerId)
 	{
 		GC_VoiceChannelAssignment assignment = m_VoiceState.Get(playerId);

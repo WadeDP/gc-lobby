@@ -200,7 +200,7 @@ class GC_VoicePlayerRowComponent : SCR_ScriptedWidgetComponent
 
 		bool adminMuted = assignment && assignment.IsAdminMuted();
 		bool transmitting = assignment && lobbyManager.IsPriorityTransmitting(m_iPlayerId);
-		bool prioritySpeaker = assignment && assignment.HasManualPriority();
+		bool prioritySpeaker = assignment && lobbyManager.IsPrioritySpeaker(m_iPlayerId);
 		bool priorityBlocked;
 		if (assignment && !adminMuted && !transmitting && !lobbyManager.CanTransmitLobbyVoice(m_iPlayerId))
 		{
