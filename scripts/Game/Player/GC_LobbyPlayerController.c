@@ -625,7 +625,7 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	protected void RpcDo_SlotLotteryResult(string result)
 	{
 		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this && result != "started")
-			ShowLocalFrameworkMessage("Slot lottery", result);
+			SCR_ChatPanelManager.GetInstance().GC_ShowLotteryMessage(result);
 	}
 
 	//------------------------------------------------------------------------------------------------

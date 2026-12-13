@@ -2756,7 +2756,20 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	//------------------------------------------------------------------------------------------------
 	protected void AnnounceSlotLottery(GC_SlotLottery lottery, string message)
 	{
-		AnnounceLobbyNotice("Slot lottery", message, lottery.m_iRequesterId);
+		if (!Replication.IsServer() || GetManager() != this || m_bShutdown)
+			return;
+
+		Rpc(RpcDo_SlotLotteryAnnouncement, message);
+		if (GetGame().GetPlayerController())
+			SCR_ChatPanelManager.GetInstance().GC_ShowLotteryMessage(message);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Broadcast)]
+	protected void RpcDo_SlotLotteryAnnouncement(string message)
+	{
+		if (!Replication.IsServer() && GetManager() == this && !m_bShutdown)
+			SCR_ChatPanelManager.GetInstance().GC_ShowLotteryMessage(message);
 	}
 
 	//------------------------------------------------------------------------------------------------

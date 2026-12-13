@@ -92,6 +92,17 @@ modded class SCR_ChatMessageLineComponent
 	//------------------------------------------------------------------------------------------------
 	override void SetMessage(notnull SCR_ChatMessage msg, notnull SCR_ChatMessageStyle style)
 	{
+		if (GC_LotteryChatMessage.Cast(msg) && GC_LobbyManager.GetManager())
+		{
+			super.SetMessage(msg, style);
+			Color gold = Color.FromRGBA(255, 210, 95, 255);
+			m_Widgets.m_wBadge.SetColor(gold);
+			m_Widgets.m_wTypeImage.LoadImageFromSet(0, "{2EFEA2AF1F38E7F0}UI/Textures/Icons/icons_wrapperUI-64.imageset", "gameMechanics");
+			m_Widgets.m_wTypeImage.SetColor(gold);
+			m_Widgets.m_wMessageText.SetColor(gold);
+			return;
+		}
+
 		SCR_ChatMessageGeneral general = SCR_ChatMessageGeneral.Cast(msg);
 		if (!general || !GC_LobbyAdminChatChannel.Cast(general.m_Channel) || !GC_LobbyManager.GetManager())
 		{
