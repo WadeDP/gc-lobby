@@ -31,11 +31,12 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 		{
 			Widget card = GetGame().GetWorkspace().CreateWidgets("{E37A21004D950002}UI/layouts/Lobby_VoteCard.layout", GetRootWidget().FindAnyWidget("VotingCards"));
 			card.SetName("VoteCard" + i);
-			int column = i % 3;
-			int row = i / 3;
-			FrameSlot.SetAnchorMin(card, column / 3.0, row / 2.0);
-			FrameSlot.SetAnchorMax(card, (column + 1) / 3.0, (row + 1) / 2.0);
-			FrameSlot.SetOffsets(card, 10, 10, 10, 10);
+			// Scale the 608 x 342 cards and 20-unit gaps together. Fixed offsets would change the ratio.
+			int left = (i % 3) * (608 + 20);
+			int top = (i / 3) * (342 + 20);
+			FrameSlot.SetAnchorMin(card, left / 1864.0, top / 772.0);
+			FrameSlot.SetAnchorMax(card, (left + 608) / 1864.0, (top + 342) / 772.0);
+			FrameSlot.SetOffsets(card, 0, 0, 0, 0);
 			SCR_ButtonBaseComponent button = SCR_ButtonBaseComponent.Cast(card.FindHandler(SCR_ButtonBaseComponent));
 			button.m_OnClicked.Insert(OnCard);
 			m_aCards.Insert(button);
