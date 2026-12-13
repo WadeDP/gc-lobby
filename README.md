@@ -159,6 +159,7 @@ send linked-admin requests to `https://community.example/lobby/members/{id}/admi
 | voteLaunch | POST | `api/v1/catalog/voting/launch` | |
 | voteStatus | GET | `api/v1/catalog/voting/launch/{id}` | Voting round |
 | admin | GET | `api/v1/players/steam/{id}/game-admin` | Steam account |
+| adminChanges | POST | `api/v1/players/game-admin/changes` | |
 | briefing | GET | `api/game/launch/{id}/briefing` | Launch |
 
 Paths are relative to the base URL. Use letters, digits, slash, dot,
@@ -204,7 +205,24 @@ the revision after the first page and makes the catalog available only after
 the final page validates. Admin searches, detail views and the postgame
 ballot then use that world's data. Refresh repeats the local search. New
 website edits appear on the next world load. Launches, launch status and
-admin eligibility still use live checks.
+admin eligibility use live requests when needed.
+
+After the engine authenticates a Steam connection, Lobby requests the linked
+role and name color once (`?watch=1`). It processes one lookup at a time and
+backs off across the server on transport errors, 429 and 5xx responses.
+The website returns an opaque watch ID. A single asynchronous POST for the
+whole server waits up to 35 seconds for changes, using a separate 50-second
+transport timeout. Proxies must allow chunked JSON requests and held responses.
+Idle waits renew without rechecking players. A new join during a wait is
+included on the next wait, and changes in the meantime stay pending.
+
+A Discord role or Steam link change invalidates the affected watch. A website
+restart or Discord reconnect can invalidate all watches. Only a fresh lookup
+can grant or withdraw a linked role. Verified roles and colors have no timer.
+During an outage, a previously granted admin can retain access until the server
+receives the change, they log out, disconnect, or the mode ends. Native logout
+prevents automatic re-grant until reconnect. Older endpoints without watch IDs
+support join-time decisions only. Update the website first for live changes.
 
 The server retries transient failures twice across the download and starts
 over if the revision expires. An older website, invalid page or exceeded

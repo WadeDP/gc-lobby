@@ -1,31 +1,27 @@
-//! The website returns independent membership and session-admin decisions for the same Steam connection.
+//! One authenticated connection. A website notification only requests a new decision.
 class GC_LinkedAdminSession
 {
 	protected GC_LobbyManager m_Manager;
-	protected RestContext m_Context;
-	protected ref GC_WebsiteRoutes m_Routes;
 	protected PlayerController m_Controller;
-	protected ref RestCallback m_Callback;
-	protected string m_sSteamId;
-	protected string m_sLastOutcome;
 	protected int m_iPlayerId;
 	protected int m_iConnectionChecks;
-	protected float m_fNextCheck;
-	protected float m_fExpires;
+	protected string m_sSteamId;
+	protected string m_sLastOutcome;
+	protected string m_sWatch;
 	protected bool m_bGranted;
 	protected bool m_bAdminCheckEnded;
-	protected float m_fTagExpires;
 	protected bool m_bStopped;
+	protected bool m_bHighlighted;
+	protected bool m_bReceivedWatch;
+	protected int m_iGrantRetries;
 
 	//------------------------------------------------------------------------------------------------
-	void GC_LinkedAdminSession(GC_LobbyManager manager, RestContext context, int playerId, GC_WebsiteRoutes routes)
+	void GC_LinkedAdminSession(GC_LobbyManager manager, int playerId)
 	{
 		m_Manager = manager;
-		m_Context = context;
-		m_Routes = routes;
 		m_iPlayerId = playerId;
 		m_bAdminCheckEnded = SCR_Global.IsAdmin(playerId);
-		GetGame().GetCallqueue().CallLater(Tick, Math.RandomInt(1000, 6000));
+		GetGame().GetCallqueue().CallLater(Resolve, 0);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -43,146 +39,172 @@ class GC_LinkedAdminSession
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void Tick()
+	protected void Resolve()
 	{
-		if (m_bStopped || GC_LobbyManager.GetManager() != m_Manager)
+		if (m_bStopped || !Replication.IsServer() || GC_LobbyManager.GetManager() != m_Manager)
 			return;
 		PlayerManager players = GetGame().GetPlayerManager();
 		if (!m_Controller)
 			m_Controller = players.GetPlayerController(m_iPlayerId);
-		PlatformKind platform = players.GetPlatformKind(m_iPlayerId);
-		if (platform != PlatformKind.STEAM && m_fTagExpires > 0 && IsCurrent())
-			SetNewGuy(false);
-		if (!IsCurrent() || platform == PlatformKind.NONE)
+		if (IsCurrent())
 		{
-			m_iConnectionChecks++;
-			if (m_iConnectionChecks < 10)
-				GetGame().GetCallqueue().CallLater(Tick, 1000);
-			return;
+			PlatformKind platform = players.GetPlatformKind(m_iPlayerId);
+			if (platform != PlatformKind.NONE && platform != PlatformKind.STEAM)
+				return;
+			m_sSteamId = GC_PlayerPlatformIdentity.SteamId(m_iPlayerId);
+			if (!m_sSteamId.IsEmpty() && !SCR_PlayerIdentityUtils.GetPlayerIdentityId(m_iPlayerId).IsEmpty())
+			{
+				Refresh();
+				return;
+			}
 		}
-		if (platform != PlatformKind.STEAM)
-			return;
-		CheckNativeLogout(players);
-		float now = GetGame().GetWorld().GetWorldTime() * 0.001;
-		if (m_fTagExpires > 0 && now >= m_fTagExpires)
-			SetNewGuy(false);
-		if (m_bGranted && now >= m_fExpires)
-			Revoke("expired");
-		GetGame().GetCallqueue().CallLater(Tick, 5000);
-		if (m_Callback || now < m_fNextCheck)
-			return;
-		string steamId = GC_PlayerPlatformIdentity.SteamId(m_iPlayerId);
-		if (steamId.IsEmpty())
-		{
-			SetNewGuy(false);
+		m_iConnectionChecks++;
+		if (m_iConnectionChecks < 10)
+			GetGame().GetCallqueue().CallLater(Resolve, 1000);
+		else if (m_iConnectionChecks < 20)
+			GetGame().GetCallqueue().CallLater(Resolve, 10000);
+		else if (IsCurrent())
 			Audit("rejected-unresolved-steam");
-			return;
-		}
-		if (!m_sSteamId.IsEmpty() && m_sSteamId != steamId)
-		{
-			Audit("rejected-identity-changed");
-			Stop();
-			return;
-		}
-		m_sSteamId = steamId;
-		m_fNextCheck = now + Math.RandomInt(35, 46);
-		m_Callback = new RestCallback();
-		m_Callback.SetOnSuccess(OnResponse);
-		m_Callback.SetOnError(OnError);
-		m_Context.GET(m_Callback, m_Routes.WithId(m_Routes.m_sAdmin, steamId));
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void OnResponse(RestCallback callback)
+	string SteamId()
 	{
 		if (!IsCurrent())
-			return;
-		m_Callback = null;
+			return string.Empty;
 		if (GC_PlayerPlatformIdentity.SteamId(m_iPlayerId) != m_sSteamId)
 		{
 			Audit("rejected-identity-changed");
 			Stop();
-			return;
+			return string.Empty;
 		}
+		return m_sSteamId;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	string Watch()
+	{
+		return m_sWatch;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void ObserveRole()
+	{
+		if (!IsCurrent())
+			return;
+		if (m_bGranted && !GetGame().GetPlayerManager().HasPlayerRole(m_iPlayerId, EPlayerRole.SESSION_ADMINISTRATOR))
+		{
+			m_bGranted = false;
+			m_bAdminCheckEnded = true;
+			GetGame().GetCallqueue().Remove(RetryRevoke);
+			Audit("native-role-ended");
+		}
+		else if (!m_bGranted && SCR_Global.IsAdmin(m_iPlayerId))
+			m_bAdminCheckEnded = true;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void Refresh()
+	{
+		if (IsCurrent())
+			m_Manager.GC_QueueLinkedCheck(this, m_bGranted);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void Changed()
+	{
+		m_sWatch = string.Empty;
+		Refresh();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool NeedsNotificationRecovery()
+	{
+		return m_bReceivedWatch && IsCurrent();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void Failed(string reason)
+	{
+		if (!IsCurrent())
+			return;
+		m_sWatch = string.Empty;
+		Audit(reason);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool Apply(string data)
+	{
+		if (SteamId().IsEmpty())
+			return true;
 		JsonLoadContext json = new JsonLoadContext(false);
 		int version;
-		bool allowed;
-		if (callback.GetData().Length() > 256 || !json.LoadFromString(callback.GetData())
-			|| !json.ReadValue("version", version) || version != 1 || !json.ReadValue("allowed", allowed))
-		{
-			SetNewGuy(false);
-			Audit("rejected-invalid-response");
-			return;
-		}
-		bool newGuy;
-		int rgb;
+		bool allowed, newGuy;
+		string watch;
+		int rgb = -1;
+		if (data.Length() > 512 || !json.LoadFromString(data) || !json.ReadValue("version", version) || version != 1
+			|| !json.ReadValue("allowed", allowed) || ((m_bReceivedWatch || json.DoesKeyExist("watch"))
+			&& (!json.ReadValue("watch", watch) || !GC_MissionServerConnection.IsRequestId(watch))))
+			return false;
+
+		GetGame().GetCallqueue().Remove(RetryGrant);
+		m_sWatch = watch;
+		m_bReceivedWatch = !watch.IsEmpty();
 		if (json.ReadValue("newGuy", newGuy) && newGuy)
 		{
 			if (!json.ReadValue("newGuyColor", rgb))
 				rgb = -1;
-			SetNewGuy(true, rgb);
+			m_bHighlighted = true;
+			m_Manager.PublishNewPlayer(m_iPlayerId, SCR_PlayerIdentityUtils.GetPlayerIdentityId(m_iPlayerId), true, rgb);
 		}
 		else
-			SetNewGuy(false);
-		PlayerManager players = GetGame().GetPlayerManager();
-		CheckNativeLogout(players);
-		if (m_bAdminCheckEnded)
-			return;
-		if (!allowed)
+			ClearHighlight();
+
+		ObserveRole();
+		if (!m_bAdminCheckEnded)
 		{
-			if (m_bGranted)
+			if (allowed)
+				Grant();
+			else if (m_bGranted)
 				Revoke("revoked-by-website");
 			else
 				Audit("rejected-ineligible");
-			return;
 		}
 
+		return true;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void Grant()
+	{
+		GetGame().GetCallqueue().Remove(RetryRevoke);
+		if (m_bGranted)
+			return;
+		m_bGranted = GetGame().GetPlayerManager().GivePlayerRole(m_iPlayerId, EPlayerRole.SESSION_ADMINISTRATOR);
 		if (!m_bGranted)
 		{
-			if (SCR_Global.IsAdmin(m_iPlayerId))
-				return;
-			m_bGranted = players.GivePlayerRole(m_iPlayerId, EPlayerRole.SESSION_ADMINISTRATOR);
-			if (!m_bGranted)
-			{
-				Audit("rejected-native-role");
-				return;
-			}
-			Audit("native-role-granted");
-			m_Manager.GC_ObserveAdminLogin(m_iPlayerId, "linked-account");
+			Audit("rejected-native-role");
+			if (m_iGrantRetries++ < 2)
+				GetGame().GetCallqueue().CallLater(RetryGrant, 30000);
+			return;
 		}
-		m_fExpires = GetGame().GetWorld().GetWorldTime() * 0.001 + 90;
+		m_iGrantRetries = 0;
+		Audit("native-role-granted");
+		m_Manager.GC_ObserveAdminLogin(m_iPlayerId, "linked-account");
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Native logout ends automatic access for the connection. Membership can still change.
-	protected void CheckNativeLogout(PlayerManager players)
+	protected void RetryGrant()
 	{
-		if (!m_bGranted || players.HasPlayerRole(m_iPlayerId, EPlayerRole.SESSION_ADMINISTRATOR))
-			return;
-		m_bGranted = false;
-		m_bAdminCheckEnded = true;
-		Audit("native-role-ended");
+		if (!m_bAdminCheckEnded && !m_bGranted)
+			Refresh();
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void SetNewGuy(bool newGuy, int rgb = -1)
+	protected void RetryRevoke()
 	{
-		m_fTagExpires = 0;
-		if (newGuy)
-			m_fTagExpires = GetGame().GetWorld().GetWorldTime() * 0.001 + 90;
-		m_Manager.PublishNewPlayer(m_iPlayerId, SCR_PlayerIdentityUtils.GetPlayerIdentityId(m_iPlayerId), newGuy, rgb);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void OnError(RestCallback callback)
-	{
-		if (!IsCurrent())
-			return;
-		m_Callback = null;
-		SetNewGuy(false);
-		if (callback.GetHttpCode() == 429)
-			m_fNextCheck = GetGame().GetWorld().GetWorldTime() * 0.001 + Math.RandomInt(5, 16);
-		Audit("website-unavailable");
+		if (IsCurrent())
+			Revoke("revoked-by-website");
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -195,10 +217,21 @@ class GC_LinkedAdminSession
 			&& !players.ClearPlayerRole(m_iPlayerId, EPlayerRole.SESSION_ADMINISTRATOR))
 		{
 			Audit("revoke-failed");
+			if (!m_bStopped)
+				GetGame().GetCallqueue().CallLater(RetryRevoke, 1000);
 			return;
 		}
 		m_bGranted = false;
+		GetGame().GetCallqueue().Remove(RetryRevoke);
 		Audit(reason);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void ClearHighlight()
+	{
+		if (m_bHighlighted && IsCurrent())
+			m_Manager.PublishNewPlayer(m_iPlayerId, string.Empty, false);
+		m_bHighlighted = false;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -213,10 +246,12 @@ class GC_LinkedAdminSession
 	//------------------------------------------------------------------------------------------------
 	void Stop()
 	{
-		if (IsCurrent())
-			SetNewGuy(false);
+		ClearHighlight();
 		m_bStopped = true;
-		GetGame().GetCallqueue().Remove(Tick);
+		m_sWatch = string.Empty;
+		GetGame().GetCallqueue().Remove(Resolve);
+		GetGame().GetCallqueue().Remove(RetryGrant);
+		GetGame().GetCallqueue().Remove(RetryRevoke);
 		Revoke("session-ended");
 	}
 }

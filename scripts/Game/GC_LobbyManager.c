@@ -2339,6 +2339,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			return;
 
 		bool expectedAdmin = SCR_Global.IsAdminRole(roleFlags);
+		GC_LobbyManager.Cast(this).GC_ObserveLinkedRole(playerId);
 		if (expectedAdmin)
 			GC_LobbyManager.Cast(this).GC_ObserveAdminLogin(playerId);
 		else
