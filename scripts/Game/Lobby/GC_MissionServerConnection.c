@@ -9,6 +9,8 @@ class GC_WebsiteRoutes
 	string m_sVoteLaunch = "api/v1/catalog/voting/launch";
 	string m_sVoteStatus = "api/v1/catalog/voting/launch/{id}";
 	string m_sAdmin = "api/v1/players/steam/{id}/game-admin";
+	string m_sAdminChanges = "api/v1/players/game-admin/changes";
+	int m_iTimeoutSeconds;
 	string m_sBriefing = "api/game/launch/{id}/briefing";
 
 	//------------------------------------------------------------------------------------------------
@@ -54,6 +56,7 @@ class GC_WebsiteRoutes
 			&& ReadPath(json, "launch", m_sLaunch) && ReadPath(json, "snapshot", m_sSnapshot)
 			&& ReadPath(json, "voting", m_sVoting) && ReadPath(json, "voteLaunch", m_sVoteLaunch)
 			&& ReadPath(json, "voteStatus", m_sVoteStatus, true) && ReadPath(json, "admin", m_sAdmin, true)
+			&& ReadPath(json, "adminChanges", m_sAdminChanges)
 			&& ReadPath(json, "briefing", m_sBriefing, true);
 	}
 }
@@ -94,7 +97,7 @@ class GC_MissionServerConnection
 	}
 
 	//------------------------------------------------------------------------------------------------
-	static RestContext Open(out string status, GC_WebsiteRoutes routes)
+	static RestContext Open(out string status, GC_WebsiteRoutes routes, bool changeStream = false)
 	{
 		status = "#GC-Vote_NotConfigured";
 		if (!Replication.IsServer())
@@ -143,6 +146,13 @@ class GC_MissionServerConnection
 		}
 		if (!url.EndsWith("/"))
 			url += "/";
+		// Give the held request its own context. Never change ordinary request timeouts.
+		if (changeStream)
+		{
+			url += routes.m_sAdminChanges + "/";
+			timeout = 50;
+		}
+		routes.m_iTimeoutSeconds = timeout;
 		RestContext context = GetGame().GetRestApi().GetContext(url);
 		if (!context)
 			return null;
