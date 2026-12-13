@@ -184,6 +184,8 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 			name = string.Format("%1 (%2-%3)", name, minPlayers, maxPlayers);
 		if (lastPlayed == "Never played")
 			lastPlayed = WidgetManager.Translate("#GC-Vote_Never");
+		else if (lastPlayed.IndexOf(" ") == 10)
+			lastPlayed = lastPlayed.Substring(0, 10);
 		TextWidget.Cast(card.FindAnyWidget("MissionName")).SetText(name);
 		array<string> labels = {};
 		tags.Split(" · ", labels, true);
