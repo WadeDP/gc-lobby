@@ -2,6 +2,8 @@
 modded class GC_LobbyPlayerController
 {
 	protected Widget m_wGC_MapBriefing;
+	protected bool m_bGC_MapBriefingPinned;
+	bool m_bGC_BriefingHidden;
 	protected static const ResourceName GC_MAP_BRIEFING_LAYOUT = "{9D73A4B260E918C5}UI/layouts/Briefing/Lobby_Map_Briefing.layout";
 
 	//------------------------------------------------------------------------------------------------
@@ -13,6 +15,18 @@ modded class GC_LobbyPlayerController
 			return;
 
 		m_wGC_MapBriefing = GetGame().GetWorkspace().CreateWidgets(GC_MAP_BRIEFING_LAYOUT, config.RootWidgetRef);
+		GC_SlideOutComponent drawer = GC_GetMapBriefingDrawer();
+		if (drawer && m_bGC_MapBriefingPinned)
+			drawer.PinOnOpen();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected GC_SlideOutComponent GC_GetMapBriefingDrawer()
+	{
+		if (!m_wGC_MapBriefing)
+			return null;
+
+		return GC_SlideOutComponent.Cast(m_wGC_MapBriefing.FindHandler(GC_SlideOutComponent));
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -21,13 +35,17 @@ modded class GC_LobbyPlayerController
 		if (!GC_LobbyGameMode.GetGameMode() || !m_wGC_MapBriefing)
 			return false;
 
-		GC_SlideOutComponent drawer = GC_SlideOutComponent.Cast(m_wGC_MapBriefing.FindHandler(GC_SlideOutComponent));
+		GC_SlideOutComponent drawer = GC_GetMapBriefingDrawer();
 		return drawer && drawer.ContainsPointer(mouseX, mouseY);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	protected void GC_CloseMapBriefing()
 	{
+		// Hover can temporarily expand the drawer without changing the player's choice.
+		GC_SlideOutComponent drawer = GC_GetMapBriefingDrawer();
+		if (drawer)
+			m_bGC_MapBriefingPinned = drawer.IsPinned();
 		if (m_wGC_MapBriefing)
 			m_wGC_MapBriefing.RemoveFromHierarchy();
 		m_wGC_MapBriefing = null;

@@ -80,7 +80,7 @@ class GC_SlideOutComponent : SCR_ScriptedWidgetComponent
 		if (m_fTravelDistance < 0)
 			m_fTravelDistance = 0;
 
-		ResetCollapsed();
+		ResetPosition();
 
 		InputManager inputManager = GetGame().GetInputManager();
 		if (inputManager)
@@ -90,9 +90,17 @@ class GC_SlideOutComponent : SCR_ScriptedWidgetComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! Set the initial position before deferred layout initialization measures the drawer.
+	void PinOnOpen()
+	{
+		m_bPinned = true;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	//! A menu can position its drawer before first paint, once the widget tree is attached.
 	void CollapseOnOpen()
 	{
+		m_bPinned = false;
 		if (!m_wHandle)
 		{
 			GetGame().GetCallqueue().Remove(Initialize);
@@ -101,7 +109,7 @@ class GC_SlideOutComponent : SCR_ScriptedWidgetComponent
 		else
 		{
 			GetGame().GetCallqueue().Remove(Animate);
-			ResetCollapsed();
+			ResetPosition();
 		}
 
 		// A pointer left over the handle by the previous screen must leave before opening it.
@@ -109,15 +117,18 @@ class GC_SlideOutComponent : SCR_ScriptedWidgetComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void ResetCollapsed()
+	protected void ResetPosition()
 	{
 		m_fProgress = 0;
-		m_fTargetProgress = 0;
-		m_fDisplayedHandleOpacity = 0;
+		if (m_bPinned)
+			m_fProgress = 1;
+		m_fTargetProgress = m_fProgress;
+		m_fDisplayedHandleOpacity = m_fProgress;
 		m_bHovered = false;
-		m_bPinned = false;
 		m_bHoverSuppressed = false;
 		ApplyProgress();
+		if (m_HandleComponent)
+			m_HandleComponent.SetProximityOpacity(m_fDisplayedHandleOpacity);
 	}
 
 	override void HandlerDeattached(Widget w)
