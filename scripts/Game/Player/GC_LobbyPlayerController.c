@@ -355,16 +355,41 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	{
 		if (receiver && receiver.IsMuted())
 			return;
+		if (GC_SpectatorReceiveVoNComponent.Cast(m_LobbyObservedVoice))
+			UpdateFactionVoiceGain(playerId, receiver, frequency);
 		m_OnVoiceActivity.Invoke(playerId, IsLobbyAdminTransceiver(receiver) && SCR_Global.IsAdmin(playerId), true);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void UpdateFactionVoiceGain(int playerId, BaseTransceiver receiver, int frequency)
+	{
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (!manager || GetGame().GetPlayerController() != this)
+			return;
+		IEntity sender = GetGame().GetPlayerManager().GetPlayerControlledEntity(playerId);
+		if (!sender)
+			return;
+		GC_LobbySpectatorBodyComponent spectator = GC_LobbySpectatorBodyComponent.Cast(sender.FindComponent(GC_LobbySpectatorBodyComponent));
+		if (!spectator)
+			return;
+
+		bool faction = frequency == m_iLobbyFactionFrequency && IsLobbyTransceiver(receiver, GC_LobbyRadio.FACTION);
+		spectator.SetFactionVoiceLowered(faction && manager.ShouldLowerFactionVoice(playerId));
 	}
 
 	//------------------------------------------------------------------------------------------------
 	protected bool IsLobbyAdminTransceiver(BaseTransceiver transceiver)
 	{
+		return IsLobbyTransceiver(transceiver, GC_LobbyRadio.ADMIN);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected bool IsLobbyTransceiver(BaseTransceiver transceiver, int slot)
+	{
 		if (!transceiver)
 			return false;
 		BaseRadioComponent radio = transceiver.GetRadio();
-		if (!radio || radio.TransceiversCount() <= GC_LobbyRadio.ADMIN || radio.GetTransceiver(GC_LobbyRadio.ADMIN) != transceiver)
+		if (!radio || radio.TransceiversCount() <= slot || radio.GetTransceiver(slot) != transceiver)
 			return false;
 		IEntity owner = radio.GetOwner();
 		return owner && owner.GetPrefabData() && owner.GetPrefabData().GetPrefabName() == GC_LobbyRadio.PREFAB;
@@ -387,6 +412,9 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		if (!GC_LobbyGameMode.GetGameMode() || GetGame().GetPlayerController() != this || !body)
 			return;
 		if (slot != GC_LobbyRadio.ADMIN && !body.FindComponent(GC_LobbySpectatorBodyComponent))
+			return;
+		// A second PTT key must not retune a held admin announcement.
+		if (m_bLobbyVoiceHeld && m_iLobbyVoiceSlot == GC_LobbyRadio.ADMIN)
 			return;
 		StopLobbyVoice();
 		m_iLobbyVoiceSlot = slot;
@@ -438,6 +466,11 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		if (slot == GC_LobbyRadio.ADMIN)
 		{
 			string outcome = "rejected-not-logged-in";
+			if (allowed && spectator && !manager.CanTransmitLobbyVoice(GetPlayerId(), slot))
+			{
+				allowed = false;
+				outcome = "rejected-voice-blocked";
+			}
 			if (allowed)
 				outcome = "authorized";
 			GC_AdminActionLogger.Log(GetPlayerId(), "voice-broadcast", "all-players", outcome);
@@ -454,8 +487,13 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		if (!GC_LobbyGameMode.GetGameMode() || GetGame().GetPlayerController() != this)
 			return;
 
-		if (!allowed || !m_bLobbyVoiceHeld || request != m_iLobbyVoiceRequest || slot != m_iLobbyVoiceSlot)
+		if (!m_bLobbyVoiceHeld || request != m_iLobbyVoiceRequest || slot != m_iLobbyVoiceSlot)
 			return;
+		if (!allowed)
+		{
+			StopLobbyVoice();
+			return;
+		}
 		IEntity body = GetControlledEntity();
 		BaseRadioComponent radio = GC_LobbyRadio.FindRadio(body);
 		if (!body || !radio || radio.TransceiversCount() < 3 || !radio.IsPowered())

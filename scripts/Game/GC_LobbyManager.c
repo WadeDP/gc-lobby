@@ -4073,9 +4073,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	{
 		if (slot == GC_LobbyRadio.ADMIN)
 			return SCR_Global.IsAdmin(assignment.GetPlayerId());
-		if (assignment.HasManualPriority())
-			return true;
-		return slot == GC_LobbyRadio.FACTION && !assignment.IsCommanderPriorityDisabled() && IsVoiceCommander(assignment.GetPlayerId());
+		if (slot != GC_LobbyRadio.FACTION)
+			return false;
+		return assignment.HasManualPriority() || (!assignment.IsCommanderPriorityDisabled() && IsVoiceCommander(assignment.GetPlayerId()));
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -4092,14 +4092,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		GC_VoiceChannelAssignment assignment = m_VoiceState.Get(playerId);
 		if (m_bShutdown || !assignment || assignment.IsAdminMuted())
 			return false;
-		if (!m_VoiceState.HasActivePriority() && slot != GC_LobbyRadio.ADMIN)
-			return true;
-		string room = GetVoiceRoom(assignment, slot);
-		bool priority = HasVoicePriority(assignment, slot);
-		string factionRoom;
-		if (!priority && slot == GC_LobbyRadio.CHAT)
-			factionRoom = GetVoiceRoom(assignment, GC_LobbyRadio.FACTION);
-		return m_VoiceState.CanTransmit(room, priority, SCR_Global.IsAdmin(playerId), factionRoom);
+		if (slot == GC_LobbyRadio.ADMIN && !SCR_Global.IsAdmin(playerId))
+			return false;
+		return m_VoiceState.CanTransmit(playerId, slot);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -4109,10 +4104,22 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	bool ShouldLowerFactionVoice(int playerId)
+	{
+		GC_VoiceChannelAssignment assignment = m_VoiceState.Get(playerId);
+		if (m_bShutdown || !assignment || !m_VoiceState.ShouldLowerFactionVoice(playerId, GetVoiceRoom(assignment, GC_LobbyRadio.FACTION)))
+			return false;
+		// The first audio packet may arrive before the speaker's priority RPC.
+		return !HasVoicePriority(assignment, GC_LobbyRadio.FACTION);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	bool IsPriorityTransmitting(int playerId)
 	{
 		string room = m_VoiceState.GetPriorityRoom(playerId);
-		return !room.IsEmpty() && m_VoiceState.CanTransmit(room, true, SCR_Global.IsAdmin(playerId));
+		if (room.IsEmpty())
+			return false;
+		return room == GC_LobbyVoiceState.ADMIN_BROADCAST || m_VoiceState.CanTransmit(playerId, GC_LobbyRadio.FACTION);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -4125,7 +4132,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		if (!assignment || assignment.IsAdminMuted())
 			return string.Empty;
 		int slot = controller.GetServerLobbyVoiceSlot();
-		if (HasVoicePriority(assignment, slot))
+		if (m_VoiceState.CanTransmit(playerId, slot) && HasVoicePriority(assignment, slot))
 			return GetVoiceRoom(assignment, slot);
 		return string.Empty;
 	}
@@ -4515,7 +4522,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			return true;
 		if (previousAssignment)
 			previousAssignment.SetAdminAssigned(adminAssigned);
-		ReleaseLobbyVoiceTransmission(playerId);
+		// Changing the selected chat room cannot interrupt G or faction push-to-talk.
 		UUID playerIdentity = SCR_PlayerIdentityUtils.GetPlayerIdentityId(playerId);
 		bool wasOpenPersonalOwner = previousAssignment && previousAssignment.GetChannelType() == GC_VoiceChannelType.PERSONAL && previousAssignment.GetPersonalOwnerIdentity() == playerIdentity;
 

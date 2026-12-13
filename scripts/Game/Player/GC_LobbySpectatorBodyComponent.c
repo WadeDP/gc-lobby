@@ -9,6 +9,46 @@ class GC_LobbySpectatorBodyComponent : ScriptComponent
 	// from choosing the same point before the first body has moved.
 	protected vector m_vFollowDestination;
 	protected float m_fFollowDestinationExpiry;
+	protected int m_iVoiceSignal = -1;
+	protected float m_fPreviousVoiceSignal;
+	protected static const float LOWERED_VOICE_MARKER = 2;
+
+	//------------------------------------------------------------------------------------------------
+	//! Native VoN copies only a fixed set of sender signals into each stream. These
+	//! invisible bodies never enter vehicles. Only our receive graph interprets 2.
+	void SetFactionVoiceLowered(bool lowered)
+	{
+		if (!lowered)
+		{
+			RestoreVoiceSignal();
+			return;
+		}
+		SignalsManagerComponent signals = SignalsManagerComponent.Cast(GetOwner().FindComponent(SignalsManagerComponent));
+		if (!signals)
+			return;
+		if (m_iVoiceSignal < 0)
+		{
+			m_iVoiceSignal = signals.AddOrFindSignal("IsInPlayerVehicle");
+			if (m_iVoiceSignal < 0)
+				return;
+			m_fPreviousVoiceSignal = signals.GetSignalValue(m_iVoiceSignal);
+		}
+		signals.SetSignalValue(m_iVoiceSignal, LOWERED_VOICE_MARKER);
+		GetGame().GetCallqueue().Remove(RestoreVoiceSignal);
+		GetGame().GetCallqueue().CallLater(RestoreVoiceSignal, 250);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void RestoreVoiceSignal()
+	{
+		if (m_iVoiceSignal < 0)
+			return;
+		GetGame().GetCallqueue().Remove(RestoreVoiceSignal);
+		SignalsManagerComponent signals = SignalsManagerComponent.Cast(GetOwner().FindComponent(SignalsManagerComponent));
+		if (signals && signals.GetSignalValue(m_iVoiceSignal) == LOWERED_VOICE_MARKER)
+			signals.SetSignalValue(m_iVoiceSignal, m_fPreviousVoiceSignal);
+		m_iVoiceSignal = -1;
+	}
 
 	//------------------------------------------------------------------------------------------------
 	void ReserveFollowDestination(vector position)
@@ -84,7 +124,10 @@ class GC_LobbySpectatorBodyComponent : ScriptComponent
 	override protected void OnDelete(IEntity owner)
 	{
 		if (GetGame())
+		{
+			RestoreVoiceSignal();
 			GetGame().GetCallqueue().Remove(ConfigureSpectatorBody);
+		}
 		super.OnDelete(owner);
 	}
 

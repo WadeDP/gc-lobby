@@ -75,7 +75,7 @@ class GC_VoiceChannelAssignment
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Restoring a CO returns to the role default without granting group priority.
+	//! Both manual grants and the CO default apply only to faction push-to-talk.
 	void SetPrioritySpeaker(bool enabled, bool commander)
 	{
 		m_bManualPriority = enabled && !commander;
