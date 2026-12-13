@@ -238,7 +238,7 @@ StringTable {
   CustomStringTableItem "{E37A21004D951004}" { Id "GC-Vote_InvalidResponse" Target_en_us "Mission catalog response is invalid" }
   CustomStringTableItem "{E37A21004D951005}" { Id "GC-Vote_Limit" Target_en_us "Mission catalog exceeds voting limit" }
   CustomStringTableItem "{E37A21004D951006}" { Id "GC-Vote_Choose" Target_en_us "Choose the next mission" }
-  CustomStringTableItem "{E37A21004D951007}" { Id "GC-Vote_Empty" Target_en_us "No installed missions are available for voting" }
+  CustomStringTableItem "{E37A21004D951007}" { Id "GC-Vote_Empty" Target_en_us "No matching missions" }
   CustomStringTableItem "{E37A21004D951008}" { Id "GC-Vote_EndedEmpty" Target_en_us "Voting ended without a winner" }
   CustomStringTableItem "{E37A21004D951009}" { Id "GC-Vote_LoadingWinner" Target_en_us "Requesting mission launch…" }
   CustomStringTableItem "{E37A21004D95100A}" { Id "GC-Vote_LoadFailed" Target_en_us "Mission launch failed" }
@@ -256,6 +256,9 @@ StringTable {
   CustomStringTableItem "{E37A21004D951014}" { Id "GC-Vote_OneVote" Target_en_us "1 vote" }
   CustomStringTableItem "{E37A21004D951015}" { Id "GC-Vote_History" Target_en_us "%1 plays" }
   CustomStringTableItem "{E37A21004D951016}" { Id "GC-Vote_Never" Target_en_us "Never played" }
+  CustomStringTableItem "{E37A21004D951017}" { Id "GC-Vote_Details" Target_en_us "Details" }
+  CustomStringTableItem "{E37A21004D951018}" { Id "GC-Vote_Preview" Target_en_us "Preview" }
+  CustomStringTableItem "{E37A21004D951019}" { Id "GC-Vote_Author" Target_en_us "By %1" }
   CustomStringTableItem "{7E161126B1000001}" { Id "GC-Loadout_RequiredMods" Target_en_us "Required mods" }
   CustomStringTableItem "{7E161126B1000003}" { Id "GC-Loadout_DependenciesUnsaved" Target_en_us "Unsaved gear" }
   CustomStringTableItem "{7E161126B1000004}" { Id "GC-Loadout_DependenciesPending" Target_en_us "Unsaved variants" }
