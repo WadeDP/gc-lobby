@@ -71,6 +71,9 @@ modded class GC_LobbyManager
 	protected int m_iGC_ChatStarted;
 	protected int m_iGC_ChatNext;
 	protected string m_sGC_ChatStatus;
+	protected bool m_bGC_GlobalQueued;
+	protected bool m_bGC_GlobalConfirmed;
+	protected bool m_bGC_BatchHasChat;
 
 	//------------------------------------------------------------------------------------------------
 	protected void GC_ReportChat(string status)
@@ -108,9 +111,13 @@ modded class GC_LobbyManager
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void GC_QueueGlobalChat(GC_LobbyPlayerController sender, string message)
+	void GC_QueueGlobalChat(BaseChatComponent component, string message)
 	{
-		if (!m_GC_ChatContext || !sender || !Replication.IsServer() || GetManager() != this)
+		if (!m_GC_ChatContext || !Replication.IsServer() || GetManager() != this)
+			return;
+
+		GC_LobbyPlayerController sender = GC_LobbyChatMembership.GetPlayer(component);
+		if (!sender)
 			return;
 
 		message.TrimInPlace();
@@ -127,6 +134,11 @@ modded class GC_LobbyManager
 		if (m_aGC_GlobalChat.Count() >= 24)
 			m_aGC_GlobalChat.RemoveOrdered(0);
 		m_aGC_GlobalChat.Insert(line);
+		if (!m_bGC_GlobalQueued)
+		{
+			m_bGC_GlobalQueued = true;
+			Print("GC | Discord chat | first Global message queued");
+		}
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -154,6 +166,7 @@ modded class GC_LobbyManager
 					lines.Insert(line);
 			}
 
+			m_bGC_BatchHasChat = !lines.IsEmpty();
 			m_iGC_ChatStarted = now;
 			m_sGC_ChatBatch = PersistenceIdUtils.Generate();
 			JsonSaveContext body = new JsonSaveContext();
@@ -208,6 +221,11 @@ modded class GC_LobbyManager
 		}
 
 		GC_ReportChat("connected");
+		if (m_bGC_BatchHasChat && !m_bGC_GlobalConfirmed)
+		{
+			m_bGC_GlobalConfirmed = true;
+			Print("GC | Discord chat | first Global batch acknowledged");
+		}
 		if (messages.IsEmpty())
 			return;
 
