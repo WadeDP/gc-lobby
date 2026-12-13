@@ -29,6 +29,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	protected ref GC_LobbyMenuChat m_MenuChat;
 	protected GC_LobbyPlayerController m_VoiceController;
 	protected RichTextWidget m_wVoiceBindings;
+	protected int m_iBriefingSlotOnOpen = -1;
 
     override void OnMenuOpen()
     {
@@ -58,6 +59,14 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 
         InitializeFactionList();
         InitializeGroupWidget();
+		// Keep explicit visits to the roster open until the local claim changes.
+		m_iBriefingSlotOnOpen = -1;
+		if (m_LobbyManager && m_VoiceController && m_LobbyManager.GetLobbyPhase() == SCR_EGameModeState.BRIEFING)
+		{
+			GC_Slot slot = m_LobbyManager.GetBriefingSlot(m_VoiceController.GetPlayerId());
+			if (slot)
+				m_iBriefingSlotOnOpen = slot.GetID();
+		}
 		RefreshVoiceHints();
         SelectLocalPlayerFaction();
         InitializePlayerPreview();
@@ -147,6 +156,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	override void OnMenuFocusGained()
 	{
 		super.OnMenuFocusGained();
+		QueueBriefingCheck();
 		if (m_MenuChat)
 			m_MenuChat.Show();
 	}
@@ -175,6 +185,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 		m_wSlotViewToggleImage = null;
 
 		CancelPendingGroupScrollReset();
+		GetGame().GetCallqueue().Remove(CheckBriefingSlot);
 		GetGame().GetCallqueue().Remove(RefreshBalanceInteraction);
 
         if (m_PlayerRenderAttributes)
@@ -360,6 +371,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	//! resolved all replicated group references.
 	protected void OnRegistryReset(int revision)
 	{
+		QueueBriefingCheck();
 		RefreshVoiceHints();
 		m_InspectedSlot = null;
 		m_PendingHoveredSlot = null;
@@ -379,12 +391,49 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 		if (!playerController || playerController.GetPlayerId() != playerId)
 			return;
 
+		QueueBriefingCheck();
 		RefreshVoiceHints();
 		RefreshBalanceInteraction();
 		if (m_Header)
 			m_Header.SetActiveState(1);
 	}
 
+	//------------------------------------------------------------------------------------------------
+	protected void QueueBriefingCheck()
+	{
+		if (!m_LobbyManager || m_LobbyManager.GetLobbyPhase() != SCR_EGameModeState.BRIEFING)
+			return;
+
+		// Finish roster notifications before closing their widgets.
+		GetGame().GetCallqueue().Remove(CheckBriefingSlot);
+		GetGame().GetCallqueue().CallLater(CheckBriefingSlot, 0);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void CheckBriefingSlot()
+	{
+		if (!IsFocused() || !m_LobbyManager || m_LobbyManager != GC_LobbyManager.GetManager()
+			|| m_LobbyManager.GetLobbyPhase() != SCR_EGameModeState.BRIEFING)
+			return;
+
+		PlayerController player = GetGame().GetPlayerController();
+		if (!player)
+			return;
+
+		GC_Slot slot = m_LobbyManager.GetBriefingSlot(player.GetPlayerId());
+		if (!slot)
+		{
+			m_iBriefingSlotOnOpen = -1;
+			return;
+		}
+		if (slot.GetID() == m_iBriefingSlotOnOpen)
+			return;
+
+		Close();
+		GetGame().GetMenuManager().OpenMenu(ChimeraMenuPreset.GC_Lobby_BriefingMenu, 0, true);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void OnLobbyPhaseChanged(SCR_EGameModeState phase)
 	{
 		RefreshVoiceHints();
@@ -420,6 +469,10 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 
 	protected void OnLobbyFactionUpdated(Faction faction)
 	{
+		// Releasing a slot can leave faction membership unchanged and the slot owner empty.
+		if (m_iBriefingSlotOnOpen >= 0)
+			QueueBriefingCheck();
+
 		// Slot capacity on another side also changes this side's proportional quota.
 		OnBalancePopulationChanged(-1);
 		if (m_SelectedFactionKey.IsEmpty())

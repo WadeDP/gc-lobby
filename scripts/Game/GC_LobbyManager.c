@@ -880,8 +880,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
         {
 			PrintFormat("GC | Lifecycle | spectator requested: player=%1", playerId);
 			SCR_EGameModeState phase = GetLobbyPhase();
-			bool activateCamera = phase == SCR_EGameModeState.GAME
-				|| (phase == SCR_EGameModeState.BRIEFING && !m_Roster.GetSlotByPlayerId(playerId));
+			bool activateCamera = phase == SCR_EGameModeState.GAME;
 
 			IEntity existingSpectator = m_mLobbySpectators.Get(playerId);
 			if (!existingSpectator)
@@ -2285,6 +2284,18 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
     GC_Slot GetSlot(int id) { return m_Roster.GetSlot(id); }
     GC_Slot GetSlotByPlayerId(int playerId) { return m_Roster.GetSlotByPlayerId(playerId); }
+
+	//------------------------------------------------------------------------------------------------
+	//! A faction lock can survive unslotting. A replicated claim can also precede its group.
+	GC_Slot GetBriefingSlot(int playerId)
+	{
+		GC_Slot slot = GetSlotByPlayerId(playerId);
+		if (!slot || !GetPlayerFaction(playerId))
+			return null;
+
+		return slot;
+	}
+
 	GC_Slot GetSlotByUUID(UUID identity) { return m_Roster.GetSlotByUUID(identity); }
 	GC_Slot GetSlotByEntity(IEntity entity) { return m_Roster.GetSlotByEntity(entity); }
     SCR_AIGroup GetRegisteredGroupByRplId(RplId groupRplId) { return m_Roster.GetGroupByRplId(groupRplId); }
