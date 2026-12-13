@@ -5,7 +5,6 @@ class GC_VoiceChannelListComponent : SCR_ScriptedWidgetComponent
 
 	protected Widget m_wChannels;
 	protected GC_LobbyManager m_LobbyManager;
-	protected SCR_PlayerController m_LocalController;
 	protected ref map<string, Widget> m_mChannelWidgets = new map<string, Widget>();
 
 	override void HandlerAttached(Widget w)
@@ -23,9 +22,6 @@ class GC_VoiceChannelListComponent : SCR_ScriptedWidgetComponent
 			return;
 		}
 
-		m_LocalController = SCR_PlayerController.Cast(GetGame().GetPlayerController());
-		if (m_LocalController)
-			m_LocalController.m_OnControlledEntityChanged.Insert(OnBodyChanged);
 		m_LobbyManager.m_OnRegistryReset.Insert(OnRegistryReset);
 		m_LobbyManager.m_OnPlayerConnected.Insert(OnPlayerConnected);
 		m_LobbyManager.m_OnPlayerDisconnected.Insert(OnPlayerDisconnected);
@@ -42,9 +38,6 @@ class GC_VoiceChannelListComponent : SCR_ScriptedWidgetComponent
 
 	override void HandlerDeattached(Widget w)
 	{
-		if (m_LocalController)
-			m_LocalController.m_OnControlledEntityChanged.Remove(OnBodyChanged);
-		m_LocalController = null;
 		if (m_LobbyManager)
 		{
 			m_LobbyManager.m_OnRegistryReset.Remove(OnRegistryReset);
@@ -107,25 +100,22 @@ class GC_VoiceChannelListComponent : SCR_ScriptedWidgetComponent
 		bool changed;
 		int localPlayerId = GetLocalPlayerId();
 		Faction localFaction = m_LobbyManager.GetPlayerFaction(localPlayerId);
-		IEntity body;
-		if (m_LocalController)
-			body = m_LocalController.GetControlledEntity();
-		bool spectator = m_LobbyManager.GetLobbyPhase() == SCR_EGameModeState.GAME
-			&& body && body.FindComponent(GC_LobbySpectatorBodyComponent);
+		SCR_EGameModeState phase = m_LobbyManager.GetLobbyPhase();
+		bool afterBriefing = GC_LobbyPhase.IsAtOrAfter(phase, SCR_EGameModeState.GAME);
 		bool admin = SCR_Global.IsAdmin(localPlayerId);
 		GC_VoiceChannelAssignment assigned = m_LobbyManager.GetPlayerVoiceAssignment(localPlayerId);
 
-		// Retained roles and admin access must not expose team rooms while spectating.
-		if (!spectator)
+		// Reopening a lobby view during play or debrief must not restore team rooms, even for admins.
+		if (!afterBriefing)
 			changed = EnsureTeamChannels(desiredKeys, localFaction, admin, assigned);
 
-		if (admin || m_LobbyManager.GetLobbyPhase() != SCR_EGameModeState.BRIEFING || !localFaction || (assigned && assigned.GetChannelType() == GC_VoiceChannelType.GLOBAL))
+		if (admin || phase != SCR_EGameModeState.BRIEFING || !localFaction || (assigned && assigned.GetChannelType() == GC_VoiceChannelType.GLOBAL))
 			changed = EnsureChannel(desiredKeys, GC_VoiceChannelType.GLOBAL) || changed;
 
 		array<int> connectedPlayers = {};
 		GetGame().GetPlayerManager().GetPlayers(connectedPlayers);
 		set<UUID> occupiedRooms;
-		if (spectator)
+		if (afterBriefing)
 		{
 			occupiedRooms = new set<UUID>();
 			foreach (int memberId : connectedPlayers)
@@ -143,7 +133,7 @@ class GC_VoiceChannelListComponent : SCR_ScriptedWidgetComponent
 			if (ownerPlayerId == excludedPlayerId || ownerPlayerId == localPlayerId)
 				continue;
 			UUID ownerIdentity = m_LobbyManager.GetPlayerVoiceIdentity(ownerPlayerId);
-			if (ownerIdentity.IsEmpty() || (spectator && !occupiedRooms.Contains(ownerIdentity)))
+			if (ownerIdentity.IsEmpty() || (afterBriefing && !occupiedRooms.Contains(ownerIdentity)))
 				continue;
 			bool assignedPersonal = assigned && assigned.GetChannelType() == GC_VoiceChannelType.PERSONAL && assigned.GetPersonalOwnerIdentity() == ownerIdentity;
 			if (admin || assignedPersonal || m_LobbyManager.CanAccessPersonalVoiceChannel(localPlayerId, ownerIdentity))
@@ -204,12 +194,6 @@ class GC_VoiceChannelListComponent : SCR_ScriptedWidgetComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void OnBodyChanged(IEntity from, IEntity to)
-	{
-		if (m_LobbyManager && m_LobbyManager.GetLobbyPhase() == SCR_EGameModeState.GAME && ReconcileChannels())
-			RefreshPlayers();
-	}
-
 	protected int GetLocalPlayerId()
 	{
 		SCR_PlayerController playerController = SCR_PlayerController.Cast(GetGame().GetPlayerController());
