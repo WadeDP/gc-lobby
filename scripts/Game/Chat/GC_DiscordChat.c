@@ -70,6 +70,17 @@ modded class GC_LobbyManager
 	protected string m_sGC_ChatPayload;
 	protected int m_iGC_ChatStarted;
 	protected int m_iGC_ChatNext;
+	protected string m_sGC_ChatStatus;
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_ReportChat(string status)
+	{
+		if (m_sGC_ChatStatus == status)
+			return;
+
+		m_sGC_ChatStatus = status;
+		Print("GC | Discord chat | " + status);
+	}
 
 	//------------------------------------------------------------------------------------------------
 	override void OnWorldPostProcess(World world)
@@ -82,6 +93,8 @@ modded class GC_LobbyManager
 		m_GC_ChatContext = GC_MissionServerConnection.Open(status, new GC_WebsiteRoutes());
 		if (m_GC_ChatContext)
 			GetGame().GetCallqueue().CallLater(GC_ExchangeChat, 1500, true);
+		else
+			GC_ReportChat("disabled " + status);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -125,7 +138,10 @@ modded class GC_LobbyManager
 
 		GC_SessionLogComponent logs = GC_SessionLogComponent.GetInstance();
 		if (!logs || logs.GetSessionId().IsEmpty())
+		{
+			GC_ReportChat("waiting for session");
 			return;
+		}
 
 		if (m_sGC_ChatPayload.IsEmpty() || now - m_iGC_ChatStarted > 10)
 		{
@@ -160,6 +176,7 @@ modded class GC_LobbyManager
 			return;
 
 		m_GC_ChatCallback = null;
+		GC_ReportChat(GC_MissionServerConnection.DescribeFailure(callback, "request failed"));
 		m_iGC_ChatNext = System.GetUnixTime() + 5;
 	}
 
@@ -169,16 +186,29 @@ modded class GC_LobbyManager
 		if (!Replication.IsServer() || GetManager() != this || callback != m_GC_ChatCallback)
 			return;
 
+		if (callback.GetHttpCode() != 200)
+		{
+			GC_ChatError(callback);
+			return;
+		}
+
 		m_GC_ChatCallback = null;
 		m_sGC_ChatPayload = "";
-		if (callback.GetHttpCode() != 200 || System.GetUnixTime() - m_iGC_ChatStarted > 10)
+		if (System.GetUnixTime() - m_iGC_ChatStarted > 10)
 			return;
 
 		JsonLoadContext json = new JsonLoadContext(false);
 		string batch;
 		array<ref GC_ChatRelayLine> messages = {};
 		if (!json.LoadFromString(callback.GetData()) || !json.ReadValue("batch", batch) || batch != m_sGC_ChatBatch
-			|| !json.ReadValue("messages", messages) || !messages || messages.IsEmpty() || messages.Count() > 4)
+			|| !json.ReadValue("messages", messages) || !messages || messages.Count() > 4)
+		{
+			GC_ReportChat("invalid reply");
+			return;
+		}
+
+		GC_ReportChat("connected");
+		if (messages.IsEmpty())
 			return;
 
 		PlayerManager players = GetGame().GetPlayerManager();
