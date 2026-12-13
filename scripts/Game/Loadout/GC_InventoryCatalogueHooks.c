@@ -1,3 +1,18 @@
+//! Native Init hardcodes the local controller, even when its menu and storage belong to
+//! another character. Every stock grid uses this initializer before creating its slots.
+modded class SCR_InventoryStorageBaseUI
+{
+	override void Init()
+	{
+		super.Init();
+		if (!m_MenuHandler || !m_MenuHandler.GC_IsViewingPlayerGear())
+			return;
+		m_InventoryManager = m_MenuHandler.GetInventoryStorageManager();
+		m_Player = ChimeraCharacter.Cast(m_InventoryManager.GetOwner());
+		m_InventoryStorage = SCR_CharacterInventoryStorageComponent.Cast(m_Player.FindComponent(SCR_CharacterInventoryStorageComponent));
+	}
+}
+
 //! Read the same configuration used to build occupied AND empty native equipment slots.
 modded class SCR_InventoryStoragesListUI
 {
@@ -32,14 +47,154 @@ modded class SCR_InventoryMenuUI
 	protected bool m_bGCShortcutBound;
 	protected bool m_bGCDragged;
 	protected SCR_InputButtonComponent m_GCFilesButton;
+	protected SCR_InputButtonComponent m_GCDeleteButton;
 	protected BaseInventoryStorageComponent m_GCShownGearCrate;
 	protected SCR_InventoryOpenedStorageUI m_GCOwnedGearCrateUI;
 	protected bool m_bGCOpenedGearCrate;
 	protected float m_fGCCrateResolveTime;
+	protected ChimeraCharacter m_GCGearCharacter;
+	protected bool m_bGCGearBound;
+	protected bool m_bGCGearRebuild;
+
+	//------------------------------------------------------------------------------------------------
+	bool GC_IsViewingPlayerGear()
+	{
+		return m_bGCGearBound && m_GCGearCharacter && m_InventoryManager && GC_GearSession.IsAdmin(m_Player);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! The stock menu always initializes from the local controller. Rebind only its equipment
+	//! widgets and inventory listeners. Possession, health, vicinity and menu lifetime stay local.
+	bool GC_ShowGearCharacter(ChimeraCharacter body)
+	{
+		if (!body || !GC_GearSession.IsAdmin(m_Player))
+			return false;
+		if (m_bGCGearBound && body == m_GCGearCharacter)
+			return true;
+		SCR_InventoryStorageManagerComponent manager = SCR_InventoryStorageManagerComponent.Cast(body.FindComponent(SCR_InventoryStorageManagerComponent));
+		SCR_CharacterInventoryStorageComponent storage = SCR_CharacterInventoryStorageComponent.Cast(body.FindComponent(SCR_CharacterInventoryStorageComponent));
+		if (!manager || !storage || !storage.GetWeaponStorage())
+			return false;
+
+		GC_ClearGearFocus();
+		if (m_bGCGearBound)
+			GC_UnbindGearCharacter();
+		else
+		{
+			m_InventoryManager.m_OnItemAddedInvoker.Remove(OnItemAddedListener);
+			m_InventoryManager.m_OnItemRemovedInvoker.Remove(OnItemRemovedListener);
+		}
+		m_GCGearCharacter = body;
+		m_bGCGearBound = true;
+		m_InventoryManager = manager;
+		m_StorageManager = storage;
+		manager.m_OnItemAddedInvoker.Insert(GC_OnGearChanged);
+		manager.m_OnItemRemovedInvoker.Insert(GC_OnGearChanged);
+		GC_RebuildGearWidgets();
+		return true;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_ClearGearFocus()
+	{
+		if (m_pInspectedSlot)
+			InspectItem(null);
+		GC_PrepareCatalogueRefresh();
+		m_pActiveStorageUI = null;
+		for (int i = m_aOpenedStoragesUI.Count() - 1; i >= 0; i--)
+			RemoveOpenStorage(m_aOpenedStoragesUI[i]);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_OnGearChanged(IEntity item, BaseInventoryStorageComponent storage)
+	{
+		// Avoid replacing widgets in a native drag or inventory callback.
+		m_bGCGearRebuild = true;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_RebuildGearWidgets()
+	{
+		m_bGCGearRebuild = false;
+		ShowEquipedWeaponStorage();
+		ShowStoragesList();
+		ShowAllStoragesInList();
+		ShowQuickSlotStorage();
+		UpdateTotalWeightText();
+		UpdatePreview();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_UnbindGearCharacter()
+	{
+		if (m_InventoryManager)
+		{
+			m_InventoryManager.m_OnItemAddedInvoker.Remove(GC_OnGearChanged);
+			m_InventoryManager.m_OnItemRemovedInvoker.Remove(GC_OnGearChanged);
+		}
+		m_bGCGearBound = false;
+		m_GCGearCharacter = null;
+		m_bGCGearRebuild = false;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void GC_RestoreGearCharacter(bool closing = false)
+	{
+		if (!m_bGCGearBound)
+			return;
+		if (!closing && m_InventoryManager && m_StorageManager)
+			GC_ClearGearFocus();
+		GC_UnbindGearCharacter();
+		if (!m_Player)
+			return;
+		m_InventoryManager = SCR_InventoryStorageManagerComponent.Cast(m_Player.FindComponent(SCR_InventoryStorageManagerComponent));
+		m_StorageManager = SCR_CharacterInventoryStorageComponent.Cast(m_Player.FindComponent(SCR_CharacterInventoryStorageComponent));
+		if (!m_InventoryManager || !m_StorageManager)
+			return;
+		m_InventoryManager.m_OnItemAddedInvoker.Insert(OnItemAddedListener);
+		m_InventoryManager.m_OnItemRemovedInvoker.Insert(OnItemRemovedListener);
+		if (!closing)
+			GC_RebuildGearWidgets();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override protected void UpdateCharacterPreview()
+	{
+		if (!m_GCGearCharacter || !GC_GearSession.IsAdmin(m_Player))
+		{
+			super.UpdateCharacterPreview();
+			return;
+		}
+		if (m_wPlayerRender && m_pPreviewManager)
+			m_pPreviewManager.SetPreviewItem(m_wPlayerRender, m_GCGearCharacter, m_PlayerRenderAttributes);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override void RefreshPlayerWidget()
+	{
+		if (!m_GCGearCharacter || m_pInspectedSlot || !GC_GearSession.IsAdmin(m_Player))
+		{
+			super.RefreshPlayerWidget();
+			return;
+		}
+		UpdateCharacterPreview();
+		if (m_wPlayerRenderSmall && m_pPreviewManager)
+			m_pPreviewManager.SetPreviewItem(m_wPlayerRenderSmall, m_GCGearCharacter, m_PlayerRenderAttributes);
+	}
 
 	//------------------------------------------------------------------------------------------------
 	override void OnMenuUpdate(float tDelta)
 	{
+		if (m_bGCGearBound)
+		{
+			if (!m_GCGearCharacter || !m_InventoryManager || !m_StorageManager || !GC_GearSession.IsAdmin(m_Player))
+				GC_RestoreGearCharacter();
+			else if (m_bGCGearRebuild && !m_bDraggingEnabled && !m_GCGestureItem)
+			{
+				GC_ClearGearFocus();
+				GC_RebuildGearWidgets();
+			}
+		}
 		super.OnMenuUpdate(tDelta);
 		GC_UpdateFilesButton();
 		if (!GC_GearSession.IsActive(m_Player))
@@ -64,6 +219,7 @@ modded class SCR_InventoryMenuUI
 		}
 		m_GCCataloguePanel.Tick(tDelta);
 		GC_UpdateGearCrateView(tDelta);
+		GC_UpdateDeleteButton();
 		// The native animated preview expires while idle in Workbench. Renew through its owner.
 		m_fGCPreviewRefresh += tDelta;
 		if (m_fGCPreviewRefresh >= 10 && !m_InspectionScreen && GC_GearSession.IsWorkbench(m_Player))
@@ -113,6 +269,12 @@ modded class SCR_InventoryMenuUI
 	//------------------------------------------------------------------------------------------------
 	protected void GC_ReleaseCatalogue()
 	{
+		if (m_GCDeleteButton)
+		{
+			m_GCDeleteButton.m_OnActivated.Remove(GC_DeleteGear);
+			m_GCDeleteButton.GetRootWidget().RemoveFromHierarchy();
+			m_GCDeleteButton = null;
+		}
 		GC_CancelCatalogueDrag();
 		GC_CloseGearCrateView();
 		if (m_bGCShortcutBound)
@@ -189,6 +351,78 @@ modded class SCR_InventoryMenuUI
 	}
 
 	//------------------------------------------------------------------------------------------------
+	protected IEntity GC_GetDeleteItem()
+	{
+		if (!m_GCCataloguePanel || !GetCanInteract() || m_GCGestureItem || m_bDraggingEnabled || SCR_ConfigurableDialogUi.GetCurrentDialog()
+			|| EditBoxWidget.Cast(GetGame().GetWorkspace().GetFocusedWidget()))
+			return null;
+		SCR_InventorySlotUI slot = GC_CatalogueSlotAt(WidgetManager.GetWidgetUnderCursor());
+		if (!slot || !slot.GetInventoryItemComponent() || SCR_InventoryStorageQuickSlotsUI.Cast(slot.GetStorageUI()))
+			return null;
+		IEntity item = slot.GetInventoryItemComponent().GetOwner();
+		if (!item || !m_InventoryManager)
+			return null;
+		if (GC_GearSession.IsWorkbench(m_Player))
+		{
+			if (m_InventoryManager.Contains(item))
+				return item;
+			return null;
+		}
+		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		if (!controller || controller.GC_IsGearPending() || !GC_GearSession.IsAdmin(m_Player))
+			return null;
+		if (GC_GearSession.s_bCrate)
+		{
+			InventoryStorageSlot parent = slot.GetInventoryItemComponent().GetParentSlot();
+			if (parent && parent.GetStorage() == controller.GC_GetSelectedGearCrate())
+				return item;
+			return null;
+		}
+		if (controller.GC_GetGearView() != 0 && (!m_bGCGearBound || controller.GC_GetViewedCharacter() != m_GCGearCharacter))
+			return null;
+		if (!m_InventoryManager.Contains(item))
+			return null;
+		return item;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_UpdateDeleteButton()
+	{
+		if (!m_pNavigationBar)
+			return;
+		bool available = GC_GetDeleteItem() != null;
+		if (available && !m_GCDeleteButton)
+		{
+			Widget button = GetGame().GetWorkspace().CreateWidgets("{08CF3B69CB1ACBC4}UI/layouts/WidgetLibrary/Buttons/WLib_NavigationButton.layout", m_pNavigationBar.GetRootWidget());
+			button.SetName("GearDelete");
+			m_GCDeleteButton = SCR_InputButtonComponent.Cast(button.FindHandler(SCR_InputButtonComponent));
+			m_GCDeleteButton.SetAction("GC_GearDelete", forceUpdate: true);
+			m_GCDeleteButton.SetLabel("Delete");
+			m_GCDeleteButton.m_OnActivated.Insert(GC_DeleteGear);
+		}
+		if (m_GCDeleteButton)
+			m_GCDeleteButton.GetRootWidget().SetVisible(available);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_DeleteGear(SCR_InputButtonComponent button, string action)
+	{
+		IEntity item = GC_GetDeleteItem();
+		if (!item)
+			return;
+		GC_PrepareCatalogueRefresh();
+		if (GC_GearSession.IsWorkbench(m_Player))
+		{
+			if (!GC_CatalogueTransfer.Delete(item, m_Player, this))
+				GC_CatalogueTransferResult(false, true);
+			return;
+		}
+		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		if (!controller.GC_EditPlayerGear(item, null, -1, true))
+			GC_CatalogueTransferResult(false, true);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void GC_UpdateFilesButton()
 	{
 #ifdef WORKBENCH
@@ -258,9 +492,11 @@ modded class SCR_InventoryMenuUI
 	{
 		if (!GC_GearSession.IsActive(m_Player))
 			return;
-		if (GC_GearSession.IsAdmin(m_Player) && GC_GearSession.s_bCrate)
+		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		if (controller && GC_GearSession.IsAdmin(m_Player) && GC_GearSession.s_bCrate)
 		{
-			GC_CatalogueTransfer.Insert(entry, m_Player, this);
+			if (!GC_CatalogueTransfer.Insert(entry, m_Player, this))
+				GC_CatalogueTransferResult(false);
 			return;
 		}
 		if (m_GCCataloguePanel && m_GCCataloguePanel.HasInspectionContext())
@@ -327,9 +563,37 @@ modded class SCR_InventoryMenuUI
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! Native hints assume local possession. Don't offer local-only commands on someone else's gear.
+	override void NavigationBarUpdate()
+	{
+		super.NavigationBarUpdate();
+		if (!m_pNavigationBar || !GC_IsViewingPlayerGear())
+			return;
+		m_pNavigationBar.SetButtonEnabled(BUTTON_PICK_UP, false);
+		m_pNavigationBar.SetButtonEnabled(BUTTON_DROP, false);
+		m_pNavigationBar.SetButtonEnabled(BUTTON_USE, false);
+		m_pNavigationBar.SetButtonEnabled(BUTTON_QUICK_ASSIGN, false);
+		m_pNavigationBar.SetButtonEnabled(BUTTON_QUICK_UNASSIGN, false);
+		m_pNavigationBar.SetButtonEnabled(BUTTON_REMOVE_TOURNIQUET, false);
+		m_pNavigationBar.SetButtonEnabled(BUTTON_EQUIP, false);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	//! One scoped listener owns RMB / the native Inventory_Drop shortcut; suppress its old action.
 	override void OnAction(SCR_InputButtonComponent comp, string action, SCR_InventoryStorageBaseUI pParentStorage = null, int traverseStorageIndex = -1)
 	{
+		if (m_bGCGearBound && GC_GearSession.IsAdmin(m_Player))
+		{
+			// Remote items must never reach local use, quick-slot or unaudited transfer commands.
+			if (action == "Inventory_Drop" || action == "Inventory_Use" || action == "Inventory_DetachItem"
+				|| action == "Inventory_AssignToQuickSlot" || action == "Inventory_UnassignFromQuickSlot")
+				return;
+			if (action == "Inventory_Move" || action == "Inventory_Swap" || action == "Inventory_Equip")
+			{
+				GC_MoveViewedGear(m_pSelectedSlotUI, m_pFocusedSlotUI, m_pActiveStorageUI);
+				return;
+			}
+		}
 		if (action == "Inventory_Drop" && m_GCCataloguePanel && GC_GearSession.IsActive(m_Player) && (GC_GearSession.IsWorkbench(m_Player) || m_GCCataloguePanel.EntryAt(WidgetManager.GetWidgetUnderCursor())))
 			return;
 		super.OnAction(comp, action, pParentStorage, traverseStorageIndex);
@@ -527,8 +791,65 @@ modded class SCR_InventoryMenuUI
 	}
 
 	//------------------------------------------------------------------------------------------------
+	protected void GC_MoveViewedGear(SCR_InventorySlotUI source, SCR_InventorySlotUI slot, SCR_InventoryStorageBaseUI storageUI)
+	{
+		if (!source || !source.GetInventoryItemComponent() || SCR_InventoryStorageQuickSlotsUI.Cast(source.GetStorageUI()))
+			return;
+		IEntity item = source.GetInventoryItemComponent().GetOwner();
+		if (slot)
+			storageUI = slot.GetStorageUI();
+		if (!storageUI || SCR_InventoryStorageQuickSlotsUI.Cast(storageUI) || source == slot)
+			return;
+		BaseInventoryStorageComponent target = storageUI.GetCurrentNavigationStorage();
+		int id = -1;
+		SCR_InventorySlotWeaponSlotsUI weapon = SCR_InventorySlotWeaponSlotsUI.Cast(slot);
+		if (weapon)
+		{
+			target = m_pWeaponStorageComp;
+			id = weapon.GetWeaponSlotIndex();
+		}
+		else if (slot && SCR_InventoryStoragesListUI.Cast(storageUI))
+		{
+			target = slot.GetAsStorage();
+			if (slot.GetLoadoutArea())
+			{
+				InventoryStorageSlot equipment = m_StorageManager.GetSlotFromArea(slot.GetLoadoutArea().Type());
+				if (equipment && (m_InventoryManager.CanMoveItemToStorage(item, equipment.GetStorage(), equipment.GetID())
+					|| (equipment.GetAttachedEntity() && m_InventoryManager.CanSwapItemStorages(item, equipment.GetAttachedEntity()))))
+				{
+					target = equipment.GetStorage();
+					id = equipment.GetID();
+				}
+			}
+		}
+		else if (slot && SCR_InventorySlotGearInspectionUI.Cast(slot))
+			id = storageUI.GetSlotId(slot);
+		else if (slot && slot.GetAsStorage())
+			target = slot.GetAsStorage();
+		else if (slot && slot.GetInventoryItemComponent())
+		{
+			InventoryStorageSlot occupied = slot.GetInventoryItemComponent().GetParentSlot();
+			if (occupied && m_InventoryManager.CanSwapItemStorages(item, occupied.GetAttachedEntity()))
+			{
+				target = occupied.GetStorage();
+				id = occupied.GetID();
+			}
+		}
+		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		if (!controller || !controller.GC_EditPlayerGear(item, target, id))
+			GC_CatalogueTransferResult(false);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	override protected void Action_Drop()
 	{
+		if (m_bGCGearBound && GC_GearSession.IsAdmin(m_Player))
+		{
+			Widget hit = WidgetManager.GetWidgetUnderCursor();
+			GC_MoveViewedGear(m_pSelectedSlotUI, GC_CatalogueSlotAt(hit), GC_CatalogueStorageAt(hit));
+			Action_DeselectItem();
+			return;
+		}
 		if (!m_GCCataloguePanel || !GC_GearSession.IsWorkbench(m_Player) || !m_pSelectedSlotUI || !m_pSelectedSlotUI.GetInventoryItemComponent())
 		{
 			super.Action_Drop();
@@ -601,6 +922,7 @@ modded class SCR_InventoryMenuUI
 	//------------------------------------------------------------------------------------------------
 	override void OnMenuClose()
 	{
+		GC_RestoreGearCharacter(true);
 		if (GC_GearSession.IsAdmin(m_Player))
 			GC_GearSession.Close();
 #ifdef WORKBENCH
