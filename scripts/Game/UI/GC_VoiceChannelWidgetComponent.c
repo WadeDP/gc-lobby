@@ -98,6 +98,7 @@ class GC_VoiceChannelWidgetComponent : SCR_ScriptedWidgetComponent
 	//------------------------------------------------------------------------------------------------
 	override void HandlerDeattached(Widget w)
 	{
+		GetGame().GetCallqueue().Remove(ApplyPlayerOrder);
 		if (m_CallsignComponent)
 			m_CallsignComponent.GetOnCallsignChanged().Remove(OnCallsignChanged);
 		m_CallsignComponent = null;
@@ -172,6 +173,129 @@ class GC_VoiceChannelWidgetComponent : SCR_ScriptedWidgetComponent
 		}
 
 		row.SetPlayer(playerId, lobbyManager.GetSlotByPlayerId(playerId));
+		QueuePlayerOrder();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void QueuePlayerOrder()
+	{
+		if (m_mPlayerRows.Count() < 2)
+			return;
+
+		GetGame().GetCallqueue().Remove(ApplyPlayerOrder);
+		GetGame().GetCallqueue().CallLater(ApplyPlayerOrder, 0);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Keep row instances and their voice activity intact across moves and team edits.
+	protected void ApplyPlayerOrder()
+	{
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (!manager || !m_wPlayers || m_mPlayerRows.Count() < 2)
+			return;
+
+		array<int> remaining = {};
+		foreach (int playerId, Widget row : m_mPlayerRows)
+			remaining.Insert(playerId);
+		array<int> ordered = {};
+		if (m_Group)
+			AppendSquad(manager, m_Group, remaining, ordered);
+
+		foreach (Faction faction : manager.GetRegisteredFactions())
+		{
+			if (!faction || remaining.IsEmpty())
+				continue;
+			foreach (SCR_AIGroup group : manager.GetGroupsForFaction(faction.GetFactionKey()))
+			{
+				if (remaining.IsEmpty())
+					break;
+				if (group != m_Group)
+					AppendSquad(manager, group, remaining, ordered);
+			}
+		}
+
+		remaining.Sort();
+		ordered.InsertAll(remaining);
+		foreach (int index, int memberId : ordered)
+		{
+			Widget member = m_mPlayerRows.Get(memberId);
+			if (member && member.GetZOrder() != index)
+				member.SetZOrder(index);
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void AppendSquad(GC_LobbyManager manager, SCR_AIGroup group, array<int> remaining, array<int> ordered)
+	{
+		array<int> members = {};
+		foreach (int playerId : group.GetPlayerIDs())
+		{
+			if (remaining.RemoveItem(playerId))
+				members.Insert(playerId);
+		}
+		if (members.IsEmpty())
+			return;
+
+		// During slotting the engine may elect the first joiner instead of the lead role.
+		int leaderId = -1;
+		if (GC_LobbyPhase.IsAtOrAfter(manager.GetLobbyPhase(), SCR_EGameModeState.GAME))
+			leaderId = group.GetLeaderID();
+		bool useTeams = false;
+#ifdef CSI_CoalitionSquadInterface
+		useTeams = GC_SlotTeams.IsLocalSquad(manager, group);
+#endif
+		AppendMembers(manager.GetSlotsForGroup(group), members, leaderId, useTeams, ordered);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected static void AppendMembers(array<ref GC_Slot> slots, array<int> members, int leaderId, bool useTeams, array<int> ordered)
+	{
+		if (leaderId <= 0 && !slots.IsEmpty() && slots[0].GetGroupSlotIndex() == 0)
+			leaderId = slots[0].GetPlayerId();
+		if (!members.RemoveItem(leaderId))
+			leaderId = -1;
+		else
+			ordered.Insert(leaderId);
+
+		int leaderTeam = GC_ESlotTeam.NONE;
+		array<int> teams = {};
+		map<int, ref array<int>> byTeam = new map<int, ref array<int>>();
+		foreach (GC_Slot slot : slots)
+		{
+			int occupant = slot.GetPlayerId();
+			if (useTeams && leaderId > 0 && occupant == leaderId)
+				leaderTeam = slot.GetTeamColor();
+			if (!members.RemoveItem(occupant))
+				continue;
+
+			if (!useTeams)
+			{
+				ordered.Insert(occupant);
+				continue;
+			}
+
+			int team = slot.GetTeamColor();
+			array<int> bucket = byTeam.Get(team);
+			if (!bucket)
+			{
+				bucket = {};
+				byTeam.Set(team, bucket);
+				if (team != GC_ESlotTeam.NONE)
+					teams.Insert(team);
+			}
+			bucket.Insert(occupant);
+		}
+
+		if (teams.RemoveItemOrdered(leaderTeam))
+			teams.InsertAt(leaderTeam, 0);
+		if (byTeam.Contains(GC_ESlotTeam.NONE))
+			teams.Insert(GC_ESlotTeam.NONE);
+		foreach (int color : teams)
+			ordered.InsertAll(byTeam.Get(color));
+
+		// Native members waiting for a claim still belong with their squad.
+		members.Sort();
+		ordered.InsertAll(members);
 	}
 
 	void RemovePlayer(int playerId)
@@ -182,6 +306,7 @@ class GC_VoiceChannelWidgetComponent : SCR_ScriptedWidgetComponent
 		if (rowWidget)
 			rowWidget.RemoveFromHierarchy();
 		m_mPlayerRows.Remove(playerId);
+		QueuePlayerOrder();
 	}
 
 	protected void Refresh()

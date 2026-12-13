@@ -33,11 +33,13 @@ class GC_VoiceChannelListComponent : SCR_ScriptedWidgetComponent
 		m_LobbyManager.m_OnSlotPresentationChanged.Insert(OnSlotPresentationChanged);
 		m_LobbyManager.m_OnPlayerRoleChanged.Insert(OnPlayerRoleChanged);
 		m_LobbyManager.m_OnLobbyPhaseChanged.Insert(OnLobbyPhaseChanged);
+		SCR_AIGroup.GetOnPlayerLeaderChanged().Insert(OnPlayerLeaderChanged);
 		Refresh();
 	}
 
 	override void HandlerDeattached(Widget w)
 	{
+		SCR_AIGroup.GetOnPlayerLeaderChanged().Remove(OnPlayerLeaderChanged);
 		if (m_LobbyManager)
 		{
 			m_LobbyManager.m_OnRegistryReset.Remove(OnRegistryReset);
@@ -241,20 +243,37 @@ class GC_VoiceChannelListComponent : SCR_ScriptedWidgetComponent
 	{
 		if (ReconcileChannels())
 			RefreshPlayers();
+		else
+			QueuePlayerOrder();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnPlayerLeaderChanged(int groupId, int playerId)
+	{
+		if (m_LobbyManager && GC_LobbyPhase.IsAtOrAfter(m_LobbyManager.GetLobbyPhase(), SCR_EGameModeState.GAME))
+			QueuePlayerOrder();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! A squad can be split across HQ, personal and other squads' rooms.
+	protected void QueuePlayerOrder(Faction refreshFaction = null)
+	{
+		foreach (string key, Widget card : m_mChannelWidgets)
+		{
+			if (!card)
+				continue;
+			GC_VoiceChannelWidgetComponent channel = GC_VoiceChannelWidgetComponent.Cast(card.FindHandler(GC_VoiceChannelWidgetComponent));
+			if (!channel)
+				continue;
+			channel.QueuePlayerOrder();
+			if (refreshFaction && channel.GetFaction() == refreshFaction)
+				channel.RefreshPresentation();
+		}
 	}
 
 	protected void OnFactionPresentationChanged(Faction faction)
 	{
-		if (!faction)
-			return;
-		foreach (string channelKey, Widget channelWidget : m_mChannelWidgets)
-		{
-			GC_VoiceChannelWidgetComponent channel;
-			if (channelWidget)
-				channel = GC_VoiceChannelWidgetComponent.Cast(channelWidget.FindHandler(GC_VoiceChannelWidgetComponent));
-			if (channel && channel.GetFaction() == faction)
-				channel.RefreshPresentation();
-		}
+		QueuePlayerOrder(faction);
 	}
 
 	protected void OnVoiceAssignmentChanged(int playerId)
@@ -281,6 +300,8 @@ class GC_VoiceChannelListComponent : SCR_ScriptedWidgetComponent
 	{
 		if (ReconcileChannels())
 			RefreshPlayers();
+		else
+			QueuePlayerOrder();
 	}
 
 	//! Global contains every connected player. Faction and group membership are

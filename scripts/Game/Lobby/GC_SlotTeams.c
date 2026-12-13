@@ -11,13 +11,21 @@ enum GC_ESlotTeam
 class GC_SlotTeams
 {
 	//------------------------------------------------------------------------------------------------
+	//! Channel access and admin privileges never grant squad color visibility.
+	static bool IsLocalSquad(GC_LobbyManager manager, SCR_AIGroup group)
+	{
+		PlayerController viewer = GetGame().GetPlayerController();
+		return group && viewer && viewer.GetPlayerId() > 0 && manager.GetPlayerGroup(viewer.GetPlayerId()) == group;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	static bool ShowAccent(ImageWidget accent, GC_Slot slot)
 	{
 		if (!slot || slot.GetTeamColor() == GC_ESlotTeam.NONE)
 			return false;
 
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
-		if (!manager)
+		if (!manager || !IsLocalSquad(manager, slot.GetGroup()))
 			return false;
 
 		Color tint = manager.GetSlotTeamTint(slot.GetTeamColor());
