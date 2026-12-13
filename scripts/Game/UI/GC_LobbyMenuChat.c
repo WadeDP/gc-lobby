@@ -7,6 +7,14 @@ class GC_LobbyMenuChat
 	protected InputManager m_InputManager;
 
 	//------------------------------------------------------------------------------------------------
+	static bool OwnsChat(MenuBase menu)
+	{
+		return GC_Lobby_PreviewMenu.Cast(menu) || GC_Lobby_SlottingMenu.Cast(menu)
+			|| GC_Lobby_SpectatorMenu.Cast(menu) || GC_Lobby_DebriefMenu.Cast(menu)
+			|| GC_Lobby_VotingMenu.Cast(menu);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void Start(MenuBase menu)
 	{
 		m_Menu = menu;
@@ -120,7 +128,7 @@ modded class SCR_ChatHud
 		if (GC_LobbyManager.GetManager())
 		{
 			MenuBase menu = GetGame().GetMenuManager().GetTopMenu();
-			if (GC_Lobby_PreviewMenu.Cast(menu) || GC_Lobby_SlottingMenu.Cast(menu) || GC_Lobby_SpectatorMenu.Cast(menu) || GC_Lobby_DebriefMenu.Cast(menu))
+			if (GC_LobbyMenuChat.OwnsChat(menu))
 				return;
 		}
 		super.Callback_OnToggleAction();
@@ -140,7 +148,7 @@ modded class SCR_ChatPanelManager
 			return;
 
 		MenuBase menu = GetGame().GetMenuManager().GetTopMenu();
-		if (!GC_Lobby_PreviewMenu.Cast(menu) && !GC_Lobby_SlottingMenu.Cast(menu) && !GC_Lobby_SpectatorMenu.Cast(menu) && !GC_Lobby_DebriefMenu.Cast(menu))
+		if (!GC_LobbyMenuChat.OwnsChat(menu))
 			return;
 
 		Widget root = menu.GetRootWidget();
