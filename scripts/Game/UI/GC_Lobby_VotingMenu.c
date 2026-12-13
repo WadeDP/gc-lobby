@@ -6,6 +6,7 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 	protected ref array<string> m_aRendered = {};
 	protected ref GC_CountdownAudio m_VoteAudio = new GC_CountdownAudio();
 	protected SCR_ButtonTextComponent m_Continue;
+	protected static const ResourceName DEFAULT_THUMBNAIL = "{EC0B73DC1409A326}UI/Textures/MissionLoadingScreens/CAH_Castle_UI.edds";
 
 	//------------------------------------------------------------------------------------------------
 	override void OnMenuOpen()
@@ -161,13 +162,14 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 			TextWidget.Cast(tag.FindAnyWidget("Label")).SetText(label);
 		}
 		TextWidget.Cast(card.FindAnyWidget("History")).SetText(string.Format(WidgetManager.Translate("#GC-Vote_History"), plays) + "\n" + lastPlayed);
-		bool hasImage;
-		if (!thumbnail.IsEmpty())
-			hasImage = ImageWidget.Cast(card.FindAnyWidget("Thumbnail")).LoadImageTexture(0, thumbnail);
+		ImageWidget preview = ImageWidget.Cast(card.FindAnyWidget("Thumbnail"));
+		thumbnail.TrimInPlace();
+		bool hasImage = !thumbnail.IsEmpty() && preview.LoadImageTexture(0, thumbnail);
+		if (!hasImage)
+			hasImage = preview.LoadImageTexture(0, DEFAULT_THUMBNAIL);
 		if (hasImage)
-			SCR_WidgetHelper.ResizeToImage(ImageWidget.Cast(card.FindAnyWidget("Thumbnail")));
-		card.FindAnyWidget("Thumbnail").SetVisible(hasImage);
-		card.FindAnyWidget("NoThumbnail").SetVisible(!hasImage);
+			SCR_WidgetHelper.ResizeToImage(preview);
+		preview.SetVisible(hasImage);
 		GetGame().GetCallqueue().Remove(ResizeDescriptions);
 		GetGame().GetCallqueue().CallLater(ResizeDescriptions, 0);
 	}

@@ -34,7 +34,6 @@ ButtonWidgetClass {
       PanelWidgetClass { Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Color 0 0 0 .32 style full "Ignore Cursor" 1 }
      }
     }
-    TextWidgetClass { Name "NoThumbnail" Slot FrameWidgetSlot { Anchor 0 .2 1 .5 OffsetLeft 12 OffsetTop 0 OffsetRight 12 OffsetBottom 0 } Text "#GC-Vote_NoPreview" "Font Size" 22 Color .7 .7 .7 1 "Horizontal Alignment" Center "Vertical Alignment" Center "Ignore Cursor" 1 }
     TextWidgetClass {
      Name "MissionName"
      Slot FrameWidgetSlot { Anchor 0 .03 .77 .25 OffsetLeft 14 OffsetTop 0 OffsetRight 8 OffsetBottom 0 }
