@@ -70,8 +70,6 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
         {
             m_LobbyManager.m_OnLobbyPhaseChanged.Remove(OnLobbyPhaseChanged);
 			m_LobbyManager.m_OnPlayerRoleChanged.Remove(OnPlayerRoleChanged);
-			m_LobbyManager.m_OnPlayerConnected.Remove(OnPlayerCountChanged);
-			m_LobbyManager.m_OnPlayerDisconnected.Remove(OnPlayerCountChanged);
 		}
 
         foreach (GC_HeaderButtonComponent button : m_aButtons)
@@ -123,9 +121,9 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
         m_iManagerCheckAttempts = 0;
         m_LobbyManager.m_OnLobbyPhaseChanged.Insert(OnLobbyPhaseChanged);
 		m_LobbyManager.m_OnPlayerRoleChanged.Insert(OnPlayerRoleChanged);
-		m_LobbyManager.m_OnPlayerConnected.Insert(OnPlayerCountChanged);
-		m_LobbyManager.m_OnPlayerDisconnected.Insert(OnPlayerCountChanged);
 		RefreshPlayerCount();
+		// Native disconnect cleanup can outlast the frame following the event.
+		GetGame().GetCallqueue().CallLater(RefreshPlayerCount, 1000, true);
 		UpdatePhaseClockSchedule();
 
         if (m_iActiveState < 0)
@@ -243,16 +241,11 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void OnPlayerCountChanged(int playerId)
-	{
-		// Disconnect notification precedes native player-list cleanup.
-		GetGame().GetCallqueue().Remove(RefreshPlayerCount);
-		GetGame().GetCallqueue().CallLater(RefreshPlayerCount, 0);
-	}
-
-	//------------------------------------------------------------------------------------------------
 	protected void RefreshPlayerCount()
 	{
+		if (!m_LobbyManager || m_LobbyManager != GC_LobbyManager.GetManager())
+			return;
+
 		TextWidget count = TextWidget.Cast(m_wRoot.FindAnyWidget("PlayerCountText"));
 		PlayerManager players = GetGame().GetPlayerManager();
 		if (!count)
@@ -262,9 +255,7 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
 			count.SetText(string.Empty);
 			return;
 		}
-		array<int> connected = {};
-		players.GetPlayers(connected);
-		count.SetTextFormat("%1", connected.Count());
+		count.SetTextFormat("%1", players.GetPlayerCount());
 	}
 
     protected void OnPlayerRoleChanged(int playerId)

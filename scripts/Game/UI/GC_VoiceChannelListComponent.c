@@ -35,10 +35,12 @@ class GC_VoiceChannelListComponent : SCR_ScriptedWidgetComponent
 		m_LobbyManager.m_OnLobbyPhaseChanged.Insert(OnLobbyPhaseChanged);
 		SCR_AIGroup.GetOnPlayerLeaderChanged().Insert(OnPlayerLeaderChanged);
 		Refresh();
+		GetGame().GetCallqueue().CallLater(PruneDisconnectedPlayers, 1000, true);
 	}
 
 	override void HandlerDeattached(Widget w)
 	{
+		GetGame().GetCallqueue().Remove(PruneDisconnectedPlayers);
 		SCR_AIGroup.GetOnPlayerLeaderChanged().Remove(OnPlayerLeaderChanged);
 		if (m_LobbyManager)
 		{
@@ -218,6 +220,35 @@ class GC_VoiceChannelListComponent : SCR_ScriptedWidgetComponent
 			RefreshPlayer(playerId);
 	}
 
+	//------------------------------------------------------------------------------------------------
+	//! A late assignment or affiliation update can restore a row before native cleanup finishes.
+	protected void PruneDisconnectedPlayers()
+	{
+		if (!m_LobbyManager || m_LobbyManager != GC_LobbyManager.GetManager())
+			return;
+
+		PlayerManager players = GetGame().GetPlayerManager();
+		bool staleRoom;
+		foreach (string key, Widget card : m_mChannelWidgets)
+		{
+			if (!card)
+				continue;
+
+			GC_VoiceChannelWidgetComponent channel = GC_VoiceChannelWidgetComponent.Cast(card.FindHandler(GC_VoiceChannelWidgetComponent));
+			if (!channel)
+				continue;
+
+			channel.PruneDisconnectedPlayers(players);
+			int ownerId = channel.GetPersonalOwnerPlayerId();
+			if (ownerId > 0 && !players.IsPlayerConnected(ownerId))
+				staleRoom = true;
+		}
+
+		if (staleRoom && ReconcileChannels())
+			RefreshPlayers();
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void OnPlayerDisconnected(int playerId)
 	{
 		foreach (string channelKey, Widget channelWidget : m_mChannelWidgets)
