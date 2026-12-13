@@ -361,10 +361,26 @@ FrameWidgetClass {
      Text ""
      "Font Size" 24
      "Min Font Size" 20
+     Clipping True
      "Ignore Cursor" 0
      components { GC_HeaderTextComponent {} }
      Wrap 0
      "Vertical Alignment" Center
+    }
+    TextWidgetClass {
+     Name "MissionAuthor"
+     Slot FrameWidgetSlot {
+      Anchor 0 0 1 0.6
+      OffsetLeft 0 OffsetTop 6 OffsetRight 0 OffsetBottom 0
+     }
+     "Is Visible" 0
+     "Ignore Cursor" 0
+     Color 0.84 0.74 0.48 1
+     "Font Size" 16
+     "Min Font Size" 16
+     "Vertical Alignment" Center
+     components { GC_HeaderTextComponent {} }
+     Wrap 0
     }
     TextWidgetClass "{6A1577A7BDB5F4A3}" {
      Name "Description"

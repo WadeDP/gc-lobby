@@ -137,9 +137,12 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
 		TextWidget description = TextWidget.Cast(m_wRoot.FindAnyWidget("Description"));
 		string missionName;
 		string missionDescription;
+		string author;
 		if (mission)
 		{
 			missionName = mission.m_sName;
+			author = mission.m_sAuthor;
+			author.TrimInPlace();
 			if (!mission.m_sDescription.IsEmpty())
 				missionDescription = WidgetManager.Translate(mission.m_sDescription);
 		}
@@ -150,12 +153,41 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
 				title.SetText("Mission information unavailable");
 			else
 				title.SetText(missionName);
+
+			UpdateAuthorCredit(title, author);
 		}
 		if (description)
 		{
 			description.SetText(missionDescription);
 			description.SetVisible(!missionDescription.IsEmpty());
 		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void UpdateAuthorCredit(TextWidget title, string author)
+	{
+		TextWidget credit = TextWidget.Cast(m_wRoot.FindAnyWidget("MissionAuthor"));
+		credit.SetVisible(!author.IsEmpty());
+		if (author.IsEmpty())
+		{
+			FrameSlot.SetAnchorMax(title, 1, 0.6);
+			FrameSlot.SetOffsets(title, 0, 0, 0, 0);
+			return;
+		}
+
+		credit.SetText("by " + author);
+		m_wRoot.Update();
+		float width, height, titleWidth, authorWidth;
+		title.GetParent().GetScreenSize(width, height);
+		width = Math.Max(1, GetGame().GetWorkspace().DPIUnscale(width));
+		title.GetTextSize(titleWidth, height);
+		credit.GetTextSize(authorWidth, height);
+
+		// Keep short credits beside the name and reserve space for both on long titles.
+		float split = Math.Min((titleWidth + 12) / width, 1 - Math.Min((authorWidth + 2) / width, 0.4));
+		FrameSlot.SetAnchorMax(title, split, 0.6);
+		FrameSlot.SetOffsets(title, 0, 0, 10, 0);
+		FrameSlot.SetAnchorMin(credit, split, 0);
 	}
 
 	//------------------------------------------------------------------------------------------------
