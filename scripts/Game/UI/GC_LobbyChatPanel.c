@@ -103,6 +103,16 @@ modded class SCR_ChatMessageLineComponent
 			return;
 		}
 
+		if (GC_DiscordChatMessage.Cast(msg) && GC_LobbyManager.GetManager())
+		{
+			super.SetMessage(msg, style);
+			m_Widgets.m_wBadge.SetColor(Color.FromRGBA(88, 101, 242, 255));
+			m_Widgets.m_wTypeImage.LoadImageTexture(0, "{7DE52C14A13D1069}UI/Textures/MainMenu/Icons/Discord_textured_144_UI.edds");
+			m_Widgets.m_wTypeImage.SetColor(Color.White);
+			m_Widgets.m_wTypeImage.SetVisible(true);
+			return;
+		}
+
 		SCR_ChatMessageGeneral general = SCR_ChatMessageGeneral.Cast(msg);
 		if (!general || !GC_LobbyAdminChatChannel.Cast(general.m_Channel) || !GC_LobbyManager.GetManager())
 		{

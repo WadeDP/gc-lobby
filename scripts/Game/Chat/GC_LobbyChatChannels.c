@@ -62,7 +62,13 @@ class GC_LobbyGlobalChatChannel : BaseChatChannel
 	//------------------------------------------------------------------------------------------------
 	override bool ProcessMessage(BaseChatComponent sender, string message, bool isAuthority)
 	{
-		return IsAvailable(sender);
+		if (!IsAvailable(sender))
+			return false;
+
+		if (isAuthority && Replication.IsServer())
+			GC_LobbyManager.GetManager().GC_QueueGlobalChat(GC_LobbyChatMembership.GetPlayer(sender), message);
+
+		return true;
 	}
 
 	//------------------------------------------------------------------------------------------------
