@@ -91,6 +91,8 @@ class GC_TelemetryRecorder
 	protected int m_iMaxWriteMs;
 	protected int m_iTickMs;
 	protected int m_iMaxTickMs;
+	protected int m_iSlowTicks;
+	protected float m_fNextSlowLog;
 	protected int m_iFlushes;
 	protected int m_iCaptureStage;
 	protected bool m_bInsideTick;
@@ -118,6 +120,8 @@ class GC_TelemetryRecorder
 	static const string OUTBOX = "$profile:Lobby2Telemetry";
 	static const int MAX_QUEUED_BYTES = 131072;
 	static const int TICK_BUDGET_MS = 2;
+	protected static const int SLOW_TICK_MS = 50;
+	protected static const int SLOW_LOG_INTERVAL_MS = 5000;
 
 	//------------------------------------------------------------------------------------------------
 	void Start(GC_SessionLogComponent logs, int quotaMiB, float previousBytes = 0)
@@ -165,7 +169,7 @@ class GC_TelemetryRecorder
 	{
 		return string.Format("recording=%1 running=%2 sealed=%3 records=%4 batches=%5 bytes=%6 dropped=%7 actors=%8", m_sRecordingId, m_bRunning, m_bSealed, m_iSequence, m_iRevision, m_fBytes, m_iDropped, m_aActors.Count())
 			+ string.Format(" steps=%1 captureMs=%2 maxCaptureMs=%3 writeMs=%4 maxWriteMs=%5 stop=%6", m_iSteps, m_iCaptureMs, m_iMaxCaptureMs, m_iWriteMs, m_iMaxWriteMs, m_sStopReason)
-			+ string.Format(" tickMs=%1 maxTickMs=%2 flushes=%3", m_iTickMs, m_iMaxTickMs, m_iFlushes)
+			+ string.Format(" tickMs=%1 maxTickMs=%2 flushes=%3 slowTicks=%4", m_iTickMs, m_iMaxTickMs, m_iFlushes, m_iSlowTicks)
 			+ " quotaMiB=" + (m_fByteLimit / 1048576.0);
 	}
 
@@ -625,16 +629,17 @@ class GC_TelemetryRecorder
 			Stop("mission-end");
 		// Advance publication first, one bounded step. Remaining capture work
 		// shares the same allowance rather than appending IO after an exhausted tick.
-		if (NeedsFlush(now))
-		{
+		int previousWriteMs = m_iWriteMs;
+		bool flushing = NeedsFlush(now);
+		if (flushing)
 			Flush();
-		}
 		int captureStarted = System.GetTickCount();
 		// Round robin prevents a costly map/discovery stage from starving actors.
 		// Native calls are indivisible: this is a cooperative, not hard, time limit.
+		int currentStage = -1;
 		for (int stage; stage < 5 && CanCapture(started, now); stage++)
 		{
-			int currentStage = m_iCaptureStage;
+			currentStage = m_iCaptureStage;
 			m_iCaptureStage = (m_iCaptureStage + 1) % 5;
 			switch (currentStage)
 			{
@@ -649,7 +654,7 @@ class GC_TelemetryRecorder
 		m_iSteps++;
 		m_iCaptureMs += elapsed;
 		m_iMaxCaptureMs = Math.Max(m_iMaxCaptureMs, elapsed);
-		RecordTickTime(started);
+		RecordTickTime(System.GetTickCount(started), now, elapsed, currentStage, flushing, m_iWriteMs - previousWriteMs);
 		m_bInsideTick = false;
 		ScheduleTick(NextWorkTime(now));
 	}
@@ -671,11 +676,31 @@ class GC_TelemetryRecorder
 		return m_bRunning && System.GetTickCount(started) < TICK_BUDGET_MS && !BatchDue(now);
 	}
 
-	protected void RecordTickTime(int started)
+	// Capture timing covers the whole pass. Record the last stage reached
+	// before the budget check ended the pass without timing individual actors.
+	protected void RecordTickTime(int tickMs, float now, int captureMs, int lastStage, bool flushing, int writeMs)
 	{
-		int tickMs = System.GetTickCount(started);
 		m_iTickMs += tickMs;
 		m_iMaxTickMs = Math.Max(m_iMaxTickMs, tickMs);
+		if (tickMs < SLOW_TICK_MS)
+			return;
+
+		m_iSlowTicks++;
+		if (now < m_fNextSlowLog)
+			return;
+		m_fNextSlowLog = now + SLOW_LOG_INTERVAL_MS;
+
+		string stage = "none";
+		switch (lastStage)
+		{
+			case 0: stage = "map"; break;
+			case 1: stage = "player-discovery"; break;
+			case 2: stage = "ai-discovery"; break;
+			case 3: stage = "actors"; break;
+			case 4: stage = "projectiles"; break;
+		}
+		Print(string.Format("GC | Telemetry slow tick | recording=%1 sessionMs=%2 tickMs=%3 captureMs=%4 lastCaptureStage=%5", m_sRecordingId, Math.Round(now), tickMs, captureMs, stage)
+			+ string.Format(" flush=%1 writeMs=%2 actors=%3 queuedRecords=%4 queuedBytes=%5 slowTicks=%6", flushing, writeMs, m_aActors.Count(), m_iRecordCount, m_iQueuedBytes, m_iSlowTicks), LogLevel.WARNING);
 	}
 
 	//------------------------------------------------------------------------------------------------
