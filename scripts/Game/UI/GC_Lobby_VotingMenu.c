@@ -7,7 +7,8 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 	protected ref array<string> m_aRendered = {};
 	protected ref GC_CountdownAudio m_VoteAudio = new GC_CountdownAudio();
 	protected SCR_ButtonTextComponent m_Continue;
-	protected static const ResourceName DEFAULT_THUMBNAIL = "{EC0B73DC1409A326}UI/Textures/MissionLoadingScreens/CAH_Castle_UI.edds";
+	protected static const ResourceName CASTLE_THUMBNAIL = "{EC0B73DC1409A326}UI/Textures/MissionLoadingScreens/CAH_Castle_UI.edds";
+	protected static const ResourceName COAST_THUMBNAIL = "{2771A4843EF492BF}UI/Textures/MissionLoadingScreens/CAH_BriarsCoast_UI.edds";
 
 	//------------------------------------------------------------------------------------------------
 	override void OnMenuOpen()
@@ -130,7 +131,7 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 			if (row != m_aRendered[i])
 			{
 				m_aRendered[i] = row;
-				RenderCard(card, row);
+				RenderCard(card, row, i);
 			}
 			bool selected = m_Controller.m_iGC_VoteSelected == i;
 			m_aCards[i].SetToggleable(true);
@@ -163,7 +164,7 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void RenderCard(Widget card, string row)
+	protected void RenderCard(Widget card, string row, int slot)
 	{
 		JsonLoadContext json = new JsonLoadContext(false);
 		if (!json.LoadFromString(row))
@@ -231,7 +232,13 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 		thumbnail.TrimInPlace();
 		bool hasImage = !thumbnail.IsEmpty() && preview.LoadImageTexture(0, thumbnail);
 		if (!hasImage)
-			hasImage = preview.LoadImageTexture(0, DEFAULT_THUMBNAIL);
+		{
+			// The three-column grid alternates across both rows. Keep each fallback tied to its slot.
+			ResourceName fallback = COAST_THUMBNAIL;
+			if (slot % 2 == 1)
+				fallback = CASTLE_THUMBNAIL;
+			hasImage = preview.LoadImageTexture(0, fallback);
+		}
 		if (hasImage)
 			SCR_WidgetHelper.ResizeToImage(preview);
 		preview.SetVisible(hasImage);
