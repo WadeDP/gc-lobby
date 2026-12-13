@@ -211,6 +211,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 			m_LobbyManager.m_OnFactionTopologyChanged.Remove(OnLobbyFactionUpdated);
 			m_LobbyManager.m_OnFactionPresentationChanged.Remove(OnLobbyFactionUpdated);
 			m_LobbyManager.m_OnPlayerAffiliationChanged.Remove(OnPlayerAffiliationChanged);
+			m_LobbyManager.m_OnSlotPresentationChanged.Remove(OnBriefingClaimChanged);
 			m_LobbyManager.m_OnVoiceAssignmentChanged.Remove(OnVoiceAssignmentChanged);
 			m_LobbyManager.m_OnPriorityVoiceChanged.Remove(RefreshVoiceHints);
 			m_LobbyManager.m_OnLobbyPhaseChanged.Remove(OnLobbyPhaseChanged);
@@ -356,6 +357,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 		m_LobbyManager.m_OnRegistryReset.Insert(OnRegistryReset);
 		m_LobbyManager.m_OnFactionPresentationChanged.Insert(OnLobbyFactionUpdated);
 		m_LobbyManager.m_OnPlayerAffiliationChanged.Insert(OnPlayerAffiliationChanged);
+		m_LobbyManager.m_OnSlotPresentationChanged.Insert(OnBriefingClaimChanged);
 		m_LobbyManager.m_OnVoiceAssignmentChanged.Insert(OnVoiceAssignmentChanged);
 		m_LobbyManager.m_OnPriorityVoiceChanged.Insert(RefreshVoiceHints);
 		m_LobbyManager.m_OnLobbyPhaseChanged.Insert(OnLobbyPhaseChanged);
@@ -396,6 +398,13 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 		RefreshBalanceInteraction();
 		if (m_Header)
 			m_Header.SetActiveState(1);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnBriefingClaimChanged(GC_Slot slot)
+	{
+		if (m_VoiceController && slot && slot.GetPlayerId() == m_VoiceController.GetPlayerId())
+			QueueBriefingCheck();
 	}
 
 	//------------------------------------------------------------------------------------------------
