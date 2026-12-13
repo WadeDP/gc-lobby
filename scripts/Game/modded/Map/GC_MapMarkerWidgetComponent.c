@@ -60,33 +60,38 @@ modded class SCR_MapMarkerWidgetComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	// Stock formatting adds brackets even to the filtered player display name.
+	override void SetAuthor(string text)
+	{
+		super.SetAuthor(text);
+		if (GC_UsesPersistentDescription())
+			m_wMarkerAuthor.SetText(text);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	override protected void ShowAuthor(bool state)
 	{
+		super.ShowAuthor(state);
 		if (!GC_UsesPersistentDescription())
 		{
 			if (m_bGC_OwnsAuthorOpacity)
 			{
 				m_wMarkerAuthor.SetOpacity(1);
-				m_wAuthorPlatformIcon.SetOpacity(1);
-				m_wMarkerModeIcon.SetOpacity(1);
 				m_bGC_OwnsAuthorOpacity = false;
 			}
-
-			super.ShowAuthor(state);
 			return;
 		}
 
-		// Reserve the native owner row without changing its platform-icon preference.
-		// Keep the visibility icon in that same hover state without collapsing its slot.
-		// Opacity keeps hover from resizing the marker's content layout.
-		super.ShowAuthor(true);
+		// Stock setup enables the owner's eye and hover restores the platform icon.
+		// Keep only the name in the layout so hovering cannot move the marker.
+		m_wMarkerModeIcon.SetVisible(false);
+		m_wAuthorPlatformIcon.SetVisible(false);
+		m_wMarkerAuthor.SetVisible(true);
 		float opacity = 0;
 		if (state)
 			opacity = 1;
 
 		m_wMarkerAuthor.SetOpacity(opacity);
-		m_wAuthorPlatformIcon.SetOpacity(opacity);
-		m_wMarkerModeIcon.SetOpacity(opacity);
 		m_bGC_OwnsAuthorOpacity = true;
 	}
 }

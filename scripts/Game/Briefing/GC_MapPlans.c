@@ -285,15 +285,7 @@ class GC_MapPlans
 			if (marker.GetMarkerID() < 0 || (marker.GetType() != SCR_EMapMarkerType.PLACED_CUSTOM
 				&& marker.GetType() != SCR_EMapMarkerType.PLACED_MILITARY))
 				continue;
-			PlayerController owner = GetGame().GetPlayerManager().GetPlayerController(marker.GetMarkerOwnerID());
-			if (owner)
-			{
-				SCR_MapMarkerSyncComponent sync = SCR_MapMarkerSyncComponent.Cast(owner.FindComponent(SCR_MapMarkerSyncComponent));
-				if (sync)
-					sync.RemovePlayerMarker(marker.GetMarkerID());
-			}
-			manager.OnRemoveSynchedMarker(marker.GetMarkerID());
-			manager.OnAskRemoveStaticMarker(marker.GetMarkerID());
+			RemoveSharedMarker(manager, marker);
 		}
 		foreach (int index, array<int> row : data.m_aMarkers)
 		{
@@ -311,6 +303,22 @@ class GC_MapPlans
 		}
 		m_Drawings.Replace(data.m_aDrawings);
 		m_bReplacing = false;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Server-side cleanup shared by plan replacement and authorized moderation.
+	static void RemoveSharedMarker(notnull SCR_MapMarkerManagerComponent manager, notnull SCR_MapMarkerBase marker)
+	{
+		int markerId = marker.GetMarkerID();
+		PlayerController owner = GetGame().GetPlayerManager().GetPlayerController(marker.GetMarkerOwnerID());
+		if (owner)
+		{
+			SCR_MapMarkerSyncComponent sync = SCR_MapMarkerSyncComponent.Cast(owner.FindComponent(SCR_MapMarkerSyncComponent));
+			if (sync)
+				sync.RemovePlayerMarker(markerId);
+		}
+		manager.OnRemoveSynchedMarker(markerId);
+		manager.OnAskRemoveStaticMarker(markerId);
 	}
 
 	//------------------------------------------------------------------------------------------------
