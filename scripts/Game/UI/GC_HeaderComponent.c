@@ -12,6 +12,7 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
     protected GC_LobbyManager m_LobbyManager;
     protected int m_iActiveState = -1;
     protected bool m_bInitialized;
+	protected bool m_bVotingClock;
     protected int m_iManagerCheckAttempts;
 
     override void HandlerAttached(Widget w)
@@ -48,6 +49,7 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
         m_aButtons.Clear();
         m_LobbyManager = null;
         m_bInitialized = false;
+		m_bVotingClock = false;
         super.HandlerDeattached(w);
     }
 
@@ -128,9 +130,22 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	void UseVotingClock()
+	{
+		m_bVotingClock = true;
+		GetGame().GetCallqueue().Remove(RefreshPhaseClock);
+		Widget clock = m_wRoot.FindAnyWidget("PhaseElapsed");
+		FrameSlot.SetAnchorMin(clock, 0.5, 0);
+		FrameSlot.SetOffsets(clock, 464, 0, 142, -70);
+		clock.SetVisible(true);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void UpdatePhaseClockSchedule()
 	{
 		GetGame().GetCallqueue().Remove(RefreshPhaseClock);
+		if (m_bVotingClock)
+			return;
 		RefreshPhaseClock();
 		if (m_LobbyManager)
 			GetGame().GetCallqueue().CallLater(RefreshPhaseClock, 1000, true);
