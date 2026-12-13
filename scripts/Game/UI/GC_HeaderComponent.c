@@ -11,7 +11,10 @@ class GC_HeaderTextComponent : SCR_ScriptedWidgetComponent
 		line.GetTextSize(textWidth, textHeight);
 		if (textWidth > GetGame().GetWorkspace().DPIUnscale(width) + 1)
 		{
-			m_wTip = w.GetParent().GetParent().FindAnyWidget("MissionTooltip");
+			Widget container = w.GetParent();
+			if (container.GetName() == "TitleRow")
+				container = container.GetParent();
+			m_wTip = container.GetParent().FindAnyWidget("MissionTooltip");
 			TextWidget.Cast(m_wTip.FindAnyWidget("Message")).SetText(line.GetText());
 			m_wTip.SetVisible(true);
 		}
@@ -143,6 +146,7 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
 		if (mission)
 		{
 			missionName = mission.m_sName;
+			missionName.TrimInPlace();
 			author = mission.m_sAuthor;
 			author.TrimInPlace();
 			if (!mission.m_sDescription.IsEmpty())
@@ -172,24 +176,30 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
 		credit.SetVisible(!author.IsEmpty());
 		if (author.IsEmpty())
 		{
-			FrameSlot.SetAnchorMax(title, 1, 0.6);
-			FrameSlot.SetOffsets(title, 0, 0, 0, 0);
+			LayoutSlot.SetSizeMode(title, LayoutSizeMode.Fill);
 			return;
 		}
 
-		credit.SetText("by " + author);
+		credit.SetText(" by " + author);
+		LayoutSlot.SetSizeMode(title, LayoutSizeMode.Auto);
+		LayoutSlot.SetSizeMode(credit, LayoutSizeMode.Auto);
 		m_wRoot.Update();
 		float width, height, titleWidth, authorWidth;
 		title.GetParent().GetScreenSize(width, height);
-		width = Math.Max(1, GetGame().GetWorkspace().DPIUnscale(width));
-		title.GetTextSize(titleWidth, height);
-		credit.GetTextSize(authorWidth, height);
+		title.GetScreenSize(titleWidth, height);
+		credit.GetScreenSize(authorWidth, height);
+		if (width <= 0 || titleWidth + authorWidth <= width)
+			return;
 
-		// Keep short credits beside the name and reserve space for both on long titles.
-		float split = Math.Min((titleWidth + 12) / width, 1 - Math.Min((authorWidth + 2) / width, 0.4));
-		FrameSlot.SetAnchorMax(title, split, 0.6);
-		FrameSlot.SetOffsets(title, 0, 0, 10, 0);
-		FrameSlot.SetAnchorMin(credit, split, 0);
+		// Only constrain overflowing rows. Keep short titles at their natural width.
+		float reserved = Math.Min(authorWidth, width * 0.4);
+		LayoutSlot.SetSizeMode(credit, LayoutSizeMode.Fill);
+		if (titleWidth <= width - reserved)
+			return;
+
+		LayoutSlot.SetSizeMode(title, LayoutSizeMode.Fill);
+		LayoutSlot.SetFillWeight(title, width - reserved);
+		LayoutSlot.SetFillWeight(credit, reserved);
 	}
 
 	//------------------------------------------------------------------------------------------------
