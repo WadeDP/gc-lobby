@@ -19,7 +19,10 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 		m_MenuChat.Start(this);
 		GC_HeaderComponent header = GC_HeaderComponent.Cast(GetRootWidget().FindAnyWidget("MenuBar").FindHandler(GC_HeaderComponent));
 		if (header)
+		{
 			header.SetActiveState(4);
+			header.UseVotingClock();
+		}
 		m_Continue = SCR_ButtonTextComponent.GetButtonText("VotingContinue", GetRootWidget());
 		m_Continue.SetText("#GC-Vote_Continue");
 		m_Continue.SetToggleable(false);
@@ -30,11 +33,9 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 			card.SetName("VoteCard" + i);
 			int column = i % 3;
 			int row = i / 3;
-			float x = column / 3.0;
-			float y = row * 0.52;
-			FrameSlot.SetAnchorMin(card, x, y);
-			FrameSlot.SetAnchorMax(card, x + 0.32, y + 0.48);
-			FrameSlot.SetOffsets(card, 0, 0, 0, 0);
+			FrameSlot.SetAnchorMin(card, column / 3.0, row / 2.0);
+			FrameSlot.SetAnchorMax(card, (column + 1) / 3.0, (row + 1) / 2.0);
+			FrameSlot.SetOffsets(card, 10, 10, 10, 10);
 			SCR_ButtonBaseComponent button = SCR_ButtonBaseComponent.Cast(card.FindHandler(SCR_ButtonBaseComponent));
 			button.m_OnClicked.Insert(OnCard);
 			m_aCards.Insert(button);
@@ -109,7 +110,7 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 		string clock = string.Format(WidgetManager.Translate("#GC-Vote_Clock"), minutes, remainder.ToString(2));
 		if (m_Controller.m_bGC_VoteClosed)
 			clock = "#GC-Vote_Closed";
-		TextWidget clockWidget = TextWidget.Cast(GetRootWidget().FindAnyWidget("VotingClock"));
+		TextWidget clockWidget = TextWidget.Cast(GetRootWidget().FindAnyWidget("PhaseElapsed"));
 		clockWidget.SetText(clock);
 		if (GetGame().GetMenuManager().GetTopMenu() == this)
 			m_VoteAudio.Update(clockWidget, seconds);
@@ -205,7 +206,7 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 		ShowDetails(card, false);
 		Widget tagList = card.FindAnyWidget("Tags");
 		SCR_WidgetHelper.RemoveAllChildren(tagList);
-		card.Update();
+		GetRootWidget().Update();
 		float width, height;
 		tagList.GetScreenSize(width, height);
 		float remaining = GetGame().GetWorkspace().DPIUnscale(width);

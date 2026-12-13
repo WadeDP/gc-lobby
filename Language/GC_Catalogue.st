@@ -250,7 +250,6 @@ StringTable {
   CustomStringTableItem "{E37A21004D95100D}" { Id "GC-Vote_Rules" Target_en_us "Most votes wins. Ties are decided randomly. You can change your vote." }
   CustomStringTableItem "{E37A21004D95100E}" { Id "GC-Vote_Selected" Target_en_us "Your vote" }
   CustomStringTableItem "{E37A21004D95100F}" { Id "GC-Vote_Winner" Target_en_us "Winner" }
-  CustomStringTableItem "{E37A21004D951010}" { Id "GC-Vote_Title" Target_en_us "Next mission" }
   CustomStringTableItem "{E37A21004D951012}" { Id "GC-Vote_Clock" Target_en_us "Voting closes in %1:%2" }
   CustomStringTableItem "{E37A21004D951013}" { Id "GC-Vote_Votes" Target_en_us "%1 votes" }
   CustomStringTableItem "{E37A21004D951014}" { Id "GC-Vote_OneVote" Target_en_us "1 vote" }

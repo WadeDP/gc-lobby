@@ -2,12 +2,13 @@ FrameWidgetClass {
  Name "VotingRoot"
  {
  FrameWidgetClass : "{E37A21004D950004}UI/layouts/Lobby_PostmatchBackground.layout" { Name "PostmatchBackground" Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } }
-  FrameWidgetClass : "{A27941092D1EA761}UI/layouts/Lobby_MenuBar.layout" { Name "MenuBar" Slot FrameWidgetSlot { Anchor 0 0 1 .065 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } }
-  TextWidgetClass { Name "VotingTitle" Slot FrameWidgetSlot { Anchor .04 .09 .6 .16 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Text "#GC-Vote_Title" "Font Size" 48 "Ignore Cursor" 1 }
-  TextWidgetClass { Name "VotingClock" Slot FrameWidgetSlot { Anchor .6 .10 .96 .16 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } "Font Size" 28 "Horizontal Alignment" Right "Ignore Cursor" 1 }
-  FrameWidgetClass { Name "VotingCards" Slot FrameWidgetSlot { Anchor .04 .19 .96 .89 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } }
-  TextWidgetClass { Name "VotingStatus" Slot FrameWidgetSlot { Anchor .04 .92 .73 .98 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } "Font Size" 22 Wrap 1 "Ignore Cursor" 1 }
-  ButtonWidgetClass : "{E37A21004D950005}UI/layouts/Lobby_PostmatchButton.layout" { Name "VotingContinue" }
+  FrameWidgetClass : "{A27941092D1EA761}UI/layouts/Lobby_MenuBar.layout" { Name "MenuBar" Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom -70 } }
+  FrameWidgetClass { Name "VotingCards" Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 20 OffsetTop 90 OffsetRight 20 OffsetBottom 88 } }
+  TextWidgetClass { Name "VotingStatus" Slot FrameWidgetSlot { Anchor 0 1 1 1 OffsetLeft 30 OffsetTop -78 OffsetRight 280 OffsetBottom 30 } "Font Size" 22 "Vertical Alignment" Center Wrap 1 "Ignore Cursor" 1 }
+  ButtonWidgetClass : "{E37A21004D950005}UI/layouts/Lobby_PostmatchButton.layout" {
+   Name "VotingContinue"
+   Slot FrameWidgetSlot { Anchor 1 1 1 1 OffsetLeft -260 OffsetTop -78 OffsetRight 30 OffsetBottom 30 }
+  }
   FrameWidgetClass : "{D89BBA18F99053D6}UI/layouts/HUD/Chat/ChatHud.layout" { Name "Chat" Slot FrameWidgetSlot { Anchor 0 0.065 1 1 OffsetLeft 8 OffsetTop 0 OffsetRight 8 OffsetBottom 0 } }
  }
 }
