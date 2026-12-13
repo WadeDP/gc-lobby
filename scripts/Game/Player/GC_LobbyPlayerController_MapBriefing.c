@@ -9,15 +9,25 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	protected void GC_OpenMapBriefing(MapConfiguration config)
 	{
-		if (m_wGC_MapBriefing || !config || config.MapEntityMode != EMapEntityMode.FULLSCREEN)
+		if (m_wGC_MapBriefing || !config || config.MapEntityMode != EMapEntityMode.FULLSCREEN || !config.RootWidgetRef)
 			return;
 		if (GetGame().GetPlayerController() != this || !GC_LobbyGameMode.GetGameMode())
 			return;
 
 		m_wGC_MapBriefing = GetGame().GetWorkspace().CreateWidgets(GC_MAP_BRIEFING_LAYOUT, config.RootWidgetRef);
 		GC_SlideOutComponent drawer = GC_GetMapBriefingDrawer();
-		if (drawer && m_bGC_MapBriefingPinned)
-			drawer.PinOnOpen();
+		if (!drawer)
+			return;
+
+		drawer.SetInitialPosition(m_bGC_MapBriefingPinned);
+		config.RootWidgetRef.Update();
+		Widget index = m_wGC_MapBriefing.FindAnyWidget("BriefingTitles");
+		if (index)
+		{
+			GC_BriefingTitlesComponent titles = GC_BriefingTitlesComponent.Cast(index.FindHandler(GC_BriefingTitlesComponent));
+			if (titles)
+				titles.LayoutOnOpen();
+		}
 	}
 
 	//------------------------------------------------------------------------------------------------

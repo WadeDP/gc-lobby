@@ -93,17 +93,10 @@ class GC_SlideOutComponent : SCR_ScriptedWidgetComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Set the initial position before deferred layout initialization measures the drawer.
-	void PinOnOpen()
-	{
-		m_bPinned = true;
-	}
-
-	//------------------------------------------------------------------------------------------------
 	//! A menu can position its drawer before first paint, once the widget tree is attached.
-	void CollapseOnOpen()
+	void SetInitialPosition(bool pinned)
 	{
-		m_bPinned = false;
+		m_bPinned = pinned;
 		if (!m_wHandle)
 		{
 			GetGame().GetCallqueue().Remove(Initialize);
@@ -114,7 +107,11 @@ class GC_SlideOutComponent : SCR_ScriptedWidgetComponent
 			GetGame().GetCallqueue().Remove(Animate);
 			ResetPosition();
 		}
+	}
 
+	void CollapseOnOpen()
+	{
+		SetInitialPosition(false);
 		// A pointer left over the handle by the previous screen must leave before opening it.
 		m_bHoverSuppressed = true;
 	}

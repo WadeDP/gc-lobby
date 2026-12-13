@@ -35,6 +35,7 @@ modded class GC_LobbyPlayerController
 			if (m_GC_MapMarkers)
 				m_GC_MapMarkers.Stop();
 			m_GC_MapMarkers = null;
+			SCR_MapEntity.GetOnMapInit().Remove(GC_OpenMapBriefing);
 			SCR_MapEntity.GetOnMapOpen().Remove(GC_MapOpened);
 			SCR_MapEntity.GetOnMapClose().Remove(GC_MapClosed);
 			m_GC_MapShapes = null;
@@ -49,17 +50,23 @@ modded class GC_LobbyPlayerController
 		m_GC_MapShapes = new GC_MapShapeOverlay();
 		m_GC_MapMarkers = new GC_BriefingMarkerLayer();
 		m_GC_MapMarkers.Start();
+		// The drawer needs only the menu root. Map framing must wait for native centering.
+		SCR_MapEntity.GetOnMapInit().Insert(GC_OpenMapBriefing);
 		SCR_MapEntity.GetOnMapOpen().Insert(GC_MapOpened);
 		SCR_MapEntity.GetOnMapClose().Insert(GC_MapClosed);
 		GC_RequestMapShapes(0);
 		SCR_MapEntity mapEntity = SCR_MapEntity.GetMapInstance();
 		if (mapEntity && mapEntity.IsOpen())
-			GC_MapOpened(null);
+			GC_MapOpened(mapEntity.GetMapConfig());
 	}
 
 	//------------------------------------------------------------------------------------------------
 	protected void GC_MapOpened(MapConfiguration config)
 	{
+		// Catch a late ownership subscription or a map that skipped the init event.
+		if (!m_wGC_MapBriefing)
+			GC_OpenMapBriefing(config);
+
 		// Some map overrides omit OpenComplete. Defer the standard Open event
 		// so native modules finish their initial centering before our framing.
 		GetGame().GetCallqueue().Remove(GC_FinishMapOpen);
@@ -78,7 +85,6 @@ modded class GC_LobbyPlayerController
 		GetGame().GetCallqueue().CallLater(GC_UpdateMapShapes, 16, true);
 		GC_UpdateMapShapes();
 		m_GC_MapShapes.OnMapReady(config);
-		GC_OpenMapBriefing(config);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -98,6 +104,7 @@ modded class GC_LobbyPlayerController
 		GetGame().GetCallqueue().Remove(GC_FinishMapOpen);
 		GetGame().GetCallqueue().Remove(GC_UpdateMapShapes);
 		GetGame().GetCallqueue().Remove(GC_PublishMapChanges);
+		SCR_MapEntity.GetOnMapInit().Remove(GC_OpenMapBriefing);
 		SCR_MapEntity.GetOnMapOpen().Remove(GC_MapOpened);
 		SCR_MapEntity.GetOnMapClose().Remove(GC_MapClosed);
 		if (m_GC_MapShapes)

@@ -111,7 +111,26 @@ class GC_BriefingTitlesComponent : SCR_ScriptedWidgetComponent
         GetGame().GetCallqueue().CallLater(UpdateViewportHeight, LAYOUT_SETTLE_DELAY_MS);
     }
 
+    // The first map layout can still be in unscaled units. Use its measured scale
+    // until the workspace applies DPI, then let the normal layout refresh verify it.
+    void LayoutOnOpen()
+    {
+        SizeLayoutWidget view = SizeLayoutWidget.Cast(m_wBriefingView);
+        if (!view || view.GetHeightOverride() <= 0)
+            return;
+
+        float width, height;
+        view.GetScreenSize(width, height);
+        if (height > 0)
+            FitViewport(height / view.GetHeightOverride());
+    }
+
     protected void UpdateViewportHeight()
+    {
+        FitViewport(GetGame().GetWorkspace().DPIScale(1));
+    }
+
+    protected void FitViewport(float scale)
     {
         if (!m_wRoot || !m_wScroll || !m_wViewportSize || !m_wBriefingView)
             return;
@@ -134,37 +153,16 @@ class GC_BriefingTitlesComponent : SCR_ScriptedWidgetComponent
         m_wBriefingView.GetScreenSize(viewWidth, viewHeight);
         m_wScroll.GetScreenPos(scrollX, scrollY);
 
-        float maxViewportHeight = viewHeight - (scrollY - indexY);
-        WorkspaceWidget workspace = GetGame().GetWorkspace();
-        if (workspace)
-            maxViewportHeight -= workspace.DPIScale(BOTTOM_MARGIN);
-        else
-            maxViewportHeight -= BOTTOM_MARGIN;
-
+        float maxViewportHeight = (viewHeight - (scrollY - indexY)) / scale - BOTTOM_MARGIN;
         if (maxViewportHeight < 1)
             return;
 
-        // A viewport that is exactly the measured content height can round down by
-        // a physical pixel when converted back to layout units. ScrollLayout then
-        // treats the list as overflowing and draws a full-height white scrollbar.
-        // Keep a tiny fit allowance only when all rows already fit; truly
-        // overflowing lists remain clamped to the available height.
-        float viewportHeight;
-        if (contentHeight <= maxViewportHeight)
-        {
-            viewportHeight = contentHeight + FIT_PADDING;
-            if (workspace)
-                viewportHeight = contentHeight + workspace.DPIScale(FIT_PADDING);
-        }
+        // Leave a rounding allowance only when the full list fits.
+        float viewportHeight = contentHeight / scale;
+        if (viewportHeight <= maxViewportHeight)
+            viewportHeight += FIT_PADDING;
         else
-        {
             viewportHeight = maxViewportHeight;
-        }
-
-        if (viewportHeight < 1)
-            viewportHeight = 1;
-        if (workspace)
-            viewportHeight = workspace.DPIUnscale(viewportHeight);
 
         m_wViewportSize.SetHeightOverride(viewportHeight);
         if (m_ScrollComponent)
