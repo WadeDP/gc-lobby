@@ -4068,18 +4068,18 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! A CO's ordinary chat can also be tuned to HQ. Only faction push-to-talk grants priority.
+	//! T and Caps Lock share the speaker grant. G always requires admin login.
 	protected bool HasVoicePriority(GC_VoiceChannelAssignment assignment, int slot)
 	{
 		if (slot == GC_LobbyRadio.ADMIN)
 			return SCR_Global.IsAdmin(assignment.GetPlayerId());
-		if (slot != GC_LobbyRadio.FACTION)
+		if (slot != GC_LobbyRadio.FACTION && slot != GC_LobbyRadio.CHAT)
 			return false;
 		return assignment.HasManualPriority() || (!assignment.IsCommanderPriorityDisabled() && IsVoiceCommander(assignment.GetPlayerId()));
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! The admin toggle covers both manual grants and the CO's faction-only priority.
+	//! The admin toggle covers manual grants and the CO default.
 	bool IsPrioritySpeaker(int playerId)
 	{
 		GC_VoiceChannelAssignment assignment = m_VoiceState.Get(playerId);
@@ -4104,13 +4104,13 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	bool ShouldLowerFactionVoice(int playerId)
+	bool ShouldLowerLobbyVoice(int playerId, int listenerId, int slot)
 	{
 		GC_VoiceChannelAssignment assignment = m_VoiceState.Get(playerId);
-		if (m_bShutdown || !assignment || !m_VoiceState.ShouldLowerFactionVoice(playerId, GetVoiceRoom(assignment, GC_LobbyRadio.FACTION)))
+		if (m_bShutdown || !assignment || !m_VoiceState.ShouldLowerVoice(playerId, listenerId, slot, m_Roster))
 			return false;
 		// The first audio packet may arrive before the speaker's priority RPC.
-		return !HasVoicePriority(assignment, GC_LobbyRadio.FACTION);
+		return !HasVoicePriority(assignment, slot);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -4522,7 +4522,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			return true;
 		if (previousAssignment)
 			previousAssignment.SetAdminAssigned(adminAssigned);
-		// Changing the selected chat room cannot interrupt G or faction push-to-talk.
+		bool speakingInChat = previousAssignment && m_VoiceState.GetPriorityRoom(playerId) == previousAssignment.GetRoomKey();
 		UUID playerIdentity = SCR_PlayerIdentityUtils.GetPlayerIdentityId(playerId);
 		bool wasOpenPersonalOwner = previousAssignment && previousAssignment.GetChannelType() == GC_VoiceChannelType.PERSONAL && previousAssignment.GetPersonalOwnerIdentity() == playerIdentity;
 
@@ -4530,6 +4530,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		if (!m_VoiceState.SetChannel(playerId, channelType, factionKey, groupRplId, personalOwnerIdentity, assignment))
 			return assignment != null;
 
+		// The next native voice packet can renew priority in the new room.
+		if (speakingInChat && m_VoiceState.GetPriorityRoom(playerId) != assignment.GetRoomKey())
+			ReleaseLobbyVoiceTransmission(playerId);
 		assignment.SetAdminAssigned(adminAssigned);
 		PrintFormat("GC | Voice assignment changed: player=%1 type=%2 faction=%3 group=%4 personalOwner=%5", playerId, channelType, factionKey, groupRplId, personalOwnerIdentity);
 		RefreshPlayerRadio(playerId);

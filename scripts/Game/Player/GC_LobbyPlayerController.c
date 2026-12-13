@@ -356,12 +356,12 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		if (receiver && receiver.IsMuted())
 			return;
 		if (GC_SpectatorReceiveVoNComponent.Cast(m_LobbyObservedVoice))
-			UpdateFactionVoiceGain(playerId, receiver, frequency);
+			UpdateLobbyVoiceGain(playerId, receiver, frequency);
 		m_OnVoiceActivity.Invoke(playerId, IsLobbyAdminTransceiver(receiver) && SCR_Global.IsAdmin(playerId), true);
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void UpdateFactionVoiceGain(int playerId, BaseTransceiver receiver, int frequency)
+	protected void UpdateLobbyVoiceGain(int playerId, BaseTransceiver receiver, int frequency)
 	{
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
 		if (!manager || GetGame().GetPlayerController() != this)
@@ -373,8 +373,12 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		if (!spectator)
 			return;
 
-		bool faction = frequency == m_iLobbyFactionFrequency && IsLobbyTransceiver(receiver, GC_LobbyRadio.FACTION);
-		spectator.SetFactionVoiceLowered(faction && manager.ShouldLowerFactionVoice(playerId));
+		int slot = -1;
+		if (frequency == m_iLobbyChatFrequency && IsLobbyTransceiver(receiver, GC_LobbyRadio.CHAT))
+			slot = GC_LobbyRadio.CHAT;
+		else if (frequency == m_iLobbyFactionFrequency && IsLobbyTransceiver(receiver, GC_LobbyRadio.FACTION))
+			slot = GC_LobbyRadio.FACTION;
+		spectator.SetLobbyVoiceLowered(slot >= 0 && manager.ShouldLowerLobbyVoice(playerId, GetPlayerId(), slot));
 	}
 
 	//------------------------------------------------------------------------------------------------

@@ -102,13 +102,40 @@ class GC_LobbyVoiceState
 	}
 
 	//------------------------------------------------------------------------------------------------
-	bool ShouldLowerFactionVoice(int playerId, string room)
+	//! T priority is local to the listener's selected channel. A faction call
+	//! competes there only if the T speaker also receives that faction.
+	bool ShouldLowerVoice(int playerId, int listenerId, int slot, GC_LobbyRoster roster)
 	{
-		if (room.IsEmpty() || GetPriorityRoom(playerId) == room)
+		if (m_mPriorityRooms.IsEmpty() || m_mPriorityRooms.Contains(playerId))
 			return false;
+		GC_VoiceChannelAssignment listener = Get(listenerId);
+		if (!listener)
+			return false;
+
+		string chat = listener.GetRoomKey();
+		Faction faction;
+		string factionRoom;
+		if (slot == GC_LobbyRadio.FACTION)
+		{
+			faction = roster.GetPlayerFaction(listenerId);
+			if (!faction || roster.GetPlayerFaction(playerId) != faction)
+				return false;
+			factionRoom = "faction:" + faction.GetFactionKey();
+		}
+		else if (slot == GC_LobbyRadio.CHAT)
+		{
+			GC_VoiceChannelAssignment sender = Get(playerId);
+			if (!sender || sender.GetRoomKey() != chat)
+				return false;
+		}
+		else
+			return false;
+
 		foreach (int speakerId, string activeRoom : m_mPriorityRooms)
 		{
-			if (activeRoom == room)
+			if (faction && activeRoom == factionRoom)
+				return true;
+			if (activeRoom == chat && (!faction || roster.GetPlayerFaction(speakerId) == faction))
 				return true;
 		}
 		return false;

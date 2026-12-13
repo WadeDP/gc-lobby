@@ -75,7 +75,7 @@ class GC_VoiceChannelAssignment
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Both manual grants and the CO default apply only to faction push-to-talk.
+	//! Manual grants and the CO default apply to both chat and faction push-to-talk.
 	void SetPrioritySpeaker(bool enabled, bool commander)
 	{
 		m_bManualPriority = enabled && !commander;

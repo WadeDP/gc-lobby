@@ -16,7 +16,7 @@ class GC_LobbySpectatorBodyComponent : ScriptComponent
 	//------------------------------------------------------------------------------------------------
 	//! Native VoN copies only a fixed set of sender signals into each stream. These
 	//! invisible bodies never enter vehicles. Only our receive graph interprets 2.
-	void SetFactionVoiceLowered(bool lowered)
+	void SetLobbyVoiceLowered(bool lowered)
 	{
 		if (!lowered)
 		{
