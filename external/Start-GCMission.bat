@@ -956,7 +956,7 @@ try {
     }
     $nonce = [guid]::NewGuid().ToString()
     $ownerStop = Join-Path $profilePath ("gc-launch.stop." + $nonce)
-    $arguments = @('-profile',$profilePath,'-gcLaunchId',$nonce,'-maxFPS','60')
+    $arguments = @('-profile',$profilePath,'-gcLaunchId',$nonce,'-maxFPS','60','-logStats','5000')
     if ($briefingLaunchId) { $arguments += @('-gcBriefingLaunchId',$briefingLaunchId) }
     if ($Local) {
         Write-Warning 'Local addon test uses -server and does not apply server JSON hosting settings.'
