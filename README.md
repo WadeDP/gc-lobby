@@ -12,6 +12,23 @@ ID/mount is `GlobalConflictsLobbyDev`; its addon GUID remains `6A115D5DFF7ED870`
 Existing resource GUIDs, profile paths, database schema, `Lobby2` tool argument
 keys and the `LOBBY2` compatibility define retain their existing contracts.
 
+## Mission images
+
+Use a **1920 × 1080 (16:9)** landscape image. In World Editor, open **GC → Create Mission Data**
+and select the imported `.edds` under **Mission Image**. This sets both the loading screen and
+the voting preview. For an existing header, edit `m_sPreviewImage` in Resource Manager to
+change only the voting image.
+
+Voting centers the image and crops the edges without stretching it. On a 16:9 display the card
+shows roughly the middle **1520 × 1080** pixels. Narrower screens crop more from the sides.
+Ultrawide screens can crop the top and bottom. Keep the main subject in the central
+**1152 × 360** pixels (60% of the width, middle third of the height). Leave room above for the mission
+name and votes and below for tags and play history. Avoid baking labels into the image.
+
+Open [Voting image preview](external/source/docs/voting-preview.html) locally in a browser.
+Choose your PNG, JPEG or WebP before importing it into Workbench. Switch display sizes to see
+the crop and sample labels. Turn off **Guides** to see just the card. The file stays on your computer.
+
 ## Player-aware capture
 
 With collection enabled, a dedicated server writes mission lifecycle history and the observed connected-player count. A new player count or phase produces a history snapshot. An empty mission skips periodic performance and statistics snapshots. Player statistics start with a connected player and retain cumulative counters across disconnects. The final departure and the actual mission end are saved.
