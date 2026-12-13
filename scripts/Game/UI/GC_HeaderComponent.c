@@ -1,3 +1,34 @@
+//! Keep the wrapped text below the bar, outside the clipped title frame.
+class GC_HeaderTextComponent : SCR_ScriptedWidgetComponent
+{
+	protected Widget m_wTip;
+
+	override bool OnMouseEnter(Widget w, int x, int y)
+	{
+		TextWidget line = TextWidget.Cast(w);
+		float width, height, textWidth, textHeight;
+		line.GetScreenSize(width, height);
+		line.GetTextSize(textWidth, textHeight);
+		if (textWidth > GetGame().GetWorkspace().DPIUnscale(width) + 1)
+		{
+			m_wTip = w.GetParent().GetParent().FindAnyWidget("MissionTooltip");
+			TextWidget.Cast(m_wTip.FindAnyWidget("Message")).SetText(line.GetText());
+			m_wTip.SetVisible(true);
+		}
+		return super.OnMouseEnter(w, x, y);
+	}
+
+	override bool OnMouseLeave(Widget w, Widget enterW, int x, int y)
+	{
+		if (m_wTip)
+		{
+			m_wTip.SetVisible(false);
+			m_wTip = null;
+		}
+		return super.OnMouseLeave(w, enterW, x, y);
+	}
+}
+
 class GC_HeaderComponent : SCR_ScriptedWidgetComponent
 {
     ref ScriptInvoker<GC_HeaderComponent> m_OnStateChanged = new ScriptInvoker<GC_HeaderComponent>();

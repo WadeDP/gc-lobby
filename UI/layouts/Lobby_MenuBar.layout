@@ -11,6 +11,8 @@ FrameWidgetClass {
   SizeY 70
   OffsetBottom -70
  }
+ Clipping False
+ "Z Order" 1
  components {
   GC_HeaderComponent "{6A145B3B00000001}" {
   }
@@ -338,50 +340,56 @@ FrameWidgetClass {
     }
    }
   }
-  VerticalLayoutWidgetClass "{6A1577A7F771EB46}" {
+  FrameWidgetClass "{6A1577A7F771EB46}" {
    Name "Title"
    Slot FrameWidgetSlot "{6A1577A7F771EB5A}" {
-    Anchor 0 0 0 0
-    PositionX 10
+    Anchor 0 0 0.5 0
     OffsetLeft 10
-    PositionY 10
     OffsetTop 10
-    OffsetRight -490
+    OffsetRight 480
     OffsetBottom -60
-    SizeToContent 0
    }
+   Clipping True
+   "Ignore Cursor" 1
    {
     TextWidgetClass "{6A1577A42705BE72}" {
      Name "TitleText"
-     Slot LayoutSlot "{6A161192FD5C0B29}" {
+     Slot FrameWidgetSlot "{6A161192FD5C0B29}" {
+      Anchor 0 0 1 0.6
+      OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0
      }
      Text ""
      "Font Size" 24
      "Min Font Size" 20
      "Ignore Cursor" 0
-     Tooltip GC_AdminCellTooltip {
-      m_sPresetsConfig "{D271A640B8000100}Configs/UI/AdminTableTooltips.conf"
-      m_sPresetTag "Cell"
-     }
+     components { GC_HeaderTextComponent {} }
      Wrap 0
      "Vertical Alignment" Center
     }
     TextWidgetClass "{6A1577A7BDB5F4A3}" {
      Name "Description"
-     Slot LayoutSlot "{6A1577A7BDB5F4BA}" {
+     Slot FrameWidgetSlot "{6A1577A7BDB5F4BA}" {
+      Anchor 0 0.6 1 1
+      OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0
      }
      Color 0.7 0.7 0.7 1
      Text ""
      "Font Size" 16
      "Min Font Size" 16
      "Ignore Cursor" 0
-     Tooltip GC_AdminCellTooltip {
-      m_sPresetsConfig "{D271A640B8000100}Configs/UI/AdminTableTooltips.conf"
-      m_sPresetTag "Cell"
-     }
+     components { GC_HeaderTextComponent {} }
      Wrap 0
     }
    }
+  }
+  OverlayWidgetClass : "{D271A640B8000101}UI/layouts/Admin/Lobby_AdminCellTooltip.layout" {
+   Name "MissionTooltip"
+   Slot FrameWidgetSlot {
+    Anchor 0 1 0 1
+    OffsetLeft 10 OffsetTop 4
+    SizeToContent 1
+   }
+   "Is Visible" 0
   }
   TextWidgetClass "{6A72000000000001}" {
    Name "PhaseElapsed"

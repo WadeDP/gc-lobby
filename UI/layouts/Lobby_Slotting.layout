@@ -27,14 +27,17 @@ FrameWidgetClass {
    Texture "{B98FB2CD75200E57}UI/Textures/MainMenu/MenuBackgroundBlank_UI.edds"
    Size 1920 1080
   }
+  FrameWidgetClass "{6A145B248928ECED}" : "{A27941092D1EA761}UI/layouts/Lobby_MenuBar.layout" {
+   Name "MenuBar"
+  }
   VerticalLayoutWidgetClass "{6A16119E533F666C}" {
    Name "VerticalLayout"
    Slot FrameWidgetSlot "{6A16119E533F667E}" {
     Anchor 0 0 1 1
     PositionX 0
     OffsetLeft 0
-    PositionY 0
-    OffsetTop 0
+    PositionY 70
+    OffsetTop 70
     SizeX 0
     OffsetRight 0
     SizeY 0
@@ -42,11 +45,6 @@ FrameWidgetClass {
    }
    Clipping False
    {
-    FrameWidgetClass "{6A145B248928ECED}" : "{A27941092D1EA761}UI/layouts/Lobby_MenuBar.layout" {
-     Name "MenuBar"
-     Slot LayoutSlot "{6A16118EE53D83D2}" {
-     }
-    }
     OverlayWidgetClass "{6A1D000100000007}" {
      Name "BodyLayer"
      Slot LayoutSlot "{6A1A4D1F32A87031}" {
