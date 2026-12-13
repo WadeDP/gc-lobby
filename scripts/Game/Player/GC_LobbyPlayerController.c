@@ -1364,6 +1364,22 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
+	void RequestPlayerVoicePull(int targetId, UUID expectedIdentity)
+	{
+		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)
+			Rpc(RpcAsk_PlayerVoicePull, targetId, expectedIdentity);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
+	protected void RpcAsk_PlayerVoicePull(int targetId, string expectedIdentity)
+	{
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (manager && !manager.PullPlayerVoice(GetPlayerId(), targetId, expectedIdentity))
+			Rpc(RpcDo_FactionVoicePullRejected);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void RequestFactionVoicePull(FactionKey factionKey, GC_VoiceChannelType channelType, RplId groupId, UUID personalOwner, bool leadersOnly)
 	{
 		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)

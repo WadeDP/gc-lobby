@@ -135,7 +135,19 @@ class GC_LobbyVoiceState
 		{
 			if (faction && activeRoom == factionRoom)
 				return true;
-			if (activeRoom == chat && (!faction || roster.GetPlayerFaction(speakerId) == faction))
+			if (activeRoom != chat || (faction && roster.GetPlayerFaction(speakerId) != faction))
+				continue;
+
+			// Global and admin-assigned rooms can mix factions. Only admin and
+			// manually granted priority can lower voices across faction lines.
+			GC_VoiceChannelAssignment priority = Get(speakerId);
+			if (!priority)
+				continue;
+			if (priority.HasManualPriority() || SCR_Global.IsAdmin(speakerId))
+				return true;
+
+			Faction commandFaction = roster.GetPlayerFaction(speakerId);
+			if (commandFaction && roster.GetPlayerFaction(listenerId) == commandFaction && roster.GetPlayerFaction(playerId) == commandFaction)
 				return true;
 		}
 		return false;

@@ -4394,6 +4394,45 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	bool CanPullPlayerVoice(int requesterId, int targetId, UUID expectedIdentity)
+	{
+		if (GetManager() != this || m_bShutdown || requesterId <= 0 || targetId <= 0 || requesterId == targetId
+			|| expectedIdentity.IsEmpty() || !GetGame().GetPlayerManager().IsPlayerConnected(targetId))
+			return false;
+
+		GC_VoiceChannelAssignment destination = GetPlayerVoiceAssignment(requesterId);
+		GC_VoiceChannelAssignment target = GetPlayerVoiceAssignment(targetId);
+		if (!destination || !target || target.GetPlayerIdentity() != expectedIdentity || target.GetRoomKey() == destination.GetRoomKey())
+			return false;
+
+		Faction faction = GetPlayerFaction(requesterId);
+		if (!faction || GetPlayerFaction(targetId) != faction)
+			return false;
+
+		GC_VoiceChannelType channelType = destination.GetChannelType();
+		if (channelType == GC_VoiceChannelType.GLOBAL)
+			return IsVoiceCommander(requesterId) && (GetLobbyPhase() == SCR_EGameModeState.PREGAME || GetLobbyPhase() == SCR_EGameModeState.SLOTTING);
+
+		if (channelType != GC_VoiceChannelType.PERSONAL && destination.GetFactionKey() != faction.GetFactionKey())
+			return false;
+
+		return CanPullFactionVoice(requesterId, faction.GetFactionKey(), channelType, destination.GetGroupRplId(),
+			destination.GetPersonalOwnerIdentity(), false);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Resolve the destination at execution time. The client only identifies the clicked player.
+	bool PullPlayerVoice(int requesterId, int targetId, UUID expectedIdentity)
+	{
+		if (!Replication.IsServer() || !CanPullPlayerVoice(requesterId, targetId, expectedIdentity))
+			return false;
+
+		GC_VoiceChannelAssignment room = GetPlayerVoiceAssignment(requesterId);
+		return SetPlayerVoiceChannel(targetId, room.GetChannelType(), room.GetFactionKey(), room.GetGroupRplId(),
+			room.GetPersonalOwnerIdentity(), true);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	bool CanPullFactionVoice(int requesterId, FactionKey factionKey, GC_VoiceChannelType channelType,
 		RplId groupId, UUID personalOwner, bool leadersOnly)
 	{
