@@ -291,7 +291,7 @@ class GC_MissionHeaderForm
 	int m_iObjectives;
 	[Attribute("0", UIWidgets.Flags, enums: CompositionFlags())]
 	int m_iForceComposition;
-	[Attribute("", UIWidgets.ResourcePickerThumbnail, "Used for both the loading screen and mission preview. Recommended: 1920 x 1080 pixels (16:9 landscape).", "edds")]
+	[Attribute("", UIWidgets.ResourcePickerThumbnail, "Loading screen and voting preview. Use a 1920 x 1080 (16:9) EDDS. Voting centers and crops the image to fit each display. Keep the subject in the central 1152 x 360 pixels, clear of the title and tags.", "edds")]
 	ResourceName m_sMissionImage;
 	bool m_bMetadataOnly;
 
