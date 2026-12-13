@@ -41,6 +41,8 @@ class GC_TelemetryActor
 	protected int m_iDamageSequence;
 	protected CharacterControllerComponent m_StatusController;
 	protected string m_sCharacterStatus;
+	protected VehicleControllerComponent m_EngineController;
+	protected bool m_bEngineOn;
 
 	//------------------------------------------------------------------------------------------------
 	//! Cache the session owner's retained meaningful hit for this recorded life only.
@@ -164,6 +166,17 @@ class GC_TelemetryActor
 		}
 		GC_TelemetryRecorder.WriteVector(context, "position", entity.GetOrigin());
 		GC_TelemetryRecorder.WriteVector(context, "anglesDegrees", GetPlaybackAngles(playerId > 0));
+		if (kind == "vehicle")
+		{
+			m_EngineController = VehicleControllerComponent.Cast(entity.FindComponent(VehicleControllerComponent));
+			if (m_EngineController)
+			{
+				m_bEngineOn = m_EngineController.IsEngineOn();
+				context.WriteValue("engineOn", m_bEngineOn);
+				m_EngineController.GetOnEngineStart().Insert(OnEngineStart);
+				m_EngineController.GetOnEngineStop().Insert(OnEngineStop);
+			}
+		}
 		recorder.CommitRecord(context);
 		if (kind == "player")
 			TrackPlayerStatus();
@@ -206,8 +219,42 @@ class GC_TelemetryActor
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void ReleasePlayerStatus()
+	protected void OnEngineStart()
 	{
+		RecordEngine(true);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnEngineStop()
+	{
+		RecordEngine(false);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void RecordEngine(bool running)
+	{
+		if (!m_EngineController || m_bEngineOn == running || m_bEnded || !m_Recorder || !m_Recorder.IsRunning())
+			return;
+		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
+		if (!Replication.IsServer() || !mode || mode.GetState() != SCR_EGameModeState.GAME)
+			return;
+
+		JsonSaveContext context = m_Recorder.BeginRecord("engine-state");
+		context.WriteValue("entity", m_sId);
+		context.WriteValue("engineOn", running);
+		if (m_Recorder.CommitRecord(context) > 0)
+			m_bEngineOn = running;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void ReleaseListeners()
+	{
+		if (m_EngineController)
+		{
+			m_EngineController.GetOnEngineStart().Remove(OnEngineStart);
+			m_EngineController.GetOnEngineStop().Remove(OnEngineStop);
+			m_EngineController = null;
+		}
 		SCR_CharacterControllerComponent controller = SCR_CharacterControllerComponent.Cast(m_StatusController);
 		if (controller)
 			controller.m_OnLifeStateChanged.Remove(OnLifeStateChanged);
@@ -299,7 +346,7 @@ class GC_TelemetryActor
 	{
 		if (m_StatusController || !m_sCharacterStatus.IsEmpty())
 			RecordCharacterStatus(ECharacterLifeState.DEAD);
-		ReleasePlayerStatus();
+		ReleaseListeners();
 		ReportVoice(0, 0);
 		Sample(true);
 		m_bEnded = true;
@@ -327,7 +374,7 @@ class GC_TelemetryActor
 			return;
 		if (!m_Entity || m_Entity.IsDeleted())
 		{
-			ReleasePlayerStatus();
+			ReleaseListeners();
 			JsonSaveContext removed = m_Recorder.BeginRecord("despawn");
 			removed.WriteValue("entity", m_sId);
 			removed.WriteValue("reason", "deleted");

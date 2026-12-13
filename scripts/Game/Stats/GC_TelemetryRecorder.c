@@ -178,7 +178,7 @@ class GC_TelemetryRecorder
 		ScheduleTick(Now());
 		m_sStopReason = reason;
 		foreach (GC_TelemetryActor actor : m_aActors)
-			actor.ReleasePlayerStatus();
+			actor.ReleaseListeners();
 	}
 
 	//------------------------------------------------------------------------------------------------
