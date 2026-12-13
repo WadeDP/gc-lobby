@@ -66,7 +66,12 @@ class GC_LobbyGlobalChatChannel : BaseChatChannel
 			return false;
 
 		if (isAuthority && Replication.IsServer())
-			GC_LobbyManager.GetManager().GC_QueueGlobalChat(GC_LobbyChatMembership.GetPlayer(sender), message);
+		{
+			// Keep this lookup separate. Nesting GetPlayer in the chained call faults in the dedicated VM.
+			GC_LobbyManager manager = GC_LobbyManager.GetManager();
+			if (manager)
+				manager.GC_QueueGlobalChat(sender, message);
+		}
 
 		return true;
 	}
