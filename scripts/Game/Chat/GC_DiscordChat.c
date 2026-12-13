@@ -46,11 +46,15 @@ class GC_ChatRelayLine
 {
 	string name;
 	string text;
+	string steamId;
 	int queued;
 
 	//------------------------------------------------------------------------------------------------
 	bool SerializationSave(SaveContext context)
 	{
+		if (!steamId.IsEmpty() && !context.WriteValue("steamId", steamId))
+			return false;
+
 		return context.WriteValue("name", name) && context.WriteValue("text", text);
 	}
 
@@ -129,6 +133,8 @@ modded class GC_LobbyManager
 		if (line.name.IsEmpty())
 			return;
 
+		// Capture the server identity now, before a disconnect or player ID reuse.
+		line.steamId = GC_PlayerPlatformIdentity.SteamId(sender.GetPlayerId());
 		line.text = message;
 		line.queued = System.GetUnixTime();
 		if (m_aGC_GlobalChat.Count() >= 24)
