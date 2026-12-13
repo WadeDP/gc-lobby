@@ -2,8 +2,8 @@
 
 ## Voting images
 
-Use **1920 × 1080 (16:9)** for the shared loading screen and voting image. The voting card
-crops around the center. Check your source with the [local preview](../../../source/docs/voting-preview.html)
+Use **1920 × 1080 (16:9)** for the shared loading screen and voting image. The entire 16:9
+image fits on every display. Other ratios are center-cropped. Check the [local preview](../../../source/docs/voting-preview.html)
 and follow the [mission image guide](../../../../README.md#mission-images) before importing it.
 
 ## Catalog configuration

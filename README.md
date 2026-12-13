@@ -19,15 +19,14 @@ and select the imported `.edds` under **Mission Image**. This sets both the load
 the voting preview. For an existing header, edit `m_sPreviewImage` in Resource Manager to
 change only the voting image.
 
-Voting centers the image and crops the edges without stretching it. On a 16:9 display the card
-shows roughly the middle **1520 × 1080** pixels. Narrower screens crop more from the sides.
-Ultrawide screens can crop the top and bottom. Keep the main subject in the central
-**1152 × 360** pixels (60% of the width, middle third of the height). Leave room above for the mission
+Voting cards stay **16:9** on every display. The full 1920 × 1080 image fills the card.
+Other image shapes are center-cropped to fill it without stretching or adding black bars.
+Keep the main subject in the central **1152 × 360** pixels to leave room above for the mission
 name and votes and below for tags and play history. Avoid baking labels into the image.
 
 Open [Voting image preview](external/source/docs/voting-preview.html) locally in a browser.
-Choose your PNG, JPEG or WebP before importing it into Workbench. Switch display sizes to see
-the crop and sample labels. Turn off **Guides** to see just the card. The file stays on your computer.
+Choose your PNG, JPEG or WebP before importing it into Workbench. Check the sample labels
+and turn off **Guides** to see just the card. The file stays on your computer.
 
 ## Player-aware capture
 

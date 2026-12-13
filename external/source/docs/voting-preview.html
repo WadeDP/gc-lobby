@@ -11,7 +11,7 @@
   h1 { font-size:clamp(24px,4vw,36px); margin:4px 0 8px; font-weight:600 }
   p { margin:0 0 20px; color:#c3ccd0 }
   .bar { display:flex; flex-wrap:wrap; align-items:center; gap:14px 22px }
-  button,select { font:inherit; color:inherit; background:#273137; border:1px solid #536168; border-radius:4px; padding:8px 12px }
+  button { font:inherit; border:1px solid #536168; border-radius:4px; padding:8px 12px }
   button { background:#f4d483; color:#151819; font-weight:650; cursor:pointer }
   input { accent-color:#f4d483; width:17px; height:17px; vertical-align:middle }
   svg { display:block; margin:20px auto 12px; overflow:hidden }
@@ -22,16 +22,10 @@
 <main>
   <small>GC Lobby / Mission authoring</small>
   <h1>Voting image preview</h1>
-  <p>Start with 1920 × 1080. Keep the subject inside the dashed guide. The shaded edges fall outside the card.</p>
+  <p>Use 1920 × 1080 (16:9) for the full image on every display. Keep the subject inside the dashed guide.</p>
   <div class="bar">
     <input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
     <button id="choose">Choose image</button>
-    <label>Display <select id="display">
-      <option value="1920">16:9 · 1920 × 1080</option>
-      <option value="1728">16:10 · 1920 × 1200</option>
-      <option value="2560">Ultrawide · 2560 × 1080</option>
-      <option value="3840">32:9 · 3840 × 1080</option>
-    </select></label>
     <label><input type="checkbox" id="guide" checked> Guides</label>
     <label><input type="checkbox" id="labels" checked> Card text</label>
   </div>
@@ -77,9 +71,8 @@
   };
   let width = 1920, height = 1080;
   function render() {
-    // Lobby_Voting.layout margins, then GC_Lobby_VotingMenu's 10-unit inset per card edge.
-    const cw = (Number(el('display').value) - 40) / 3 - 20;
-    const ch = (1080 - 90 - 88) / 2 - 20;
+    // GC_Lobby_VotingMenu scales the whole grid with the same 16:9 card proportions.
+    const cw = 608, ch = 342;
     const scale = Math.min(width / cw, height / ch);
     const w = cw * scale, h = ch * scale, x = (width - w) / 2, y = (height - h) / 2;
     const guides = el('guide').checked;
@@ -90,13 +83,13 @@
     set('outside', {d: 'M0 0H'+width+'V'+height+'H0Z M'+x+' '+y+'h'+w+'v'+h+'h-'+w+'Z'});
     set('edge', {x,y,width:w,height:h});
     set('guides', {display:guides ? 'inline' : 'none', 'stroke-width':width/640});
-    set('subject', {x:width*.2,y:height/3,width:width*.6,height:height/3});
+    set('subject', {x:x+w*.2,y:y+h/3,width:w*.6,height:h/3});
     set('card', {transform:'translate('+x+' '+y+') scale('+scale+')',display:el('labels').checked ? 'inline' : 'none'});
     set('shade', {width:cw,height:ch});
     set('right', {transform:'translate('+cw+' 0)'});
     set('tags', {transform:'translate(0 '+ch+')'});
     set('history', {transform:'translate('+cw+' '+ch+')'});
-    el('dimensions').textContent = 'Source '+width+' × '+height+'   ·   Visible '+Math.round(w)+' × '+Math.round(h)+' px   ·   Card '+(cw/ch).toFixed(2)+':1';
+    el('dimensions').textContent = 'Source '+width+' × '+height+'   ·   Visible '+Math.round(w)+' × '+Math.round(h)+' px   ·   Card 16:9';
   }
   el('choose').onclick = () => el('file').click();
   el('file').onchange = async event => {
@@ -112,14 +105,14 @@
       if (previous) URL.revokeObjectURL(previous);
       width = image.naturalWidth;
       height = image.naturalHeight;
-      el('message').textContent = Math.abs(width / height - 16/9) > .01 ? 'The guide assumes a 16:9 source. Check the white crop boundary on each display.' : '';
+      el('message').textContent = width * 9 !== height * 16 ? 'The shaded edges fall outside the 16:9 card.' : '';
       render();
     } catch {
       URL.revokeObjectURL(url);
       el('message').textContent = 'Unable to read image. Choose a PNG, JPEG or WebP.';
     }
   };
-  for (const id of ['display','guide','labels']) el(id).onchange = render;
+  for (const id of ['guide','labels']) el(id).onchange = render;
   render();
 </script>
 </html>
