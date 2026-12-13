@@ -136,6 +136,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	protected ref GC_PlayerFormationCatalog m_FormationCatalog = new GC_PlayerFormationCatalog();
 	protected ref array<ref GC_PlayerGroupSpawnTransform> m_aGroupSpawnTransforms = {};
 	protected bool m_bShutdown;
+	static const int STATUS_FPS_CAPACITY = 60;
+	protected ref array<int> m_aStatusFPS = {};
+	protected int m_iStatusFPSRevision;
 	protected bool m_bFormationDefaultLogged;
 	protected bool m_bFormationFallbackLogged;
 	protected ref map<int, IEntity> m_mLobbySpectators = new map<int, IEntity>();
@@ -368,12 +371,37 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		if (Replication.IsServer() && !SCR_Global.IsEditMode())
 		{
 			StartPhaseClock(GetLobbyPhase());
+			RecordStatusFPS();
+			GetGame().GetCallqueue().CallLater(RecordStatusFPS, 5000, true);
 			SCR_VoNComponent.GetOnVoNUsed().Insert(ObserveLobbyVoiceTransmission);
 			StartMissionRules();
 			GC_LobbyManager.Cast(this).GC_StartGameMasterAudit();
 		}
 	}
 
+	//------------------------------------------------------------------------------------------------
+	protected void RecordStatusFPS()
+	{
+		if (!Replication.IsServer() || GetManager() != this)
+			return;
+
+		if (m_aStatusFPS.Count() >= STATUS_FPS_CAPACITY)
+			m_aStatusFPS.RemoveOrdered(0);
+		m_aStatusFPS.Insert(Math.Round(System.GetFPS()));
+		m_iStatusFPSRevision++;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	int GetStatusFPSHistory(int knownRevision, out array<int> samples)
+	{
+		samples = {};
+		if (knownRevision != m_iStatusFPSRevision)
+			samples.Copy(m_aStatusFPS);
+
+		return m_iStatusFPSRevision;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected bool EnsureParameterCatalog()
 	{
 		if (!m_ParameterCatalog)
@@ -5314,6 +5342,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			return;
 
 		m_bShutdown = true;
+		GetGame().GetCallqueue().Remove(RecordStatusFPS);
 		if (Replication.IsServer())
 			SCR_VoNComponent.GetOnVoNUsed().Remove(ObserveLobbyVoiceTransmission);
 		GC_LobbyManager.Cast(this).GC_StopGameMasterAudits();
