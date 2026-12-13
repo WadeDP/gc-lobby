@@ -1,3 +1,10 @@
+class GC_VoteCandidate
+{
+	string m_sRow;
+	string m_sMode;
+	int m_iCapacity;
+}
+
 //! The server owns a single ballot for POSTGAME. Catalogue credentials never leave authority.
 class GC_MissionVote
 {
@@ -163,63 +170,116 @@ class GC_MissionVote
 	//------------------------------------------------------------------------------------------------
 	protected void SelectForPopulation(int players)
 	{
-		array<int> available = {};
-		for (int i; i < m_aCandidates.Count(); i++)
-			available.Insert(i);
 		m_sStatus = "#GC-Vote_Empty";
-		if (available.IsEmpty())
-			return;
-		for (int slot; slot < 6; slot++)
+		// Small groups can play a wider range of missions, provided the minimum is met.
+		int ceiling = players + players / 5;
+		if (players < 20)
+			ceiling = Math.Min(25, players + 15);
+
+		array<ref GC_VoteCandidate> available = {};
+		foreach (string row : m_aCandidates)
 		{
-			m_aRows.Insert("");
+			JsonLoadContext json = new JsonLoadContext(false);
+			int maximum, minimum;
+			if (!json.LoadFromString(row) || !json.ReadValue("maxPlayers", maximum) || maximum <= 0)
+				continue;
+			if (maximum > ceiling || maximum < players - players / 5)
+				continue;
+			if (json.ReadValue("minPlayers", minimum) && (minimum > players || minimum > maximum))
+				continue;
+
+			GC_VoteCandidate candidate = new GC_VoteCandidate();
+			candidate.m_sRow = row;
+			candidate.m_sMode = GetMissionType(json);
+			candidate.m_iCapacity = maximum;
+			available.Insert(candidate);
+		}
+
+		// Reserve one of each mode per row before opening any unfilled slots.
+		array<string> requests = {"TVT", "COOP", "TVT", "COOP"};
+		array<ref GC_VoteCandidate> selected = {};
+		foreach (int turn, string mode : requests)
+			PickCandidate(available, selected, players, mode, turn < 2);
+		while (selected.Count() < 6 && !available.IsEmpty())
+			PickCandidate(available, selected, players, "", selected.Count() % 2 == 0);
+
+		foreach (GC_VoteCandidate choice : selected)
+		{
+			m_aRows.Insert(choice.m_sRow);
 			m_aCounts.Insert(0);
 		}
-		// Uniform random choices within each broad population group, without a distance cutoff.
-		FillPopulationRow(available, 0, players, 1);
-		FillPopulationRow(available, 3, players, 0);
-		// Sparse groups borrow any remaining known capacity, then unknown metadata.
-		FillPopulationRow(available, 0, players, 2);
-		FillPopulationRow(available, 3, players, 2);
-		FillPopulationRow(available, 0, players, -1);
-		FillPopulationRow(available, 3, players, -1);
-		m_sStatus = "#GC-Vote_Choose";
+		if (!m_aRows.IsEmpty())
+			m_sStatus = "#GC-Vote_Choose";
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void FillPopulationRow(array<int> available, int first, int players, int group)
+	protected void PickCandidate(array<ref GC_VoteCandidate> available, array<ref GC_VoteCandidate> selected, int players, string mode, bool preferUpper)
 	{
-		for (int slot = first; slot < first + 3 && !available.IsEmpty(); slot++)
+		// Exact fits can serve either row. Borrow across rows only within the fit window.
+		int larger, smaller;
+		foreach (GC_VoteCandidate chosen : selected)
 		{
-			if (!m_aRows[slot].IsEmpty())
-				continue;
-			array<int> choices = {};
-			foreach (int index, int candidate : available)
-			{
-				int capacity = GetMaximumCapacity(m_aCandidates[candidate]);
-				if (group >= 0 && capacity <= 0)
-					continue;
-				if (group == 1 && capacity < players)
-					continue;
-				if (group == 0 && capacity > players)
-					continue;
-				choices.Insert(index);
-			}
-			if (choices.IsEmpty())
-				return;
-			int choice = choices[Math.RandomInt(0, choices.Count())];
-			m_aRows[slot] = m_aCandidates[available[choice]];
-			available.RemoveOrdered(choice);
+			if (chosen.m_iCapacity > players)
+				larger++;
+			else if (chosen.m_iCapacity < players)
+				smaller++;
 		}
+
+		array<int> choices = {};
+		int best = 3;
+		foreach (int position, GC_VoteCandidate candidate : available)
+		{
+			if (!mode.IsEmpty() && candidate.m_sMode != mode)
+				continue;
+
+			int capacity = candidate.m_iCapacity;
+			int rank = 0;
+			if ((capacity > players && larger >= 3) || (capacity < players && smaller >= 3))
+				rank = 2;
+			else if ((preferUpper && capacity < players) || (!preferUpper && capacity > players))
+				rank = 1;
+
+			if (rank > best)
+				continue;
+			if (rank < best)
+			{
+				best = rank;
+				choices.Clear();
+			}
+			choices.Insert(position);
+		}
+		if (choices.IsEmpty())
+			return;
+
+		int pick = choices[Math.RandomInt(0, choices.Count())];
+		int insert = 0;
+		while (insert < selected.Count() && selected[insert].m_iCapacity >= available[pick].m_iCapacity)
+			insert++;
+		selected.InsertAt(available[pick], insert);
+		available.Remove(pick);
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected int GetMaximumCapacity(string row)
+	protected string GetMissionType(JsonLoadContext json)
 	{
-		JsonLoadContext json = new JsonLoadContext(false);
-		int maximum;
-		if (!json.LoadFromString(row) || !json.ReadValue("maxPlayers", maximum) || maximum <= 0)
-			return 0;
-		return maximum;
+		string mode, name, tags;
+		json.ReadValue("missionType", mode);
+		mode.ToUpper();
+		if (!mode.IsEmpty())
+			return mode;
+
+		// Older catalogues carry the mode in the title or as a separate search tag.
+		json.ReadValue("name", name);
+		json.ReadValue("tags", tags);
+		name.ToUpper();
+		tags.ToUpper();
+		array<string> labels = {};
+		tags.Split(" · ", labels, true);
+		if (name.StartsWith("TVT ") || labels.Contains("TVT"))
+			return "TVT";
+		if (name.StartsWith("COOP ") || labels.Contains("COOP"))
+			return "COOP";
+		return "";
 	}
 
 	//------------------------------------------------------------------------------------------------

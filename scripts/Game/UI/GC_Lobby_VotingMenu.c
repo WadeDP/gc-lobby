@@ -3,6 +3,7 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 	protected GC_LobbyPlayerController m_Controller;
 	protected ref GC_LobbyMenuChat m_MenuChat;
 	protected ref array<SCR_ButtonBaseComponent> m_aCards = {};
+	protected ref array<SCR_ButtonTextComponent> m_aDetails = {};
 	protected ref array<string> m_aRendered = {};
 	protected ref GC_CountdownAudio m_VoteAudio = new GC_CountdownAudio();
 	protected SCR_ButtonTextComponent m_Continue;
@@ -36,6 +37,10 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 			SCR_ButtonBaseComponent button = SCR_ButtonBaseComponent.Cast(card.FindHandler(SCR_ButtonBaseComponent));
 			button.m_OnClicked.Insert(OnCard);
 			m_aCards.Insert(button);
+			SCR_ButtonTextComponent details = SCR_ButtonTextComponent.GetButtonText("DetailsButton", card);
+			details.SetToggleable(false);
+			details.m_OnClicked.Insert(OnDetails);
+			m_aDetails.Insert(details);
 			m_aRendered.Insert("");
 		}
 		if (m_Controller)
@@ -55,8 +60,34 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 	//------------------------------------------------------------------------------------------------
 	protected void OnCard(SCR_ButtonBaseComponent button)
 	{
-		if (m_Controller)
+		if (m_Controller && !button.GetRootWidget().FindAnyWidget("DescriptionScroll").IsVisible())
 			m_Controller.GC_VoteForMission(m_aCards.Find(button));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnDetails(SCR_ButtonBaseComponent button)
+	{
+		int index = m_aDetails.Find(SCR_ButtonTextComponent.Cast(button));
+		Widget card = m_aCards[index].GetRootWidget();
+		ShowDetails(card, !card.FindAnyWidget("DescriptionScroll").IsVisible());
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void ShowDetails(Widget card, bool show)
+	{
+		card.FindAnyWidget("ThumbnailFrame").SetVisible(!show);
+		card.FindAnyWidget("History").SetVisible(!show);
+		card.FindAnyWidget("Tags").SetVisible(!show);
+		card.FindAnyWidget("DescriptionScroll").SetVisible(show);
+		SCR_ButtonTextComponent button = SCR_ButtonTextComponent.GetButtonText("DetailsButton", card);
+		if (show)
+		{
+			button.SetText("#GC-Vote_Preview");
+			GetGame().GetCallqueue().Remove(ResizeDescriptions);
+			GetGame().GetCallqueue().CallLater(ResizeDescriptions, 0);
+		}
+		else
+			button.SetText("#GC-Vote_Details");
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -137,7 +168,9 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 		JsonLoadContext json = new JsonLoadContext(false);
 		if (!json.LoadFromString(row))
 			return;
-		string name, description, tags, thumbnail, plays, lastPlayed;
+		string name, description, tags, thumbnail, plays, lastPlayed, author, mods;
+		json.ReadValue("author", author);
+		bool categorized = json.ReadValue("mods", mods);
 		json.ReadValue("name", name);
 		json.ReadValue("description", description);
 		json.ReadValue("tags", tags);
@@ -146,20 +179,52 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 		json.ReadValue("lastPlayed", lastPlayed);
 		int maxPlayers, minPlayers;
 		if (json.ReadValue("maxPlayers", maxPlayers) && json.ReadValue("minPlayers", minPlayers)
-			&& maxPlayers > 0 && minPlayers > 0 && minPlayers <= maxPlayers)
-			name = string.Format("%1 (%2-%3)", name, maxPlayers, minPlayers);
+			&& maxPlayers > 0 && minPlayers > 0 && minPlayers <= maxPlayers && !name.Contains("("))
+			name = string.Format("%1 (%2-%3)", name, minPlayers, maxPlayers);
 		if (lastPlayed == "Never played")
 			lastPlayed = WidgetManager.Translate("#GC-Vote_Never");
 		TextWidget.Cast(card.FindAnyWidget("MissionName")).SetText(name);
-		TextWidget.Cast(card.FindAnyWidget("Description")).SetText(description);
-		Widget tagList = card.FindAnyWidget("Tags");
-		SCR_WidgetHelper.RemoveAllChildren(tagList);
 		array<string> labels = {};
 		tags.Split(" · ", labels, true);
+		if (!categorized)
+		{
+			// Legacy search tags mix mission labels and dependencies.
+			if (!tags.IsEmpty())
+				description += "\n\n" + tags;
+			labels.Clear();
+		}
+		if (!author.IsEmpty())
+			description = string.Format(WidgetManager.Translate("#GC-Vote_Author"), author) + "\n\n" + description;
+		if (!mods.IsEmpty())
+			description += "\n\n" + WidgetManager.Translate("#GC-Loadout_RequiredMods") + "\n" + mods;
+		TextWidget.Cast(card.FindAnyWidget("Description")).SetText(description);
+		card.FindAnyWidget("DetailsButton").SetVisible(!description.IsEmpty());
+		ShowDetails(card, false);
+		Widget tagList = card.FindAnyWidget("Tags");
+		SCR_WidgetHelper.RemoveAllChildren(tagList);
+		card.Update();
+		float width, height;
+		tagList.GetScreenSize(width, height);
+		float remaining = GetGame().GetWorkspace().DPIUnscale(width);
+		int shown;
 		foreach (string label : labels)
 		{
+			if (label.Length() > 18 || label.Contains("…") || label.StartsWith("#"))
+				continue;
 			Widget tag = GetGame().GetWorkspace().CreateWidgets("{E37A21004D950003}UI/layouts/Lobby_VoteTag.layout", tagList);
-			TextWidget.Cast(tag.FindAnyWidget("Label")).SetText(label);
+			TextWidget text = TextWidget.Cast(tag.FindAnyWidget("Label"));
+			text.SetText(label);
+			text.GetTextSize(width, height);
+			// Include the tag layout's horizontal padding and gap.
+			if (width + 28 > remaining)
+			{
+				tag.RemoveFromHierarchy();
+				continue;
+			}
+			remaining -= width + 28;
+			shown++;
+			if (shown >= 3)
+				break;
 		}
 		TextWidget.Cast(card.FindAnyWidget("History")).SetText(string.Format(WidgetManager.Translate("#GC-Vote_History"), plays) + "\n" + lastPlayed);
 		ImageWidget preview = ImageWidget.Cast(card.FindAnyWidget("Thumbnail"));
@@ -170,8 +235,6 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 		if (hasImage)
 			SCR_WidgetHelper.ResizeToImage(preview);
 		preview.SetVisible(hasImage);
-		GetGame().GetCallqueue().Remove(ResizeDescriptions);
-		GetGame().GetCallqueue().CallLater(ResizeDescriptions, 0);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -181,6 +244,8 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 		foreach (SCR_ButtonBaseComponent button : m_aCards)
 		{
 			Widget card = button.GetRootWidget();
+			if (!card.FindAnyWidget("DescriptionScroll").IsVisible())
+				continue;
 			float width, height;
 			TextWidget.Cast(card.FindAnyWidget("Description")).GetTextSize(width, height);
 			SizeLayoutWidget.Cast(card.FindAnyWidget("DescriptionSize")).SetHeightOverride(height + 4);
@@ -206,6 +271,8 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 			m_MenuChat.Stop();
 		foreach (SCR_ButtonBaseComponent card : m_aCards)
 			card.m_OnClicked.Remove(OnCard);
+		foreach (SCR_ButtonTextComponent details : m_aDetails)
+			details.m_OnClicked.Remove(OnDetails);
 		m_Continue.m_OnClicked.Remove(OnContinue);
 		super.OnMenuClose();
 	}
