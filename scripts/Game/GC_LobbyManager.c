@@ -53,7 +53,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	protected const int JIP_REFERENCE_RETRY_MS = 1000;
 	protected const int PLAYER_CATCHUP_RETRY_MS = 250;
 	protected const int PLAYER_CATCHUP_MAX_RETRIES = 8;
-	protected const int BRIEFING_SPAWN_BATCH_SIZE = 4;
+	protected const int PLAYER_CATCHUP_BATCH_SIZE = 4;
 	protected const int ROLE_PRESENTATION_RETRY_MS = 100;
 	protected const int ROLE_PRESENTATION_MAX_RETRIES = 20;
 
@@ -519,6 +519,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 		if (Replication.IsServer() && state == SCR_EGameModeState.BRIEFING)
 		{
+			QueueBriefingSlotSpawns();
 			ReconcileBriefingVoiceAssignments();
 			QueueCatchUpConnectedPlayers();
 		}
@@ -648,8 +649,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			return false;
 		}
 
-		if (requestedPhase == SCR_EGameModeState.BRIEFING)
-			QueueBriefingSlotSpawns();
 		GC_AdminActionLogger.Log(playerId, "advance-phase", requestedPhaseName, "succeeded");
 		return true;
 	}
@@ -675,18 +674,14 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			m_sStartRequesterIdentity = SCR_PlayerIdentityUtils.GetPlayerIdentityId(requesterId);
 		m_bStartRequiresReadiness = requireReadiness;
 		QueueBriefingSlotSpawns();
-		if (!m_bBriefingSpawnQueued)
-		{
-			m_bBriefingSpawnQueued = true;
-			GetGame().GetCallqueue().CallLater(ProcessBriefingSlotSpawns, 1);
-		}
 		return true;
 	}
 
 	//! The existing briefing phase remains active until all staged attempts finish.
 	protected void CompleteLobbyGameStart()
 	{
-		if (!m_bStartGamePending)
+		// A last-moment selection can enqueue another spawn before this callback.
+		if (!m_bStartGamePending || m_bBriefingSpawnQueued)
 			return;
 		m_bStartGamePending = false;
 		GC_LobbyGameMode gameMode = GC_LobbyGameMode.GetGameMode();
@@ -1099,8 +1094,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 		if (phase == SCR_EGameModeState.PREGAME || phase == SCR_EGameModeState.SLOTTING || phase == SCR_EGameModeState.BRIEFING)
 		{
-			if (phase == SCR_EGameModeState.BRIEFING && !m_aPendingBriefingSpawns.Contains(slot))
-				SpawnSlotEntity(slot, false);
+			if (phase == SCR_EGameModeState.BRIEFING)
+				QueueBriefingSlotSpawns(slot);
 			SetSpectator(playerId, true);
 			return;
 		}
@@ -1148,7 +1143,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 		PrintFormat("GC | Lifecycle | processing catch-up queue: count=%1", m_aPendingPlayerCatchUps.Count());
 		int started = System.GetTickCount();
-		for (int processed; processed < BRIEFING_SPAWN_BATCH_SIZE && !m_aPendingPlayerCatchUps.IsEmpty() && (processed == 0 || System.GetTickCount(started) < 2); processed++)
+		for (int processed; processed < PLAYER_CATCHUP_BATCH_SIZE && !m_aPendingPlayerCatchUps.IsEmpty() && (processed == 0 || System.GetTickCount(started) < 2); processed++)
 		{
 			int playerId = m_aPendingPlayerCatchUps[0];
 			m_aPendingPlayerCatchUps.RemoveOrdered(0);
@@ -1170,7 +1165,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			}
 
 			m_mPlayerCatchUpAttempts.Remove(playerId);
-			CatchUpPlayer(playerId);
+			if (!TryEnterStagedSlot(playerId, controller))
+				CatchUpPlayer(playerId);
 		}
 
 		int delay = 1;
@@ -1185,6 +1181,25 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		{
 			GetGame().GetCallqueue().CallLater(ProcessPlayerCatchUps, delay);
 		}
+	}
+
+	//! Players already present for briefing have a live group, voice registration
+	//! and character. Leave reconnect and membership repair to the catch-up path.
+	protected bool TryEnterStagedSlot(int playerId, GC_LobbyPlayerController controller)
+	{
+		if (GetLobbyPhase() != SCR_EGameModeState.GAME || !controller.GetControlledEntity()
+			|| controller.GetControlledEntity() != m_mLobbySpectators.Get(playerId))
+			return false;
+
+		GC_Slot slot = m_Roster.GetSlotByPlayerId(playerId);
+		if (!slot || slot.GetState() != GC_SlotState.LOCKED || !slot.GetEntity())
+			return false;
+		SCR_AIGroup group = slot.GetGroup();
+		if (!group || !group.GetFaction() || !group.GetPlayerIDs().Contains(playerId))
+			return false;
+
+		SetPlayerVoiceChannel(playerId, GC_VoiceChannelType.GROUP, group.GetFaction().GetFactionKey(), Replication.FindItemId(group));
+		return AssignSlotEntity(playerId, slot);
 	}
 
 	protected bool AssignSlotEntity(int playerId, GC_Slot slot)
@@ -1212,7 +1227,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		}
 
 		slot.SetState(GC_SlotState.LOCKED);
-		UpdateSlot(slot);
 		return true;
 	}
 
@@ -1306,7 +1320,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			slot.SetState(GC_SlotState.LOCKED);
 		else
 			slot.SetState(GC_SlotState.FREE);
-		UpdateSlot(slot);
 		return true;
 	}
 
@@ -1387,11 +1400,24 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		}
 	}
 
-	protected void QueueBriefingSlotSpawns()
+	protected void QueueBriefingSlotSpawns(GC_Slot selection = null)
 	{
 		if (!Replication.IsServer())
 			return;
 
+		if (!selection)
+			CollectMissingBriefingSlots();
+		else if (!selection.GetEntity() && !selection.IsKIA() && !m_aPendingBriefingSpawns.Contains(selection))
+			m_aPendingBriefingSpawns.Insert(selection);
+
+		if (m_bBriefingSpawnQueued || (m_aPendingBriefingSpawns.IsEmpty() && !m_bStartGamePending))
+			return;
+		m_bBriefingSpawnQueued = true;
+		GetGame().GetCallqueue().CallLater(ProcessBriefingSlotSpawns, 1);
+	}
+
+	protected void CollectMissingBriefingSlots()
+	{
 		m_aPendingBriefingSpawns.Clear();
 		// Resolve the stable group ID when a slot's live pointer is transient.
 		map<SCR_AIGroup, ref array<ref GC_Slot>> byGroup = new map<SCR_AIGroup, ref array<ref GC_Slot>>();
@@ -1425,14 +1451,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		}
 		// Give pending references a chance to resolve at spawn time.
 		m_aPendingBriefingSpawns.InsertAll(unresolved);
-
-		GetGame().GetCallqueue().Remove(ProcessBriefingSlotSpawns);
-		m_bBriefingSpawnQueued = false;
-		if (!m_aPendingBriefingSpawns.IsEmpty())
-		{
-			m_bBriefingSpawnQueued = true;
-			GetGame().GetCallqueue().CallLater(ProcessBriefingSlotSpawns, 0);
-		}
 	}
 
 	protected void ProcessBriefingSlotSpawns()
@@ -1445,15 +1463,15 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			return;
 		}
 
-		int count;
-		int started = System.GetTickCount();
-		while (count < BRIEFING_SPAWN_BATCH_SIZE && !m_aPendingBriefingSpawns.IsEmpty() && (count == 0 || System.GetTickCount(started) < 2))
+		// Spread character creation and the corresponding streaming moves across frames.
+		while (!m_aPendingBriefingSpawns.IsEmpty())
 		{
 			GC_Slot slot = m_aPendingBriefingSpawns[0];
 			m_aPendingBriefingSpawns.RemoveOrdered(0);
-			if (slot && m_Roster.ContainsSlot(slot) && slot.HasClaim() && !slot.IsKIA() && !slot.GetEntity())
-				SpawnSlotEntity(slot, m_bStartGamePending);
-			count++;
+			if (!slot || !m_Roster.ContainsSlot(slot) || !slot.HasClaim() || slot.IsKIA() || slot.GetEntity())
+				continue;
+			SpawnSlotEntity(slot, m_bStartGamePending);
+			break;
 		}
 
 		if (!m_aPendingBriefingSpawns.IsEmpty())
@@ -1892,6 +1910,12 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		}
 		foreach (int playerId : m_sPendingAffiliationPlayers)
 		{
+			if (Replication.IsServer() && GetLobbyPhase() == SCR_EGameModeState.BRIEFING && m_mLobbySpectators.Get(playerId))
+			{
+				GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
+				if (controller)
+					controller.GC_StageBriefingView(this);
+			}
 			RefreshPlayerRadio(playerId);
 			m_OnPlayerAffiliationChanged.Invoke(playerId);
 			GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
@@ -5238,8 +5262,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 				targetSlot.SetState(GC_SlotState.RESERVED);
 		}
         SetPlayerVoiceChannel(playerId, GC_VoiceChannelType.GROUP, targetGroup.GetFaction().GetFactionKey(), Replication.FindItemId(targetGroup));
-		if (phase == SCR_EGameModeState.BRIEFING && !targetSlot.GetEntity() && !m_aPendingBriefingSpawns.Contains(targetSlot))
-			SpawnSlotEntity(targetSlot, false);
+		if (phase == SCR_EGameModeState.BRIEFING)
+			QueueBriefingSlotSpawns(targetSlot);
 		else if (phase == SCR_EGameModeState.GAME)
 		{
 			if (immediateCatchUp)

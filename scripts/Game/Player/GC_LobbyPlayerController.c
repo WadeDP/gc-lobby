@@ -2128,7 +2128,8 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		if (!entity)
 			return false;
 
-		SetInitialMainEntity(entity);
+		if (GetControlledEntity() != entity)
+			SetInitialMainEntity(entity);
 		if (GetControlledEntity() != entity)
 		{
 			PrintFormat("GC | Lifecycle | controller assignment failed: player=%1 entity=%2", GetPlayerId(), entity, level: LogLevel.WARNING);
