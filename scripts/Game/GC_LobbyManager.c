@@ -5095,10 +5095,12 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
         return true;
     }
 
-    bool SetBriefing(int order, string title, string content, array<string> factionKeys = null, SCR_EGameModeState showAtGameModeState = SCR_EGameModeState.GAME, bool invertGameModeState = false, bool visible = true, GC_EBriefingAudience audience = GC_EBriefingAudience.DEFAULT)
+    bool SetBriefing(int order, string title, string content, array<string> factionKeys = null, SCR_EGameModeState showAtGameModeState = SCR_EGameModeState.GAME,
+        bool invertGameModeState = false, bool visible = true, GC_EBriefingAudience audience = GC_EBriefingAudience.DEFAULT,
+        ResourceName icon = "", string iconName = "")
     {
         GC_Briefing update = new GC_Briefing();
-        update.Set(order, title, content, factionKeys, showAtGameModeState, invertGameModeState, visible, audience);
+        update.Set(order, title, content, factionKeys, showAtGameModeState, invertGameModeState, visible, audience, icon, iconName);
         return UpsertBriefing(update);
     }
 
@@ -5113,7 +5115,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
         return SetBriefing(briefing.GetOrder(), briefing.GetTitle(), briefing.GetContent(),
             briefing.GetFactionKeys(), briefing.GetShowAtGameModeState(),
-            briefing.IsGameModeStateInverted(), visible, briefing.GetAudience());
+            briefing.IsGameModeStateInverted(), visible, briefing.GetAudience(), briefing.GetIcon(), briefing.GetIconName());
     }
 
     bool RemoveBriefing(int briefingOrder)

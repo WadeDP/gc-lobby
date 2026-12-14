@@ -20,6 +20,12 @@ class GC_Briefing
 	[Attribute("BRIEFING", UIWidgets.EditBox, "Player-facing briefing title")]
 	protected string m_sTitle;
 
+	[Attribute("", UIWidgets.ResourcePickerThumbnail, "Briefing list icon. Leave empty to use the default icon set.", params: "imageset edds")]
+	protected ResourceName m_sIcon;
+
+	[Attribute("", UIWidgets.EditBox, "Image name within the selected image set or the default icons_wrapperUI-64 set. Ignored for textures.")]
+	protected string m_sIconName;
+
 	[Attribute("", UIWidgets.EditBoxMultiline, "Plain or Reforger rich-text briefing body")]
 	protected string m_sContent;
 
@@ -50,6 +56,16 @@ class GC_Briefing
 	string GetTitle()
 	{
 		return m_sTitle;
+	}
+
+	ResourceName GetIcon()
+	{
+		return m_sIcon;
+	}
+
+	string GetIconName()
+	{
+		return m_sIconName;
 	}
 
 	string GetContent()
@@ -101,10 +117,14 @@ class GC_Briefing
 	}
 
 	//! Creates or replaces the editable payload before it is submitted to the authority.
-	void Set(int order, string title, string content, array<string> factionKeys = null, SCR_EGameModeState showAtGameModeState = SCR_EGameModeState.GAME, bool invertGameModeState = false, bool visible = true, GC_EBriefingAudience audience = GC_EBriefingAudience.DEFAULT)
+	void Set(int order, string title, string content, array<string> factionKeys = null, SCR_EGameModeState showAtGameModeState = SCR_EGameModeState.GAME,
+		bool invertGameModeState = false, bool visible = true, GC_EBriefingAudience audience = GC_EBriefingAudience.DEFAULT,
+		ResourceName icon = "", string iconName = "")
 	{
 		m_iOrder = order;
 		m_sTitle = title;
+		m_sIcon = icon;
+		m_sIconName = iconName;
 		m_sContent = content;
 		if (!m_aFactionKeys)
 			m_aFactionKeys = {};
@@ -169,6 +189,8 @@ class GC_Briefing
 
 		m_iOrder = source.m_iOrder;
 		m_sTitle = source.m_sTitle;
+		m_sIcon = source.m_sIcon;
+		m_sIconName = source.m_sIconName;
 		m_sContent = source.m_sContent;
 		if (!m_aFactionKeys)
 			m_aFactionKeys = {};
@@ -191,6 +213,8 @@ class GC_Briefing
 	{
 		writer.WriteInt(m_iOrder);
 		writer.WriteString(m_sTitle);
+		writer.WriteString(m_sIcon);
+		writer.WriteString(m_sIconName);
 		writer.WriteString(m_sContent);
 		int factionCount;
 		if (m_aFactionKeys)
@@ -216,6 +240,8 @@ class GC_Briefing
 		if (!reader.ReadInt(m_iOrder))
 			return false;
 		if (!reader.ReadString(m_sTitle))
+			return false;
+		if (!reader.ReadString(m_sIcon) || !reader.ReadString(m_sIconName))
 			return false;
 		if (!reader.ReadString(m_sContent))
 			return false;
@@ -258,6 +284,8 @@ class GC_Briefing
 	{
 		snapshot.SerializeInt(instance.m_iOrder);
 		snapshot.SerializeString(instance.m_sTitle);
+		snapshot.SerializeString(instance.m_sIcon);
+		snapshot.SerializeString(instance.m_sIconName);
 		snapshot.SerializeString(instance.m_sContent);
 		int factionCount;
 		if (instance.m_aFactionKeys)
@@ -284,6 +312,8 @@ class GC_Briefing
 	{
 		snapshot.SerializeInt(instance.m_iOrder);
 		snapshot.SerializeString(instance.m_sTitle);
+		snapshot.SerializeString(instance.m_sIcon);
+		snapshot.SerializeString(instance.m_sIconName);
 		snapshot.SerializeString(instance.m_sContent);
 
 		int factionCount;
@@ -322,6 +352,8 @@ class GC_Briefing
 		snapshot.EncodeInt(packet);
 		snapshot.EncodeString(packet);
 		snapshot.EncodeString(packet);
+		snapshot.EncodeString(packet);
+		snapshot.EncodeString(packet);
 		snapshot.EncodeInt(packet);
 		for (int factionIndex = 0; factionIndex < MAX_FACTION_KEYS; factionIndex++)
 			snapshot.EncodeString(packet);
@@ -336,6 +368,8 @@ class GC_Briefing
 	static bool Decode(ScriptBitSerializer packet, ScriptCtx ctx, SSnapSerializerBase snapshot)
 	{
 		snapshot.DecodeInt(packet);
+		snapshot.DecodeString(packet);
+		snapshot.DecodeString(packet);
 		snapshot.DecodeString(packet);
 		snapshot.DecodeString(packet);
 		snapshot.DecodeInt(packet);
@@ -353,6 +387,8 @@ class GC_Briefing
 	static bool SnapCompare(SSnapSerializerBase lhs, SSnapSerializerBase rhs, ScriptCtx ctx)
 	{
 		if (!(lhs.CompareSnapshots(rhs, 4)
+			&& lhs.CompareStringSnapshots(rhs)
+			&& lhs.CompareStringSnapshots(rhs)
 			&& lhs.CompareStringSnapshots(rhs)
 			&& lhs.CompareStringSnapshots(rhs)
 			&& lhs.CompareSnapshots(rhs, 4)))
@@ -378,6 +414,8 @@ class GC_Briefing
 			factionCount = instance.m_aFactionKeys.Count();
 		if (!(snapshot.CompareInt(instance.m_iOrder)
 			&& snapshot.CompareString(instance.m_sTitle)
+			&& snapshot.CompareString(instance.m_sIcon)
+			&& snapshot.CompareString(instance.m_sIconName)
 			&& snapshot.CompareString(instance.m_sContent)
 			&& snapshot.CompareInt(factionCount)))
 			return false;

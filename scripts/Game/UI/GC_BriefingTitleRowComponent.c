@@ -110,6 +110,30 @@ class GC_BriefingTitleRowComponent : SCR_ButtonBaseComponent
             m_wIcon.LoadImageFromSet(0, ICON_SET, m_sIconName);
     }
 
+    protected void SetBriefingIcon(GC_Briefing briefing)
+    {
+        if (!m_wIcon)
+            return;
+
+        ResourceName icon = briefing.GetIcon();
+        string iconName = briefing.GetIconName();
+        if (icon.IsEmpty())
+            icon = ICON_SET;
+
+        if (icon.EndsWith(".imageset"))
+        {
+            if (!iconName.IsEmpty() && m_wIcon.LoadImageFromSet(0, icon, iconName))
+                return;
+        }
+        else if (m_wIcon.LoadImageTexture(0, icon))
+            return;
+
+        if (GC_BriefingParser.HasScenarioTag(briefing.GetContent()))
+            SetIcon(SCENARIO_ICON);
+        else
+            SetIcon(DEFAULT_ICON);
+    }
+
     string GetTitle()
     {
         return m_sTitle;
@@ -131,10 +155,7 @@ class GC_BriefingTitleRowComponent : SCR_ButtonBaseComponent
         m_iBriefingOrder = briefing.GetOrder();
         m_iOrder = briefing.GetOrder();
         m_sTitle = briefing.GetTitle();
-        if (GC_BriefingParser.HasScenarioTag(briefing.GetContent()))
-            SetIcon(SCENARIO_ICON);
-        else
-            SetIcon(DEFAULT_ICON);
+        SetBriefingIcon(briefing);
 
         if (m_wOrder)
             m_wOrder.SetText(m_iOrder.ToString(2));

@@ -28,6 +28,6 @@ class GC_RevealBriefingScript : GC_MissionScript
 			audience = GC_EBriefingAudience.LISTED_AND_UNASSIGNED;
 		return manager.SetBriefing(briefing.GetOrder(), briefing.GetTitle(), briefing.GetContent(),
 			GC_FactionKeys.ToStrings(m_aFactions), briefing.GetShowAtGameModeState(),
-			briefing.IsGameModeStateInverted(), briefing.IsVisible(), audience);
+			briefing.IsGameModeStateInverted(), briefing.IsVisible(), audience, briefing.GetIcon(), briefing.GetIconName());
 	}
 }

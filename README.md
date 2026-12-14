@@ -151,6 +151,11 @@ last-mission record so an intervening mission cannot restore an old map plan.
 Open `addon.gproj` to work on the production addon. Create a mission in its own
 addon, open a terrain or inherited mission, and use **Plugins > GC > Spawn GC Lobby Game Mode**.
 Configure playable groups, briefing, mission events and a mission header before publishing.
+Each briefing page accepts an optional **Icon** texture (`.edds`) or image set
+(`.imageset`). For an image set, enter the symbol's **Icon Name**. To use a
+symbol from the default set, leave **Icon** blank and enter a name such as
+`settings`. Leave both fields blank to keep the standard icon.
+
 Groups have an optional **GC Lobby > GC Description** field (`m_sGC_Description`)
 for labels such as "Weapons team". Slotting cards show it below the callsign in
 smaller text; blank descriptions are hidden. It does not replace the callsign.
