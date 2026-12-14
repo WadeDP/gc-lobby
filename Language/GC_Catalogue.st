@@ -1,6 +1,13 @@
 StringTable {
  ItemClassName "CustomStringTableItem"
  Items {
+  CustomStringTableItem "{6BFA000100000010}" { Id "GC-Welcome_Title" Target_en_us "Welcome to Global Conflicts" }
+  CustomStringTableItem "{6BFA000100000011}" { Id "GC-Welcome_Rule" Target_en_us "This is a one-life milsim server." }
+  CustomStringTableItem "{6BFA000100000012}" { Id "GC-Welcome_Help" Target_en_us "Questions? Ask in Admin chat." }
+  CustomStringTableItem "{6BFA000100000013}" { Id "GC-Welcome_Keys" Target_en_us "Open chat <action name=\"ChatToggle\"/> and switch to Admin <action name=\"ChatSwitchChannel\"/>." }
+  CustomStringTableItem "{6BFA000100000014}" { Id "GC-Welcome_Admins" Target_en_us "Online admins can see your message and help." }
+  CustomStringTableItem "{6BFA000100000015}" { Id "GC-Welcome_Discord" Target_en_us "Join our Discord     %1" }
+  CustomStringTableItem "{6BFA000100000016}" { Id "GC-Welcome_Start" Target_en_us "Start tutorial  (%1 s)" }
   CustomStringTableItem "{6BFA000100000007}" { Id "GC-Guide_Count" Target_en_us "%1 of %2 filled" }
   CustomStringTableItem "{6BFA000100000008}" { Id "GC-Guide_Empty" Target_en_us "Skip names and skulls" }
   CustomStringTableItem "{6BFA000100000009}" { Id "GC-Guide_Scroll" Target_en_us "Scroll for openings" }

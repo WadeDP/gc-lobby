@@ -227,9 +227,11 @@ that history cannot be detected retroactively. A missing configuration,
 unknown baseline or unavailable website leaves slot selection unchanged.
 
 The first connection counts even if the player leaves before the lobby opens.
-Tips point at the faction list and a selectable role while slotting is open.
-Players can ignore them or go straight to a role. Skipping these tips has no
-effect on the in-game JIP prompt or eligibility.
+The welcome explains one-life play and Admin chat. Its Discord button opens
+the public invite from GC Core's pause menu only when the player selects it.
+**Start tutorial** or ten seconds of visible welcome time leads to the faction
+and role tips. Clicking outside skips the guide. Players can also go straight
+to a role. Skipping the guide has no effect on the JIP prompt or eligibility.
 
 ## Server settings
 

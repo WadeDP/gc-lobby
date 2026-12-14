@@ -32,6 +32,11 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	protected int m_iBriefingSlotOnOpen = -1;
 	protected bool m_bJoinSelection;
 	protected Widget m_wFirstVisitGuide;
+	protected static const string DISCORD_HOST = "discord.globalconflicts.net";
+	protected Widget m_wWelcome;
+	protected SCR_ButtonTextComponent m_WelcomeStart;
+	protected SCR_ButtonTextComponent m_WelcomeDiscord;
+	protected int m_iWelcomeSeconds;
 	protected Widget m_wGuideShade;
 	protected float m_fGuideLeft, m_fGuideRight, m_fGuideTop, m_fGuideBottom;
 	protected bool m_bTrackingGuide;
@@ -142,6 +147,16 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 		// LOBBY is a local view, not a game-mode phase.
         m_Header.SetActiveState(1);
 		m_wGuideShade = m_wRoot.FindAnyWidget("GuideShade");
+		m_wWelcome = m_wRoot.FindAnyWidget("GuideWelcome");
+		m_WelcomeStart = SCR_ButtonTextComponent.GetButtonText("WelcomeStart", m_wRoot);
+		m_WelcomeDiscord = SCR_ButtonTextComponent.GetButtonText("WelcomeDiscord", m_wRoot);
+		if (m_WelcomeStart)
+			m_WelcomeStart.m_OnClicked.Insert(StartTutorial);
+		if (m_WelcomeDiscord)
+		{
+			m_WelcomeDiscord.SetText(WidgetManager.Translate("#GC-Welcome_Discord", DISCORD_HOST));
+			m_WelcomeDiscord.m_OnClicked.Insert(OpenWelcomeDiscord);
+		}
 		m_wFirstVisitGuide = m_wRoot.FindAnyWidget("FirstVisitGuide");
 		ImageWidget.Cast(m_wFirstVisitGuide.FindAnyWidget("GuidePointer")).SetRotation(45);
 		if (m_VoiceController)
@@ -201,10 +216,39 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	//------------------------------------------------------------------------------------------------
 	protected void HideGuide()
 	{
+		if (m_wWelcome)
+			m_wWelcome.SetVisible(false);
 		if (m_wGuideShade)
 			m_wGuideShade.SetVisible(false);
 		if (m_wFirstVisitGuide)
 			m_wFirstVisitGuide.SetVisible(false);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected bool WelcomeActive()
+	{
+		return m_wWelcome && m_wWelcome.IsVisible() && IsFocused() && m_bTrackingGuide
+			&& m_LobbyManager && m_LobbyManager == GC_LobbyManager.GetManager()
+			&& m_VoiceController && GetGame().GetPlayerController() == m_VoiceController && m_VoiceController.GC_ShowRosterTips();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void StartTutorial(SCR_ButtonBaseComponent button)
+	{
+		if (!WelcomeActive())
+			return;
+		m_VoiceController.GC_ContinueWelcome();
+		RefreshGuide();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OpenWelcomeDiscord(SCR_ButtonBaseComponent button)
+	{
+		if (!WelcomeActive())
+			return;
+		PlatformService platform = GetGame().GetPlatformService();
+		if (platform)
+			platform.OpenBrowser("https://" + DISCORD_HOST + "/");
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -218,7 +262,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 
 	//------------------------------------------------------------------------------------------------
 	//! Keep all choices readable. Mask only the area outside the visible list.
-	protected void SpotlightGuide(Widget list, Widget viewport)
+	protected void SpotlightGuide(Widget list, Widget viewport, float padding = 4)
 	{
 		float x, y, width, height, vx, vy, vw, vh;
 		list.GetScreenPos(x, y);
@@ -228,10 +272,10 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 		WorkspaceWidget ws = GetGame().GetWorkspace();
 		float screenW = ws.DPIUnscale(ws.GetWidth());
 		float screenH = ws.DPIUnscale(ws.GetHeight());
-		m_fGuideLeft = Math.Max(0, ws.DPIUnscale(vx) - 4);
-		m_fGuideRight = Math.Min(screenW, ws.DPIUnscale(vx + vw) + 4);
-		m_fGuideTop = Math.Max(0, ws.DPIUnscale(Math.Max(vy, y)) - 4);
-		m_fGuideBottom = Math.Min(screenH, ws.DPIUnscale(Math.Min(vy + vh, y + height)) + 4);
+		m_fGuideLeft = Math.Max(0, ws.DPIUnscale(vx) - padding);
+		m_fGuideRight = Math.Min(screenW, ws.DPIUnscale(vx + vw) + padding);
+		m_fGuideTop = Math.Max(0, ws.DPIUnscale(Math.Max(vy, y)) - padding);
+		m_fGuideBottom = Math.Min(screenH, ws.DPIUnscale(Math.Min(vy + vh, y + height)) + padding);
 		if (width <= 0 || height <= 0 || m_fGuideBottom <= m_fGuideTop || m_fGuideRight <= m_fGuideLeft)
 		{
 			m_wGuideShade.SetVisible(false);
@@ -277,11 +321,6 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 			HideGuide();
 			return;
 		}
-		m_fGuideIdle += delta;
-		m_fGuideDelay -= delta;
-		if (m_fGuideDelay > 0)
-			return;
-		m_fGuideDelay = 0.08;
 		if (!m_VoiceController || !m_LobbyManager || m_LobbyManager != GC_LobbyManager.GetManager()
 			|| GetGame().GetPlayerController() != m_VoiceController || !m_VoiceController.GC_ShowRosterTips()
 			|| (m_InventoryDetail && m_InventoryDetail.IsOpen()))
@@ -289,6 +328,34 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 			HideGuide();
 			return;
 		}
+
+		int seconds = m_VoiceController.GC_TickWelcome(delta);
+		if (seconds > 0 && m_wWelcome && m_WelcomeStart)
+		{
+			if (seconds != m_iWelcomeSeconds)
+			{
+				m_iWelcomeSeconds = seconds;
+				m_WelcomeStart.SetText(WidgetManager.Translate("#GC-Welcome_Start", seconds.ToString()));
+			}
+			if (!m_wWelcome.IsVisible() || m_fGuideDelay <= 0)
+			{
+				m_wWelcome.SetVisible(true);
+				SpotlightGuide(m_wWelcome, m_wWelcome, 0);
+				m_fGuideDelay = 0.08;
+			}
+			m_fGuideDelay -= delta;
+			return;
+		}
+		if (m_wWelcome && m_wWelcome.IsVisible())
+		{
+			m_wWelcome.SetVisible(false);
+			m_fGuideDelay = 0;
+		}
+		m_fGuideIdle += delta;
+		m_fGuideDelay -= delta;
+		if (m_fGuideDelay > 0)
+			return;
+		m_fGuideDelay = 0.08;
 
 		if (!m_FactionList || !m_wGroups || !m_wGroupScroll)
 		{
@@ -476,6 +543,14 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 
     override void OnMenuClose()
     {
+		if (m_WelcomeStart)
+			m_WelcomeStart.m_OnClicked.Remove(StartTutorial);
+		if (m_WelcomeDiscord)
+			m_WelcomeDiscord.m_OnClicked.Remove(OpenWelcomeDiscord);
+		m_WelcomeStart = null;
+		m_WelcomeDiscord = null;
+		m_wWelcome = null;
+		m_iWelcomeSeconds = 0;
 		if (m_VoiceController)
 			m_VoiceController.m_OnGC_FirstVisit.Remove(RefreshGuide);
 		m_bTrackingGuide = false;

@@ -4,6 +4,7 @@ modded class GC_LobbyPlayerController
 	protected bool m_bGC_FirstVisit;
 	protected bool m_bGC_ChoseFaction;
 	protected bool m_bGC_RosterDismissed;
+	protected float m_fGC_WelcomeRemaining = 10;
 	ref ScriptInvoker m_OnGC_FirstVisit = new ScriptInvoker();
 
 	//------------------------------------------------------------------------------------------------
@@ -37,6 +38,22 @@ modded class GC_LobbyPlayerController
 	bool GC_ChoseFaction()
 	{
 		return m_bGC_ChoseFaction;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Only count time spent looking at the welcome, including across roster reopens.
+	int GC_TickWelcome(float delta)
+	{
+		if (!GC_ShowRosterTips() || m_bGC_ChoseFaction || m_fGC_WelcomeRemaining <= 0)
+			return 0;
+		m_fGC_WelcomeRemaining = Math.Max(0, m_fGC_WelcomeRemaining - delta);
+		return Math.Ceil(m_fGC_WelcomeRemaining);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void GC_ContinueWelcome()
+	{
+		m_fGC_WelcomeRemaining = 0;
 	}
 
 	//------------------------------------------------------------------------------------------------
