@@ -151,16 +151,16 @@ FrameWidgetClass {
   FrameWidgetClass "{6A58000000000020}" : "{6A58000000000001}UI/layouts/Common/Lobby_Slide_Out.layout" {
    Name "SpectatorPlayerSlideOut"
    Slot FrameWidgetSlot "{6A58000000000021}" {
-    Anchor 1 0.5 1 0.5
+    Anchor 1 0 1 0
     PositionX 0
     OffsetLeft 0
-    PositionY 0
-    OffsetTop 0
+    PositionY 32
+    OffsetTop 32
     SizeX 584
     OffsetRight -584
-    SizeY 868
-    OffsetBottom -868
-    Alignment 1 0.5
+    SizeY 680
+    OffsetBottom -712
+    Alignment 1 0
    }
    "Z Order" 100
    {
@@ -209,10 +209,10 @@ FrameWidgetClass {
     OffsetLeft 0
     PositionY -32
     OffsetTop -32
-    SizeX 460
-    OffsetRight -460
-    SizeY 290
-    OffsetBottom -258
+    SizeX 584
+    OffsetRight -584
+    SizeY 320
+    OffsetBottom -288
     Alignment 1 1
    }
    "Z Order" 110
@@ -302,7 +302,7 @@ FrameWidgetClass {
           HorizontalAlign 3
           VerticalAlign 3
          }
-         Color 0.01 0.018 0.02 0.98
+         Color 0.008 0.008 0.008 0.96
          style full
         }
         PanelWidgetClass "{6A5C000000000009}" {
@@ -310,8 +310,8 @@ FrameWidgetClass {
           HorizontalAlign 3
           VerticalAlign 3
          }
-         Color 0.25 0.72 0.78 1
-         style outline_2px
+         Color 1 1 1 0.14
+         style outline
         }
         TextWidgetClass "{6A5C00000000000B}" {
          Name "SpectatorOptionTooltipText"
@@ -321,8 +321,8 @@ FrameWidgetClass {
           Padding 12 9 12 9
          }
          Color 0.94 0.94 0.92 1
-         Text "OPTION DESCRIPTION"
-         "Font Size" 16
+         Text ""
+         "Font Size" 19
          "Min Font Size" 14
          Wrap 1
         }

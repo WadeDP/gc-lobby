@@ -55,19 +55,25 @@ modded class GC_LobbyPlayerController
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
 		if (!manager || !entity || entity.FindComponent(GC_LobbySpectatorBodyComponent))
 			return 0;
+		int playerId = GetGame().GetPlayerManager().GetPlayerIdFromControlledEntity(entity);
+		if (playerId > 0)
+			return playerId;
 		GC_Slot slot = manager.GetSlotByEntity(entity);
-		if (slot)
+		if (slot && slot.IsKIA())
 			return slot.GetPlayerId();
-		return GetGame().GetPlayerManager().GetPlayerIdFromControlledEntity(entity);
+		return 0;
 	}
 
 	void GC_SelectSpectatorPlayer(int playerId)
 	{
 		if (!GC_LobbyPlayerController.Cast(this).GC_CanJumpSpectatorCamera() || playerId < 0)
 			return;
+		if (playerId > 0 && !GC_LobbyManager.GetManager().CanSpectatePlayer(GetPlayerId(), playerId))
+			return;
 		if (m_iGC_FocusedPlayer != playerId)
 		{
 			m_iGC_FocusedPlayer = playerId;
+			m_mGC_Health.Clear();
 			m_iGC_FocusGeneration++;
 			m_aGC_FocusEvents.Clear();
 			m_iGC_FocusNext = 0;
@@ -128,7 +134,8 @@ modded class GC_LobbyPlayerController
 	{
 		if (!Replication.IsServer() || !GC_LobbyManager.GetManager() || GetLobbyPlayerState() != GC_ELobbyPlayerState.SPECTATOR)
 			return;
-		if (playerId < 0 || (playerId > 0 && !GetGame().GetPlayerManager().IsPlayerConnected(playerId)))
+		if (playerId < 0 || (playerId > 0 && (!GetGame().GetPlayerManager().IsPlayerConnected(playerId)
+			|| !GC_LobbyManager.GetManager().CanSpectatePlayer(GetPlayerId(), playerId))))
 			return;
 		bool changed = playerId != m_iGC_ServerFocus || generation != m_iGC_ServerFocusGeneration;
 		m_iGC_ServerFocus = playerId;
@@ -157,6 +164,14 @@ modded class GC_LobbyPlayerController
 			return;
 		}
 		PlayerManager players = GetGame().GetPlayerManager();
+		if (m_iGC_ServerFocus > 0 && (!manager.CanSpectatePlayer(GetPlayerId(), m_iGC_ServerFocus)
+			|| !players.IsPlayerConnected(m_iGC_ServerFocus)
+			|| SCR_PlayerIdentityUtils.GetPlayerIdentityId(m_iGC_ServerFocus) != m_sGC_ServerFocusIdentity))
+		{
+			GC_StopFocusFeed();
+			Rpc(GC_RpcDo_ClearLostFocus, m_iGC_ServerFocusGeneration);
+			return;
+		}
 		array<int> ids = {};
 		if (m_iGC_ServerFocus > 0)
 			ids.Insert(m_iGC_ServerFocus);
@@ -175,8 +190,6 @@ modded class GC_LobbyPlayerController
 			}
 			if (players.IsPlayerConnected(id) && entity)
 				value = GC_ReadCharacterHealth(entity);
-			if (id == m_iGC_ServerFocus && SCR_PlayerIdentityUtils.GetPlayerIdentityId(id) != m_sGC_ServerFocusIdentity)
-				value = -1;
 			current.Set(id, value);
 			int previous;
 			if (!m_mGC_ServerHealth.Find(id, previous) || previous != value)
@@ -196,7 +209,16 @@ modded class GC_LobbyPlayerController
 		m_mGC_ServerHealth = current;
 		if (!changes.IsEmpty())
 			Rpc(GC_RpcDo_HealthChanges, m_iGC_ServerFocusGeneration, changes);
-		GC_PushFocusedEvents();
+		if (!manager.SpectatesTeammatesOnly())
+			GC_PushFocusedEvents();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
+	protected void GC_RpcDo_ClearLostFocus(int generation)
+	{
+		if (generation == m_iGC_FocusGeneration)
+			GC_SelectSpectatorPlayer(0);
 	}
 
 	static int GC_ReadCharacterHealth(IEntity entity)

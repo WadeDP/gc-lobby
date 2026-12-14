@@ -1,6 +1,6 @@
 FrameWidgetClass {
  Name "SpectatorEventLog"
- Slot FrameWidgetSlot { Anchor 1 1 1 1 PositionX -24 PositionY -24 SizeX 476 SizeY 346 OffsetLeft -24 OffsetTop -24 OffsetRight -452 OffsetBottom -322 Alignment 1 1 }
+ Slot FrameWidgetSlot { Anchor 0 1 0 1 PositionX 24 PositionY -124 SizeX 476 SizeY 346 OffsetLeft 24 OffsetTop -124 OffsetRight -500 OffsetBottom -222 Alignment 0 1 }
  "Z Order" 0
  "Is Visible" 0
  components { GC_SpectatorEventLogComponent {} }

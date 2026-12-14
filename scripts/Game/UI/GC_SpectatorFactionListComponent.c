@@ -111,8 +111,14 @@ class GC_SpectatorFactionListComponent : SCR_ScriptedWidgetComponent
 		if (!selectedExists)
 			m_sFaction = "";
 		int visiblePlayers;
+		int viewer = GetGame().GetPlayerController().GetPlayerId();
+		Faction ownFaction = m_Manager.GetPlayerFaction(viewer);
+		if (m_Manager.SpectatesTeammatesOnly() && (!ownFaction || m_sFaction != ownFaction.GetFactionKey()))
+			m_sFaction = "";
 		foreach (Faction faction : factions)
 		{
+			if (m_Manager.SpectatesTeammatesOnly() && faction != ownFaction)
+				continue;
 			array<int> members = {};
 			foreach (int playerId : players)
 			{

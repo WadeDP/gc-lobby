@@ -67,6 +67,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	[Attribute("0", UIWidgets.ComboBox, "Default faction voice channel during briefing", enumType: GC_EBriefingVoiceChannel)]
 	protected GC_EBriefingVoiceChannel m_eBriefingDefaultVoiceChannel;
 
+	[Attribute("0", UIWidgets.CheckBox, "Follow living teammates only. Without a teammate, spectators can look around from the spot where they died.")]
+	protected bool m_bSpectateTeammatesOnly;
+
 	//! Server-side grace period for reconnecting to a claimed slot.
 	[Attribute("120", UIWidgets.EditBox, "Reconnect grace period in seconds (0 releases immediately)")]
 	protected int m_iSlotReservationTimeoutSeconds;
@@ -916,6 +919,53 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			m_OnRosterPlayerRemoved.Invoke(playerId);
 	}
     
+	//------------------------------------------------------------------------------------------------
+	bool SpectatesTeammatesOnly()
+	{
+		return m_bSpectateTeammatesOnly;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Use the current roster on both sides, including a dead spectator's retained slot.
+	bool CanSpectatePlayer(int viewer, int target)
+	{
+		if (!m_bSpectateTeammatesOnly)
+			return true;
+		if (viewer <= 0 || target <= 0 || viewer == target)
+			return false;
+
+		Faction faction = GetPlayerFaction(viewer);
+		return faction && GetPlayerFaction(target) == faction;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	IEntity GetSpectatorTarget(int viewer, int target)
+	{
+		if (!CanSpectatePlayer(viewer, target))
+			return null;
+		PlayerManager players = GetGame().GetPlayerManager();
+		if (viewer == target || !players.IsPlayerConnected(target))
+			return null;
+		ChimeraCharacter body = ChimeraCharacter.Cast(players.GetPlayerControlledEntity(target));
+		if (!body || body.FindComponent(GC_LobbySpectatorBodyComponent))
+			return null;
+		CharacterControllerComponent controller = body.GetCharacterController();
+		if (!controller || controller.IsDead() || controller.IsUnconscious())
+			return null;
+		return body;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	vector GetSpectatorMapCenter(float height = 100)
+	{
+		vector minimum, maximum;
+		GetGame().GetWorldEntity().GetTerrain(0, 0).GetTerrainBoundBox(minimum, maximum);
+		vector center = (minimum + maximum) * 0.5;
+		BaseWorld world = GetGame().GetWorld();
+		center[1] = Math.Max(world.GetOceanBaseHeight(), world.GetSurfaceY(center[0], center[2])) + height;
+		return center;
+	}
+
 	//------------------------------------------------------------------------------------------------
 	//! Only inspect registered spectator bodies, including those held for reconnect.
 	bool IsSpectatorPositionFree(vector position, IEntity movingBody = null)
@@ -3237,7 +3287,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		{
 			outcome = "unavailable-follow-camera";
 			IEntity entity = players.GetPlayerControlledEntity(targetId);
-			if (requester && requester.GetLobbyPlayerState() == GC_ELobbyPlayerState.SPECTATOR && requesterId != targetId && entity && !entity.FindComponent(GC_LobbySpectatorBodyComponent))
+			if (requester && requester.GetLobbyPlayerState() == GC_ELobbyPlayerState.SPECTATOR && requesterId != targetId
+				&& CanSpectatePlayer(requesterId, targetId) && entity && !entity.FindComponent(GC_LobbySpectatorBodyComponent))
 			{
 				CharacterControllerComponent character = CharacterControllerComponent.Cast(entity.FindComponent(CharacterControllerComponent));
 				RplComponent replication = RplComponent.Cast(entity.FindComponent(RplComponent));

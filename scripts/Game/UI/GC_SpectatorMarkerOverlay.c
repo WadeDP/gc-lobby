@@ -128,8 +128,9 @@ class GC_SpectatorCharacterEditableEntityUIComponent : SCR_CharacterEditableEnti
 				}
 				if (m_wButton)
 				{
-					FrameSlot.SetSize(m_wButton, iconSize, iconSize);
-					FrameSlot.SetPos(m_wButton, iconOffset, iconOffset);
+					float hitSize = Math.Max(20, iconSize);
+					FrameSlot.SetSize(m_wButton, hitSize, hitSize);
+					FrameSlot.SetPos(m_wButton, -hitSize * 0.5, -hitSize * 0.5);
 				}
 			}
 		}

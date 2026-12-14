@@ -792,6 +792,9 @@ class GC_SessionLogComponent : SCR_BaseGameModeComponent
 		revision = -1;
 		unchanged = false;
 		status = "Spectator access required.";
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (!manager || manager.SpectatesTeammatesOnly())
+			return;
 		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(requester));
 		if (!Replication.IsServer() || GetInstance() != this || !controller || controller.GetLobbyPlayerState() != GC_ELobbyPlayerState.SPECTATOR)
 			return;

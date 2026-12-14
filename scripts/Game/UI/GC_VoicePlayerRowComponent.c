@@ -115,7 +115,8 @@ class GC_VoicePlayerRowComponent : SCR_ScriptedWidgetComponent
 			GC_LobbyPlayerController spectator = GC_LobbyPlayerController.Cast(local);
 			if (spectator && spectator.GC_CanJumpSpectatorCamera())
 			{
-				spectator.GC_SelectSpectatorPlayer(m_iPlayerId);
+				if (!manager.SpectatesTeammatesOnly())
+					spectator.GC_SelectSpectatorPlayer(m_iPlayerId);
 				spectator.GC_RequestSpectatorPlayerPosition(m_iPlayerId);
 				return true;
 			}
