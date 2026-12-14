@@ -27,7 +27,7 @@ modded class SCR_ChatPanelManager
 			BaseChatChannel channel = m_ChatEntity.GetChannel(i);
 			if (GC_LobbyAdminChatChannel.Cast(channel))
 			{
-				OnNewMessage(new SCR_ChatMessageGeneral(message, channel, -1, "[Admin] " + author + " (Discord)"));
+				OnNewMessage(new SCR_ChatMessageGeneral(message, channel, -1, "[Admin] " + author));
 				return;
 			}
 		}
@@ -359,7 +359,7 @@ modded class GC_LobbyManager
 					continue;
 
 				m_iAdminMessageSequence++;
-				player.DeliverAdminMessage(m_iAdminMessageSequence, 0, line.name + " (Discord)", GC_EAdminMessageAudience.SELECTED_PLAYERS, line.text);
+				player.DeliverAdminMessage(m_iAdminMessageSequence, 0, line.name, GC_EAdminMessageAudience.SELECTED_PLAYERS, line.text);
 				GC_AdminActionLogger.Log(0, "discord-admin-message", context, "dispatched", id);
 				return;
 			}
