@@ -13,12 +13,12 @@ StringTable {
   CustomStringTableItem "{6BFA00010000001A}" { Id "GC-Guide_Briefing" Target_en_us "Wait for briefing" }
   CustomStringTableItem "{6BFA00010000001B}" { Id "GC-Guide_Done" Target_en_us "Done" }
   CustomStringTableItem "{6BFA000100000007}" { Id "GC-Guide_Count" Target_en_us "%1 of %2 filled" }
-  CustomStringTableItem "{6BFA000100000008}" { Id "GC-Guide_Empty" Target_en_us "Skip names and skulls" }
+  CustomStringTableItem "{6BFA000100000008}" { Id "GC-Guide_Empty" Target_en_us "Skip filled slots with player names and skulls" }
   CustomStringTableItem "{6BFA000100000009}" { Id "GC-Guide_Scroll" Target_en_us "Scroll for openings" }
   CustomStringTableItem "{6BFA00010000000A}" { Id "GC-Guide_Browse" Target_en_us "Browse the squads" }
   CustomStringTableItem "{6BFA00010000000B}" { Id "GC-Guide_Wait" Target_en_us "No open slots" }
   CustomStringTableItem "{6BFA000100000001}" { Id "GC-Guide_Faction" Target_en_us "Pick an open faction" }
-  CustomStringTableItem "{6BFA000100000002}" { Id "GC-Guide_Role" Target_en_us "Pick an empty role" }
+  CustomStringTableItem "{6BFA000100000002}" { Id "GC-Guide_Role" Target_en_us "Pick an empty slot" }
   CustomStringTableItem "{6BFA000100000003}" { Id "GC-Guide_Unavailable" Target_en_us "Ask an admin" }
   CustomStringTableItem "{6BFA000100000004}" { Id "GC-Guide_Help" Target_en_us "Help? <action name=\"ChatToggle\"/> Admin chat" }
   CustomStringTableItem "{6BFA000100000005}" { Id "GC-Guide_Dismiss" Target_en_us "Skip tutorial" }

@@ -359,6 +359,10 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 		if (step != m_sGuideStep)
 		{
 			m_sGuideStep = step;
+			if (detail == "#GC-Guide_Empty")
+				FrameSlot.SetSize(m_wFirstVisitGuide, 500, 128);
+			else
+				FrameSlot.SetSize(m_wFirstVisitGuide, 332, 128);
 			TextWidget.Cast(m_wFirstVisitGuide.FindAnyWidget("GuideStep")).SetText(step);
 			if (m_GuideSkip)
 			{
