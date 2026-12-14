@@ -205,7 +205,13 @@ class GC_MissionVote
 
 		foreach (GC_VoteCandidate choice : selected)
 		{
-			m_aRows.Insert(choice.m_sRow);
+			JsonLoadContext card = new JsonLoadContext(false);
+			if (!card.LoadFromString(choice.m_sRow))
+				continue;
+			string clean = GC_MissionClientPayload.Mission(card, "vote");
+			if (clean.IsEmpty() || clean.Length() > 3800)
+				continue;
+			m_aRows.Insert(clean);
 			m_aCounts.Insert(0);
 		}
 		if (!m_aRows.IsEmpty())
@@ -439,7 +445,7 @@ class GC_MissionVote
 		else
 			m_sStatus = "#GC-Vote_LoadFailed";
 		if (m_iStatusChecks == 0 || (status != "queued" && status != "running"))
-			GC_AdminActionLogger.Log(0, "vote-launch", m_sWinnerId, status + " round=" + m_sRound);
+			GC_AdminActionLogger.Log(0, "vote-launch", m_sWinnerId, m_sStatus + " round=" + m_sRound);
 		if (status == "queued" || status == "running")
 			ScheduleStatusCheck();
 	}

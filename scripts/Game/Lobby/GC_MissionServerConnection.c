@@ -79,30 +79,10 @@ class GC_MissionServerConnection
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected static bool IsLocalTestAddress(string url)
-	{
-		const string prefix = "http://127.0.0.1:";
-		if (!url.StartsWith(prefix))
-			return false;
-		if (url.EndsWith("/"))
-			url = url.Substring(0, url.Length() - 1);
-		int length = url.Length() - prefix.Length();
-		if (length < 1 || length > 5)
-			return false;
-		string port = url.Substring(prefix.Length(), length);
-		for (int i; i < length; i++)
-		{
-			if (!"0123456789".Contains(port.Substring(i, 1)))
-				return false;
-		}
-		return port.ToInt() > 0 && port.ToInt() <= 65535;
-	}
-
-	//------------------------------------------------------------------------------------------------
 	static RestContext Open(out string status, GC_WebsiteRoutes routes, bool changeStream = false)
 	{
 		status = "#GC-Vote_NotConfigured";
-		if (!Replication.IsServer())
+		if (!Replication.IsServer() || RplSession.Mode() != RplMode.Dedicated)
 			return null;
 		const string profile = "$profile:GCLobby.json";
 		const string legacy = "$profile:Lobby2Voting.json";
@@ -131,10 +111,7 @@ class GC_MissionServerConnection
 			status = "#GC-Vote_InvalidConfig";
 			return null;
 		}
-		bool allowLocalTest;
-		json.ReadValue("allowLocalTest", allowLocalTest);
-		bool dedicatedWebsite = RplSession.Mode() == RplMode.Dedicated && !allowLocalTest && url.StartsWith("https://");
-		if (!dedicatedWebsite && !(allowLocalTest && IsLocalTestAddress(url)))
+		if (!url.StartsWith("https://") || url.Length() <= 8)
 		{
 			status = "#GC-Vote_InvalidConfig";
 			return null;

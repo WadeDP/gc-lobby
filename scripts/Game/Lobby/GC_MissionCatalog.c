@@ -128,11 +128,16 @@ class GC_MissionCatalog
 		string id, name, tags;
 		int minimum, maximum;
 		if (!json.LoadFromString(row) || !json.ReadValue("id", id) || !GC_MissionServerConnection.IsRequestId(id)
-			|| !json.ReadValue("name", name) || !Matches(detail, id) || ballot.Length() > 3800
+			|| !json.ReadValue("name", name) || ballot.Length() > 3800
 			|| (!ballot.IsEmpty() && !Matches(ballot, id)))
 			return false;
+		JsonLoadContext info = new JsonLoadContext(false);
+		if (!info.LoadFromString(detail))
+			return false;
+		string cleanDetail = GC_MissionClientPayload.Mission(info, "detail", id);
+		string cleanRow = GC_MissionClientPayload.Mission(json, "query");
 		id.ToLower();
-		if (m_Details.Contains(id))
+		if (cleanRow.IsEmpty() || cleanDetail.IsEmpty() || m_Details.Contains(id))
 			return false;
 		json.ReadValue("tags", tags);
 		json.ReadValue("maxPlayers", maximum);
@@ -145,8 +150,8 @@ class GC_MissionCatalog
 			search += " " + minimum;
 		search.ToLower();
 		m_Search.Insert(search);
-		m_Rows.Insert(row);
-		m_Details.Insert(id, detail);
+		m_Rows.Insert(cleanRow);
+		m_Details.Insert(id, cleanDetail);
 		if (!ballot.IsEmpty())
 			m_Ballots.Insert(ballot);
 		return true;
