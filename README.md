@@ -487,7 +487,7 @@ Legacy briefing links display their labels without opening a browser.
 
 ## Development content ownership
 
-GC Tools targets `dev` for GC Core, GC Units and GC Missions. Missing Dev mods are selected by default on Update mods.
+Use `main` for GC Lobby development and pull requests. The addon ID remains `GlobalConflictsLobbyDev`. GC Tools targets `dev` for GC Core, GC Units, GC Missions and GC Workshop. Missing Dev mods are selected by default on Update mods.
 **Update** clones the selected repositories beside the GC Lobby checkout; existing
 checkouts use the normal conflict-aware update flow. Incomplete existing folders
 are preserved for review.

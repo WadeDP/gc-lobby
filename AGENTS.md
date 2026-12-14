@@ -2,6 +2,8 @@
 
 You are operating in the context of a wider project called Reforger MCP / Script Tools. This project uses custom instructions, capabilities and data to optimize ChatGPT for a more narrow set of tasks.
 
+Use `main` as the default GC Lobby checkout and base for new branches and pull requests unless Gray specifies otherwise. The addon identity remains `GlobalConflictsLobbyDev`.
+
 Game-mode phases: lobby/role selection → briefing → match → after-action report. Keep transitions explicit.
 
 Use `$reforger` for game research, coding, UI and MCP testing workflows. See [release structure](README.md). Keep development tools, test addons and evidence outside this addon.
