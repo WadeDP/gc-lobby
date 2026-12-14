@@ -249,6 +249,21 @@ shows **Role confirmed** until **Done** or leaving the lobby. Releasing the
 role resumes role selection. Late joins still enter briefing or play immediately.
 Skipping has no effect on JIP eligibility.
 
+## Discord Admin chat
+
+Dedicated servers use the same authenticated website connection as Global
+chat. In **Admin Pen → #admin-game-chat**, Developers, Admins and Arma GMs
+can respond to players. A normal post goes to logged-in game admins and
+everyone who used Admin chat in the last three minutes. Use **Reply** on
+a relayed player post to send the existing in-game admin popup only to
+that player. The reply remains visible to Discord staff.
+
+The first message from a player mentions Arma GM. Consecutive messages
+from that player stay quiet until another player or a staff post intervenes.
+Reply targets expire when the player disconnects, the game session changes,
+the website restarts or the post leaves the last 512 player messages.
+An expired reply never goes to the whole channel in game.
+
 ## Server settings
 
 Save the GC Lobby settings in the active Reforger profile at

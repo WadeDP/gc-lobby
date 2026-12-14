@@ -16,6 +16,18 @@ modded class SCR_ChatPanelManager
 
 modded class GC_LobbyPlayerController
 {
+	protected string m_sGC_ChatPlayer;
+
+	//------------------------------------------------------------------------------------------------
+	//! Replies expire with this controller, even when a name or player ID is reused.
+	string GC_ChatPlayer(bool create = false)
+	{
+		if (create && m_sGC_ChatPlayer.IsEmpty() && Replication.IsServer())
+			m_sGC_ChatPlayer = PersistenceIdUtils.Generate();
+
+		return m_sGC_ChatPlayer;
+	}
+
 	//------------------------------------------------------------------------------------------------
 	bool GC_CanReceiveGlobal()
 	{
@@ -23,17 +35,20 @@ modded class GC_LobbyPlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void GC_SendDiscordChat(string message)
+	void GC_SendDiscordChat(string message, bool admin = false)
 	{
-		if (Replication.IsServer() && GC_CanReceiveGlobal())
-			Rpc(GC_RpcDoDiscordChat, message);
+		if (!Replication.IsServer() || !GC_LobbyManager.GetManager())
+			return;
+
+		if ((admin && CanReceiveAdminChat()) || (!admin && GC_CanReceiveGlobal()))
+			Rpc(GC_RpcDoDiscordChat, message, admin);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
-	protected void GC_RpcDoDiscordChat(string message)
+	protected void GC_RpcDoDiscordChat(string message, bool admin)
 	{
-		if (GetGame().GetPlayerController() != this || !GC_CanReceiveGlobal())
+		if (GetGame().GetPlayerController() != this || !GC_LobbyManager.GetManager() || (!admin && !GC_CanReceiveGlobal()))
 			return;
 
 		SCR_ChatPanelManager panel = SCR_ChatPanelManager.GetInstance();
@@ -44,6 +59,7 @@ modded class GC_LobbyPlayerController
 
 class GC_ChatRelayLine
 {
+	string player;
 	string name;
 	string text;
 	string steamId;
@@ -52,6 +68,9 @@ class GC_ChatRelayLine
 	//------------------------------------------------------------------------------------------------
 	bool SerializationSave(SaveContext context)
 	{
+		if (!player.IsEmpty() && !context.WriteValue("player", player))
+			return false;
+
 		if (!steamId.IsEmpty() && !context.WriteValue("steamId", steamId))
 			return false;
 
@@ -65,9 +84,25 @@ class GC_ChatRelayLine
 	}
 }
 
+class GC_DiscordAdminLine
+{
+	string name;
+	string text;
+	string author;
+	string target;
+
+	//------------------------------------------------------------------------------------------------
+	bool SerializationLoad(LoadContext context)
+	{
+		return context.ReadValue("target", target) && context.ReadValue("author", author)
+			&& context.ReadValue("name", name) && context.ReadValue("text", text);
+	}
+}
+
 modded class GC_LobbyManager
 {
 	protected ref array<ref GC_ChatRelayLine> m_aGC_GlobalChat = {};
+	protected ref array<ref GC_ChatRelayLine> m_aGC_AdminChat = {};
 	protected ref RestCallback m_GC_ChatCallback;
 	protected RestContext m_GC_ChatContext;
 	protected string m_sGC_ChatBatch;
@@ -111,11 +146,12 @@ modded class GC_LobbyManager
 		m_GC_ChatCallback = null;
 		m_GC_ChatContext = null;
 		m_aGC_GlobalChat.Clear();
+		m_aGC_AdminChat.Clear();
 		super.OnGameEnd();
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void GC_QueueGlobalChat(BaseChatComponent component, string message)
+	void GC_QueueChat(BaseChatComponent component, string message, bool admin)
 	{
 		if (!m_GC_ChatContext || !Replication.IsServer() || GetManager() != this)
 			return;
@@ -134,17 +170,40 @@ modded class GC_LobbyManager
 			return;
 
 		// Capture the server identity now, before a disconnect or player ID reuse.
-		line.steamId = GC_PlayerPlatformIdentity.SteamId(sender.GetPlayerId());
+		if (admin)
+			line.player = sender.GC_ChatPlayer(true);
+		else
+			line.steamId = GC_PlayerPlatformIdentity.SteamId(sender.GetPlayerId());
+
 		line.text = message;
 		line.queued = System.GetUnixTime();
-		if (m_aGC_GlobalChat.Count() >= 24)
-			m_aGC_GlobalChat.RemoveOrdered(0);
-		m_aGC_GlobalChat.Insert(line);
-		if (!m_bGC_GlobalQueued)
+		array<ref GC_ChatRelayLine> queue = m_aGC_GlobalChat;
+		if (admin)
+			queue = m_aGC_AdminChat;
+
+		if (queue.Count() >= 24)
+			queue.RemoveOrdered(0);
+		queue.Insert(line);
+		if (!admin && !m_bGC_GlobalQueued)
 		{
 			m_bGC_GlobalQueued = true;
 			Print("GC | Discord chat | first Global message queued");
 		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected array<ref GC_ChatRelayLine> GC_TakeChat(array<ref GC_ChatRelayLine> queue, int now)
+	{
+		array<ref GC_ChatRelayLine> lines = {};
+		while (!queue.IsEmpty() && lines.Count() < 2)
+		{
+			GC_ChatRelayLine line = queue[0];
+			queue.RemoveOrdered(0);
+			if (now - line.queued <= 10)
+				lines.Insert(line);
+		}
+
+		return lines;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -163,15 +222,8 @@ modded class GC_LobbyManager
 
 		if (m_sGC_ChatPayload.IsEmpty() || now - m_iGC_ChatStarted > 10)
 		{
-			array<ref GC_ChatRelayLine> lines = {};
-			while (!m_aGC_GlobalChat.IsEmpty() && lines.Count() < 2)
-			{
-				GC_ChatRelayLine line = m_aGC_GlobalChat[0];
-				m_aGC_GlobalChat.RemoveOrdered(0);
-				if (now - line.queued <= 10)
-					lines.Insert(line);
-			}
-
+			array<ref GC_ChatRelayLine> lines = GC_TakeChat(m_aGC_GlobalChat, now);
+			array<ref GC_ChatRelayLine> adminLines = GC_TakeChat(m_aGC_AdminChat, now);
 			m_bGC_BatchHasChat = !lines.IsEmpty();
 			m_iGC_ChatStarted = now;
 			m_sGC_ChatBatch = PersistenceIdUtils.Generate();
@@ -179,6 +231,7 @@ modded class GC_LobbyManager
 			body.WriteValue("session", logs.GetSessionId());
 			body.WriteValue("batch", m_sGC_ChatBatch);
 			body.WriteValue("messages", lines);
+			body.WriteValue("adminMessages", adminLines);
 			m_sGC_ChatPayload = body.SaveToString();
 		}
 
@@ -232,12 +285,22 @@ modded class GC_LobbyManager
 			m_bGC_GlobalConfirmed = true;
 			Print("GC | Discord chat | first Global batch acknowledged");
 		}
-		if (messages.IsEmpty())
+		array<ref GC_DiscordAdminLine> adminMessages = {};
+		if (!json.ReadValue("adminMessages", adminMessages) || !adminMessages || adminMessages.Count() > 4)
+			adminMessages = {};
+
+		if (messages.IsEmpty() && adminMessages.IsEmpty())
 			return;
 
 		PlayerManager players = GetGame().GetPlayerManager();
 		array<int> ids = {};
 		players.GetPlayers(ids);
+		foreach (GC_DiscordAdminLine adminLine : adminMessages)
+		{
+			if (adminLine)
+				GC_DispatchDiscordAdmin(adminLine, players, ids);
+		}
+
 		foreach (GC_ChatRelayLine line : messages)
 		{
 			if (!line || line.name.IsEmpty() || line.text.IsEmpty() || line.name.Length() > 220 || line.text.Length() > 1250)
@@ -250,5 +313,47 @@ modded class GC_LobbyManager
 					player.GC_SendDiscordChat(line.name + ": " + line.text);
 			}
 		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_DispatchDiscordAdmin(GC_DiscordAdminLine line, PlayerManager players, array<int> ids)
+	{
+		string context = "discord=" + line.author;
+		if (line.author.IsEmpty() || line.name.IsEmpty() || line.name.Length() > 220 || line.text.IsEmpty()
+			|| line.text.Length() > 1250 || line.text.Contains("<") || line.text.Contains(">"))
+		{
+			GC_AdminActionLogger.Log(0, "discord-admin-chat", context, "rejected-message");
+			return;
+		}
+
+		int sent;
+		foreach (int id : ids)
+		{
+			GC_LobbyPlayerController player = GC_LobbyPlayerController.Cast(players.GetPlayerController(id));
+			if (!player || !players.IsPlayerConnected(id))
+				continue;
+
+			if (!line.target.IsEmpty())
+			{
+				if (player.GC_ChatPlayer() != line.target)
+					continue;
+
+				m_iAdminMessageSequence++;
+				player.DeliverAdminMessage(m_iAdminMessageSequence, 0, line.name + " (Discord)", GC_EAdminMessageAudience.SELECTED_PLAYERS, line.text);
+				GC_AdminActionLogger.Log(0, "discord-admin-message", context, "dispatched", id);
+				return;
+			}
+
+			if (player.CanReceiveAdminChat())
+			{
+				player.GC_SendDiscordChat("[Admin] " + line.name + ": " + line.text, true);
+				sent++;
+			}
+		}
+
+		if (!line.target.IsEmpty())
+			GC_AdminActionLogger.Log(0, "discord-admin-message", context, "rejected-stale-recipient");
+		else
+			GC_AdminActionLogger.Log(0, "discord-admin-chat", context, string.Format("recipients=%1", sent));
 	}
 }
