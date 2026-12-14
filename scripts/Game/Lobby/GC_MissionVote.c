@@ -3,6 +3,7 @@ class GC_VoteCandidate
 	string m_sRow;
 	string m_sMode;
 	int m_iCapacity;
+	int m_iDistance;
 }
 
 //! The server owns a single ballot for POSTGAME. Catalogue credentials never leave authority.
@@ -181,34 +182,36 @@ class GC_MissionVote
 		GetGame().GetPlayerManager().GetPlayers(players);
 		SelectForPopulation(players.Count());
 		Publish();
-		GC_AdminActionLogger.Log(0, "vote-catalog", "eligible=" + m_aCandidates.Count(), m_sStatus);
+		GC_AdminActionLogger.Log(0, "vote-catalog", string.Format("eligible=%1 players=%2 choices=%3", m_aCandidates.Count(), players.Count(), m_aRows.Count()), m_sStatus);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	protected void SelectForPopulation(int players)
 	{
 		m_sStatus = "#GC-Vote_Empty";
-		// Small groups can play a wider range of missions, provided the minimum is met.
-		int ceiling = players + players / 5;
-		if (players < 20)
-			ceiling = Math.Min(25, players + 15);
+		// Prefer a broad range for small groups, then let the 20% margin take over.
+		int lower = players - players / 5;
+		int upper = Math.Max(players + players / 5, Math.Min(25, players + 15));
 
 		array<ref GC_VoteCandidate> available = {};
 		foreach (string row : m_aCandidates)
 		{
 			JsonLoadContext json = new JsonLoadContext(false);
 			int maximum, minimum;
-			if (!json.LoadFromString(row) || !json.ReadValue("maxPlayers", maximum) || maximum <= 0)
+			if (!json.LoadFromString(row))
 				continue;
-			if (maximum > ceiling || maximum < players - players / 5)
-				continue;
-			if (json.ReadValue("minPlayers", minimum) && (minimum > players || minimum > maximum))
-				continue;
+			json.ReadValue("maxPlayers", maximum);
+			json.ReadValue("minPlayers", minimum);
 
 			GC_VoteCandidate candidate = new GC_VoteCandidate();
 			candidate.m_sRow = row;
 			candidate.m_sMode = GetMissionType(json);
 			candidate.m_iCapacity = maximum;
+			// A missing capacity is a last resort. Authored limits never disqualify a mission.
+			if (maximum <= 0)
+				candidate.m_iDistance = int.MAX;
+			else
+				candidate.m_iDistance = Math.Max(Math.Max(0, minimum - players), Math.Max(lower - maximum, maximum - upper));
 			available.Insert(candidate);
 		}
 
@@ -238,7 +241,7 @@ class GC_MissionVote
 	//------------------------------------------------------------------------------------------------
 	protected void PickCandidate(array<ref GC_VoteCandidate> available, array<ref GC_VoteCandidate> selected, int players, string mode, bool preferUpper)
 	{
-		// Exact fits can serve either row. Borrow across rows only within the fit window.
+		// Reserve mode slots only within the preferred range. Fill gaps by proximity first.
 		int larger, smaller;
 		foreach (GC_VoteCandidate chosen : selected)
 		{
@@ -250,9 +253,12 @@ class GC_MissionVote
 
 		array<int> choices = {};
 		int best = 3;
+		int bestDistance = int.MAX;
 		foreach (int position, GC_VoteCandidate candidate : available)
 		{
-			if (!mode.IsEmpty() && candidate.m_sMode != mode)
+			if (!mode.IsEmpty() && (candidate.m_sMode != mode || candidate.m_iDistance > 0))
+				continue;
+			if (candidate.m_iDistance > bestDistance)
 				continue;
 
 			int capacity = candidate.m_iCapacity;
@@ -262,10 +268,11 @@ class GC_MissionVote
 			else if ((preferUpper && capacity < players) || (!preferUpper && capacity > players))
 				rank = 1;
 
-			if (rank > best)
+			if (candidate.m_iDistance == bestDistance && rank > best)
 				continue;
-			if (rank < best)
+			if (candidate.m_iDistance < bestDistance || rank < best)
 			{
+				bestDistance = candidate.m_iDistance;
 				best = rank;
 				choices.Clear();
 			}

@@ -91,9 +91,9 @@ modded class GC_LobbyPlayerController
 			if (!menus || m_sGC_VoteRound.IsEmpty())
 				return;
 
-			// The server sends counts only for a populated ballot. Its cards can render as they arrive.
+			// Present each open round once, including an empty ballot or a catalog error.
 			ChimeraMenuPreset preset = ChimeraMenuPreset.GC_Lobby_DebriefMenu;
-			if (!m_bGC_VoteClosed && !m_aGC_VoteCounts.IsEmpty() && m_sGC_PresentedVoteRound != m_sGC_VoteRound)
+			if (!m_bGC_VoteClosed && m_sGC_PresentedVoteRound != m_sGC_VoteRound)
 				preset = ChimeraMenuPreset.GC_Lobby_VotingMenu;
 			else if (menus.FindMenuByPreset(ChimeraMenuPreset.GC_Lobby_VotingMenu))
 				preset = ChimeraMenuPreset.GC_Lobby_VotingMenu;
