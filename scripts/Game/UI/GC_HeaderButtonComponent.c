@@ -120,7 +120,9 @@ class GC_HeaderButtonComponent : SCR_ButtonTextComponent
         if (!m_wRoot)
             return;
 
-        Color color = GC_LobbyPalette.Text();
+		Color color = GC_LobbyPalette.Text();
+		if (m_bCurrentPhase && m_bHeaderHovered)
+			color = GC_LobbyPalette.Blue(255);
 
         ImageWidget image = ImageWidget.Cast(m_wRoot.FindAnyWidget("Image0"));
         if (image)
@@ -136,7 +138,10 @@ class GC_HeaderButtonComponent : SCR_ButtonTextComponent
 			if (m_bCurrentPhase)
 			{
 				phaseFill.SetColor(GC_LobbyPalette.Selection(255));
-				phaseFill.SetOpacity(0.45);
+				if (m_bHeaderHovered)
+					phaseFill.SetOpacity(1);
+				else
+					phaseFill.SetOpacity(0.45);
 			}
 			else
 			{
