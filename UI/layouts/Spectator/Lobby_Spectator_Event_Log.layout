@@ -1,49 +1,51 @@
 FrameWidgetClass {
  Name "SpectatorEventLog"
- Slot FrameWidgetSlot { Anchor 0 1 0 1 PositionX 24 PositionY -124 SizeX 476 SizeY 346 OffsetLeft 24 OffsetTop -124 OffsetRight -500 OffsetBottom -222 Alignment 0 1 }
+ Slot FrameWidgetSlot { Anchor 0 1 0 1 PositionX 24 PositionY -124 SizeX 536 SizeY 354 OffsetLeft 24 OffsetTop -124 OffsetRight -560 OffsetBottom -230 Alignment 0 1 }
  "Z Order" 0
  "Is Visible" 0
  components { GC_SpectatorEventLogComponent {} }
  {
-  PanelWidgetClass { Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Color 0.025 0.025 0.025 0.68 style full "Ignore Cursor" 1 }
-  FrameWidgetClass {
-   Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 8 OffsetTop 8 OffsetRight 4 OffsetBottom 4 }
-   {
-    ButtonWidgetClass : "{7C41F8A018B24C10}UI/layouts/Admin/Lobby_AdminToolButton.layout" {
-     Name "EventEveryone"
-     Slot FrameWidgetSlot { Anchor 0 0 .33 0 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom -36 }
-     components { SCR_ButtonTextComponent "{7C41F8A018B24C00}" { m_BackgroundDefault 1 1 1 0 m_bShowBorderOnFocus 0 m_bShowBorderOnHover 0 } }
-    }
-    ButtonWidgetClass : "{7C41F8A018B24C10}UI/layouts/Admin/Lobby_AdminToolButton.layout" {
-     Name "EventYou"
-     Slot FrameWidgetSlot { Anchor .35 0 .55 0 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom -36 }
-     components { SCR_ButtonTextComponent "{7C41F8A018B24C00}" { m_BackgroundDefault 1 1 1 0 m_bShowBorderOnFocus 0 m_bShowBorderOnHover 0 } }
-    }
-    ButtonWidgetClass : "{7C41F8A018B24C10}UI/layouts/Admin/Lobby_AdminToolButton.layout" {
-     Name "EventPlayer"
-     Slot FrameWidgetSlot { Anchor .56 0 .79 0 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom -36 }
-     "Is Visible" 0
-     components { SCR_ButtonTextComponent "{7C41F8A018B24C00}" { m_BackgroundDefault 1 1 1 0 m_bShowBorderOnFocus 0 m_bShowBorderOnHover 0 } }
-    }
-    ButtonWidgetClass : "{7C41F8A018B24C10}UI/layouts/Admin/Lobby_AdminToolButton.layout" {
-     Name "EventClose"
-     Slot FrameWidgetSlot { Anchor .80 0 1 0 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom -36 }
-     components { SCR_ButtonTextComponent "{7C41F8A018B24C00}" { m_bCanBeToggled 0 m_BackgroundDefault 1 1 1 0 m_bShowBorderOnFocus 0 m_bShowBorderOnHover 0 } }
-    }
-    ScrollLayoutWidgetClass {
-     Name "EventScroll"
-     Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 44 OffsetRight 0 OffsetBottom 0 }
-     "Scrollbar Always Visible" 0
-     { VerticalLayoutWidgetClass { Name "EventRows" Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 0 } } }
-    }
-    TextWidgetClass {
-     Name "EventStatus"
-     Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 8 OffsetTop 44 OffsetRight 8 OffsetBottom -78 }
-     "Font Size" 18
-     Color .72 .72 .72 1
-     "Ignore Cursor" 1
-    }
-   }
+  PanelWidgetClass { Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Color .005 .005 .005 .88 style full "Ignore Cursor" 1 }
+  PanelWidgetClass { Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom -50 } Color 0 0 0 .58 style full "Ignore Cursor" 1 }
+  ButtonWidgetClass : "{D389716BFE230B05}UI/layouts/Spectator/Lobby_Spectator_Event_Tab.layout" {
+   Name "EventEveryone"
+   Slot FrameWidgetSlot { Anchor 0 0 0.26 0 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom -50 }
+  }
+  ButtonWidgetClass : "{D389716BFE230B05}UI/layouts/Spectator/Lobby_Spectator_Event_Tab.layout" {
+   Name "EventYou"
+   Slot FrameWidgetSlot { Anchor 0.26 0 0.52 0 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom -50 }
+  }
+  ButtonWidgetClass : "{D389716BFE230B05}UI/layouts/Spectator/Lobby_Spectator_Event_Tab.layout" {
+   Name "EventPlayer"
+   Slot FrameWidgetSlot { Anchor 0.52 0 0.9 0 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom -50 }
+   "Is Visible" 0
+  }
+  ButtonWidgetClass : "{7C41F8A018B24C10}UI/layouts/Admin/Lobby_AdminToolButton.layout" {
+   Name "EventClose"
+   Slot FrameWidgetSlot { Anchor .90 0 1 0 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom -50 }
+   components { SCR_ButtonTextComponent "{7C41F8A018B24C00}" { m_bCanBeToggled 0 m_BackgroundDefault 1 1 1 0 m_bShowBorderOnHover 0 } }
+  }
+  ImageWidgetClass {
+   Slot FrameWidgetSlot { Anchor .95 0 .95 0 OffsetLeft -12 OffsetTop 13 OffsetRight -12 OffsetBottom -37 }
+   Texture "{2EFEA2AF1F38E7F0}UI/Textures/Icons/icons_wrapperUI-64.imageset"
+   Image "cancel"
+   Size 24 24
+   "Ignore Cursor" 1
+  }
+  ScrollLayoutWidgetClass {
+   Name "EventScroll"
+   Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 50 OffsetRight 0 OffsetBottom 0 }
+   "Scrollbar Always Visible" 0
+   { VerticalLayoutWidgetClass { Name "EventRows" Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 0 } } }
+  }
+  TextWidgetClass {
+   Name "EventStatus"
+   Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 8 OffsetTop 180 OffsetRight 8 OffsetBottom -224 }
+   "Font Size" 20
+   "Horizontal Alignment" Center
+   "Vertical Alignment" Center
+   Color .78 .78 .78 1
+   "Ignore Cursor" 1
   }
  }
 }

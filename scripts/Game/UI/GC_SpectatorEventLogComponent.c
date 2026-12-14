@@ -6,6 +6,7 @@ class GC_SpectatorEventLogComponent : SCR_ScriptedWidgetComponent
 	protected bool m_bEveryone = true;
 	protected bool m_bFocused;
 	protected ref array<string> m_aRows = {};
+	protected ref map<ResourceName, string> m_mItemNames = new map<ResourceName, string>();
 	protected ref map<SCR_ButtonBaseComponent, int> m_mRows = new map<SCR_ButtonBaseComponent, int>();
 	ref ScriptInvoker m_OnClose = new ScriptInvoker();
 
@@ -14,10 +15,10 @@ class GC_SpectatorEventLogComponent : SCR_ScriptedWidgetComponent
 	{
 		super.HandlerAttached(w);
 		m_Controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
-		Bind("EventYou", "You");
-		Bind("EventPlayer", "Player");
-		Bind("EventEveryone", "Everyone");
-		Bind("EventClose", "Close");
+		Bind("EventYou", "MY EVENTS");
+		Bind("EventPlayer", "FOCUS");
+		Bind("EventEveryone", "EVERYONE");
+		Bind("EventClose", "");
 		if (m_Controller)
 		{
 			m_Controller.m_OnGC_SpectatorEvents.Insert(OnRows);
@@ -50,6 +51,8 @@ class GC_SpectatorEventLogComponent : SCR_ScriptedWidgetComponent
 	{
 		SCR_ButtonTextComponent button = SCR_ButtonTextComponent.GetButtonText(name, m_wRoot);
 		button.SetText(label);
+		if (name == "EventClose")
+			button.GetTextWidget().SetVisible(false);
 		button.m_OnClicked.Insert(OnAction);
 	}
 
@@ -75,13 +78,30 @@ class GC_SpectatorEventLogComponent : SCR_ScriptedWidgetComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	protected void SelectTab(string name, bool selected)
+	{
+		SCR_ButtonTextComponent.GetButtonText(name, m_wRoot).SetToggled(selected, false, false);
+		m_wRoot.FindAnyWidget(name).FindAnyWidget("Accent").SetVisible(selected);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void ShowTab()
 	{
 		ScrollLayoutWidget.Cast(m_wRoot.FindAnyWidget("EventScroll")).SetSliderPos(0, 0);
-		SCR_ButtonTextComponent.GetButtonText("EventYou", m_wRoot).SetToggled(!m_bEveryone && !m_bFocused, false, false);
-		SCR_ButtonTextComponent.GetButtonText("EventEveryone", m_wRoot).SetToggled(m_bEveryone && !m_bFocused, false, false);
-		SCR_ButtonTextComponent.GetButtonText("EventPlayer", m_wRoot).SetToggled(m_bFocused, false, false);
-		m_wRoot.FindAnyWidget("EventPlayer").SetVisible(m_Controller && m_Controller.GC_GetFocusedPlayer() > 0);
+		SelectTab("EventYou", !m_bEveryone && !m_bFocused);
+		SelectTab("EventEveryone", m_bEveryone && !m_bFocused);
+		SelectTab("EventPlayer", m_bFocused);
+		int focused;
+		if (m_Controller)
+			focused = m_Controller.GC_GetFocusedPlayer();
+		m_wRoot.FindAnyWidget("EventPlayer").SetVisible(focused > 0);
+		if (focused > 0)
+		{
+			string playerName = GetGame().GetPlayerManager().GetPlayerName(focused);
+			if (playerName.IsEmpty())
+				playerName = "FOCUS";
+			SCR_ButtonTextComponent.GetButtonText("EventPlayer", m_wRoot).SetText(playerName);
+		}
 		if (HasAccess() && !m_bFocused)
 			m_Controller.GC_EnsureSpectatorEvents(m_bEveryone);
 		RefreshRows();
@@ -172,16 +192,104 @@ class GC_SpectatorEventLogComponent : SCR_ScriptedWidgetComponent
 	protected void AppendRows(int first)
 	{
 		Widget parent = m_wRoot.FindAnyWidget("EventRows");
-		for (int i = first; i < m_aRows.Count(); i += 7)
+		for (int i = first; i < m_aRows.Count(); i += GC_ESpectatorEventField.COUNT)
 		{
 			Widget row = GetGame().GetWorkspace().CreateWidgets("{D378A10029000002}UI/layouts/Spectator/Lobby_Spectator_Event_Row.layout", parent);
 			row.SetName("SpectatorEvent_" + m_aRows[i]);
 			SCR_ButtonBaseComponent button = SCR_ButtonBaseComponent.Cast(row.FindHandler(SCR_ButtonBaseComponent));
 			button.m_OnClicked.Insert(OnRow);
 			m_mRows.Set(button, i);
-			TextWidget.Cast(row.FindAnyWidget("EventSummary")).SetText(m_aRows[i + 1] + "   " + m_aRows[i + 2] + "   " + m_aRows[i + 3]);
-			TextWidget.Cast(row.FindAnyWidget("EventInfo")).SetText(m_aRows[i + 4]);
+			string time = m_aRows[i + GC_ESpectatorEventField.TIME];
+			TextWidget.Cast(row.FindAnyWidget("EventTime")).SetText(time);
+			if (time.Length() > 5)
+				FrameSlot.SetPosX(row.FindAnyWidget("EventClock"), -111);
+			ImageWidget icon = ImageWidget.Cast(row.FindAnyWidget("EventIcon"));
+			string kind = m_aRows[i + GC_ESpectatorEventField.KIND];
+			if (kind == "damage")
+			{
+				icon.LoadImageFromSet(0, "{6A56000000000007}UI/Textures/Icons/Lobby_Spectator_Atlas_x64.imageset", "LobbySpectatorWounded");
+				FrameSlot.SetOffsets(icon, 7, -23, -53, -23);
+			}
+			else
+				icon.LoadImageFromSet(0, "{2EFEA2AF1F38E7F0}UI/Textures/Icons/icons_wrapperUI-64.imageset", kind);
+			TextWidget headline = TextWidget.Cast(row.FindAnyWidget("EventSummary"));
+			headline.SetText(m_aRows[i + GC_ESpectatorEventField.HEADLINE]);
+			if (m_aRows[i + GC_ESpectatorEventField.METRICS].IsEmpty())
+				FrameSlot.SetPosY(headline, 23);
+			TextWidget.Cast(row.FindAnyWidget("EventInfo")).SetText(m_aRows[i + GC_ESpectatorEventField.METRICS]);
 		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	string GetEventTooltip(Widget row)
+	{
+		int index;
+		SCR_ButtonBaseComponent button = SCR_ButtonBaseComponent.Cast(row.FindHandler(SCR_ButtonBaseComponent));
+		if (!m_bActive || !HasAccess() || !m_mRows.Find(button, index))
+			return string.Empty;
+
+		string text = GetEventItemName(m_aRows[index + GC_ESpectatorEventField.ITEM]);
+		string detail = m_aRows[index + GC_ESpectatorEventField.DETAIL];
+		if (!text.IsEmpty() && !detail.IsEmpty())
+		{
+			if (detail.Length() > 24 || detail.Contains("\n"))
+				text += "\n";
+			else
+				text += "   ·   ";
+		}
+		text += detail;
+		if (!text.IsEmpty())
+			text += "\n";
+		text += "Session time   " + m_aRows[index + GC_ESpectatorEventField.TIME];
+		if (m_aRows[index + GC_ESpectatorEventField.POSITION].IsEmpty())
+			text += "\nLocation unavailable";
+		return text;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Resolve only hovered items, using the viewer's language and the prefab at the time of the hit.
+	protected string GetEventItemName(ResourceName item)
+	{
+		if (item.IsEmpty())
+			return string.Empty;
+
+		string label;
+		if (m_mItemNames.Find(item, label))
+			return label;
+
+		Resource resource = Resource.Load(item);
+		if (!resource || !resource.IsValid())
+			return string.Empty;
+
+		IEntitySource source = SCR_BaseContainerTools.FindEntitySource(resource);
+		IEntityComponentSource inventory = SCR_ComponentHelper.GetInventoryItemComponentSource(source);
+		if (inventory)
+		{
+			SCR_ItemAttributeCollection attributes = SCR_ComponentHelper.GetInventoryItemInfo(inventory);
+			if (attributes && attributes.GetUIInfo())
+				label = WidgetManager.Translate(attributes.GetUIInfo().GetName()).Trim();
+		}
+		IEntityComponentSource weapon = SCR_ComponentHelper.GetWeaponComponentSource(source);
+		if (weapon)
+		{
+			WeaponUIInfo info = SCR_ComponentHelper.GetWeaponComponentInfo(weapon);
+			if (info && (label.IsEmpty() || label.StartsWith("#")))
+				label = WidgetManager.Translate(info.GetName()).Trim();
+			if (GrenadeUIInfo.Cast(info))
+			{
+				string lower = label;
+				lower.ToLower();
+				if (label.IsEmpty() || label.StartsWith("#"))
+					label = "Grenade";
+				else if (!lower.Contains("grenade"))
+					label += " grenade";
+			}
+		}
+		if (label.StartsWith("#"))
+			label = string.Empty;
+		if (m_mItemNames.Count() < 256)
+			m_mItemNames.Set(item, label);
+		return label;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -190,20 +298,34 @@ class GC_SpectatorEventLogComponent : SCR_ScriptedWidgetComponent
 		int index;
 		if (!m_bActive || !HasAccess() || !m_mRows.Find(button, index))
 			return;
-		if (m_aRows[index + 6].IsEmpty())
+		if (m_aRows[index + GC_ESpectatorEventField.POSITION].IsEmpty())
 		{
-			SetStatus("Location unavailable");
+			ShowJumpError("Location unavailable");
 			return;
 		}
 		GC_SpectatorManualCamera camera = GC_SpectatorManualCamera.Cast(GetGame().GetCameraManager().CurrentCamera());
-		if (!camera || !camera.TeleportToWorldPosition(m_aRows[index + 6].ToVector(), true))
-			SetStatus("Camera unavailable");
+		if (!camera || !camera.TeleportToWorldPosition(m_aRows[index + GC_ESpectatorEventField.POSITION].ToVector(), true))
+			ShowJumpError("Camera unavailable");
+		else
+			SetStatus("");
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void ShowJumpError(string text)
+	{
+		SetStatus(text);
+		FrameSlot.SetPosY(m_wRoot.FindAnyWidget("EventStatus"), 50);
+		FrameSlot.SetOffsets(m_wRoot.FindAnyWidget("EventScroll"), 0, 94, 0, 0);
+		GetGame().GetCallqueue().CallLater(SetStatus, 2400, false, "");
 	}
 
 	//------------------------------------------------------------------------------------------------
 	protected void SetStatus(string text)
 	{
+		GetGame().GetCallqueue().Remove(SetStatus);
+		FrameSlot.SetOffsets(m_wRoot.FindAnyWidget("EventScroll"), 0, 50, 0, 0);
 		TextWidget status = TextWidget.Cast(m_wRoot.FindAnyWidget("EventStatus"));
+		FrameSlot.SetPosY(status, 180);
 		status.SetText(text);
 		status.SetVisible(!text.IsEmpty());
 	}
@@ -224,6 +346,7 @@ class GC_SpectatorEventLogComponent : SCR_ScriptedWidgetComponent
 	override void HandlerDeattached(Widget w)
 	{
 		m_bActive = false;
+		GetGame().GetCallqueue().Remove(SetStatus);
 		GetGame().GetCallqueue().Remove(Poll);
 		if (m_Controller)
 		{

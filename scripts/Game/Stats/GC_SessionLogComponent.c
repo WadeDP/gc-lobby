@@ -835,79 +835,188 @@ class GC_SessionLogComponent : SCR_BaseGameModeComponent
 				continue;
 			if (matched == 20)
 			{
-				next = rows[rows.Count() - 7].ToInt();
+				next = rows[rows.Count() - GC_ESpectatorEventField.COUNT].ToInt();
 				break;
 			}
-			string actor = entry.m_sActorName;
-			string target = entry.m_sTargetName;
-			if (actor.IsEmpty())
-				actor = "Environment / unknown";
-			if (target.IsEmpty())
-				target = "Unknown";
-			if (entry.m_sActor == identity)
-				actor = "You";
-			if (entry.m_sTarget == identity)
-				target = "You";
-			GC_SessionEvent hitEntry = entry;
-			bool fatal = buffer.GetFatalHit(entry.m_iSequence, hitEntry);
-			if (!fatal)
-				hitEntry = entry;
-			string eventName = "Killed";
-			string detail;
-			if (damage || fatal)
-			{
-				eventName = string.Format("%1 damage", Math.Round(hitEntry.m_fDamage * 10) * 0.1);
-				if (fatal)
-					eventName += " (killed)";
-				detail = SCR_Enum.GetEnumName(EDamageType, hitEntry.m_iDamageType);
-				detail.ToLower();
-				if (hitEntry.m_iDamageType == EDamageType.KINETIC)
-					detail = "bullet";
-			}
-			if (entry.m_sType == "teamKill")
-			{
-				if (fatal)
-					eventName.Replace("killed", "team kill");
-				else
-					eventName = "Team kill";
-			}
-			if (entry.m_sDeathCause == "bleeding")
-				eventName = "Bled out";
-			else if (entry.m_sDeathCause == "respawn")
-				eventName = "Respawn";
-			if (!entry.m_sWeapon.IsEmpty())
-			{
-				if (!detail.IsEmpty())
-					detail += " | ";
-				string weapon = FilePath.StripExtension(FilePath.StripPath(entry.m_sWeapon));
-				weapon.Replace("_", " ");
-				detail += weapon;
-			}
-			if (entry.m_fDistance >= 0)
-			{
-				if (!detail.IsEmpty())
-					detail += " | ";
-				detail += string.Format("%1 m", Math.Round(entry.m_fDistance));
-			}
-			string positionText;
-			string location = "Location unavailable";
-			if (entry.m_aTargetPosition.Count() == 3)
-			{
-				vector position = {entry.m_aTargetPosition[0], entry.m_aTargetPosition[1], entry.m_aTargetPosition[2]};
-				positionText = position.ToString(false);
-				location = string.Format("X %1 / Z %2 m", Math.Round(position[0]), Math.Round(position[2]));
-			}
-			rows.Insert(entry.m_iSequence.ToString());
-			rows.Insert(FormatEventTime(entry.m_fSeconds, false));
-			rows.Insert(eventName);
-			rows.Insert(actor + " > " + target);
-			rows.Insert(detail);
-			rows.Insert(location);
-			rows.Insert(positionText);
+			GC_SessionEvent hit;
+			if (damage)
+				hit = entry;
+			else
+				buffer.GetFatalHit(entry.m_iSequence, hit);
+			AppendSpectatorEvent(rows, entry, hit, identity);
 			matched++;
 		}
 		if (matched == 0)
 			status = "No events";
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Keep private IDs out of the display strings and retain the item for localized hover details.
+	protected void AppendSpectatorEvent(array<string> rows, GC_SessionEvent entry, GC_SessionEvent hit, string viewer)
+	{
+		string actor = entry.m_sActorName;
+		string target = entry.m_sTargetName;
+		if (entry.m_sActor == viewer)
+			actor = "You";
+		if (entry.m_sTarget == viewer)
+			target = "You";
+		if (target.IsEmpty())
+			target = "Unknown";
+
+		bool self = (!entry.m_sActor.IsEmpty() && entry.m_sActor == entry.m_sTarget)
+			|| (!entry.m_sActorEntity.IsEmpty() && entry.m_sActorEntity == entry.m_sTargetEntity);
+		bool damage = entry.m_sType == "damage";
+		string kind = "death";
+		if (damage)
+			kind = "damage";
+		else if (entry.m_sDeathCause == "respawn")
+			kind = "respawn";
+
+		string headline;
+		string fullHeadline;
+		string detail;
+		string metrics;
+		bool delayed = entry.m_sCreditSource == "lastDamage";
+		if (kind == "respawn" || entry.m_sDeathCause == "bleeding" || delayed)
+		{
+			headline = target + " died";
+			if (entry.m_sDeathCause == "bleeding")
+				headline = target + " bled out";
+			if (kind == "respawn")
+				headline = target + " chose respawn";
+			if (entry.m_sActor == viewer)
+				actor = "you";
+			if (!self && !actor.IsEmpty())
+			{
+				metrics = "Credited to " + EventName(actor);
+				if (metrics != "Credited to " + actor)
+					detail = "Credited to " + actor;
+			}
+			if (entry.m_sType == "teamKill")
+				metrics = JoinEventValues(metrics, "Team kill");
+		}
+		else if (self || actor.IsEmpty() || entry.m_sDeathCause == "suicide")
+		{
+			headline = target + " died";
+			if (damage)
+				headline = target + " took damage";
+			if (self || entry.m_sDeathCause == "suicide")
+				detail = "Self-inflicted";
+			else
+				detail = "Environment / unknown";
+		}
+		else
+		{
+			if (entry.m_sTarget == viewer)
+				target = "you";
+			string action = " killed ";
+			if (damage)
+				action = " hit ";
+			else if (entry.m_sType == "teamKill")
+				action = " team-killed ";
+			headline = EventName(actor) + action + EventName(target);
+			if (headline != actor + action + target)
+				fullHeadline = actor + action + target;
+		}
+
+		if (hit)
+		{
+			string amount = string.Format("%1 dmg", Math.Round(hit.m_fDamage * 10) * 0.1);
+			string cause = SCR_Enum.GetEnumName(EDamageType, hit.m_iDamageType);
+			cause.ToLower();
+			cause.Replace("_", " ");
+			if (hit.m_iDamageType == EDamageType.PROCESSED_FRAGMENTATION)
+				cause = "fragmentation";
+			if (hit.m_iDamageType == EDamageType.KINETIC)
+				cause = "bullet";
+			if (!cause.IsEmpty())
+			{
+				string initial = cause.Substring(0, 1);
+				initial.ToUpper();
+				cause = initial + cause.Substring(1, cause.Length() - 1);
+			}
+			if (hit.m_iDamageType == EDamageType.COLLISION)
+			{
+				detail = JoinEventValues(detail, amount);
+				amount = "Collision";
+			}
+			else if (!cause.IsEmpty() && hit.m_iDamageType != EDamageType.TRUE)
+				detail = JoinEventValues(detail, cause);
+			metrics = JoinEventValues(metrics, amount);
+		}
+		if (entry.m_fDistance >= 0)
+		{
+			int distance = Math.Round(entry.m_fDistance);
+			if (distance > 0 && !delayed)
+				metrics = JoinEventValues(metrics, distance.ToString() + " m");
+			else if (!self)
+				detail = JoinEventValues(detail, distance.ToString() + " m");
+		}
+		if (metrics.IsEmpty())
+		{
+			metrics = detail;
+			detail = string.Empty;
+		}
+		if (fullHeadline.IsEmpty() && headline.Length() > 30)
+			fullHeadline = headline;
+		if (!fullHeadline.IsEmpty())
+		{
+			if (!detail.IsEmpty())
+				fullHeadline += "\n" + detail;
+			detail = fullHeadline;
+		}
+
+		string positionText;
+		if (entry.m_aTargetPosition.Count() == 3)
+		{
+			vector position = {entry.m_aTargetPosition[0], entry.m_aTargetPosition[1], entry.m_aTargetPosition[2]};
+			positionText = position.ToString(false);
+		}
+		rows.Insert(entry.m_iSequence.ToString());
+		rows.Insert(FormatEventTime(entry.m_fSeconds, false));
+		rows.Insert(kind);
+		rows.Insert(headline);
+		rows.Insert(metrics);
+		rows.Insert(detail);
+		rows.Insert(positionText);
+		rows.Insert(SpectatorEventItem(entry, hit));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Prefer the recorded item. A thrown item may itself be the damage source.
+	protected static ResourceName SpectatorEventItem(GC_SessionEvent entry, GC_SessionEvent hit)
+	{
+		if (!entry.m_sWeapon.IsEmpty())
+			return entry.m_sWeapon;
+		if (hit && !hit.m_sWeapon.IsEmpty())
+			return hit.m_sWeapon;
+		if (!entry.m_sProjectile.IsEmpty() && entry.m_sProjectile != entry.m_sActorPrefab && entry.m_sProjectile != entry.m_sTargetPrefab)
+			return entry.m_sProjectile;
+		if (hit && hit.m_sProjectile != hit.m_sActorPrefab && hit.m_sProjectile != hit.m_sTargetPrefab)
+			return hit.m_sProjectile;
+		return string.Empty;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Bound each name separately so the action and both participants stay visible.
+	protected static string EventName(string name)
+	{
+		if (name.Length() <= 14)
+			return name;
+
+		int end = 13;
+		while (end > 0 && (name.ToAscii(end) & 192) == 128)
+			end--;
+		return name.Substring(0, end) + "…";
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected static string JoinEventValues(string first, string second)
+	{
+		if (first.IsEmpty())
+			return second;
+
+		return first + "   ·   " + second;
 	}
 
 	//------------------------------------------------------------------------------------------------
