@@ -2,6 +2,12 @@
 
 Start with the authored definitions, then follow their compiled forms into the runtime.
 
+## Player triggers
+
+Choose **Players** for human entry triggers. GC Lobby checks the connected controller's Playing state and live character on every sample. Spectators can watch an event but cannot start it by moving their camera or body. They contribute to neither side of an area, capture or faction share. Unconscious living players still count for presence. Interactions additionally require consciousness.
+
+AI and mixed populations remain explicit options. Named targets can include vehicles, cargo and other objects. Spectator bodies are excluded even when named. Empty populations retain their ordinary comparison rules, so use **Inside, greater than 0** for an entry event. Custom player checks can reuse `GC_LobbyPlayerController.ResolvePlayingCharacter(players, playerId)`.
+
 | Folder | Responsibility |
 | --- | --- |
 | `Events` | Mission events, random event groups and event options. |

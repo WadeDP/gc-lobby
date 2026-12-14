@@ -217,10 +217,10 @@ class GC_SetupZoneEntity : PolylineShapeEntity
 		foreach (int playerId : players)
 		{
 			GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
-			if (!controller || controller.GetLobbyPlayerState() != GC_ELobbyPlayerState.PLAYING)
+			if (!controller)
 				continue;
-			IEntity character = controller.GetControlledEntity();
-			if (!ChimeraCharacter.Cast(character) || !SCR_AIDamageHandling.IsAlive(character))
+			IEntity character = controller.GetPlayingCharacter();
+			if (!character)
 				continue;
 			IEntity mover = CompartmentAccessComponent.GetVehicleIn(character);
 			if (!mover)

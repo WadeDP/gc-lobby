@@ -333,14 +333,8 @@ class GC_AOLimitSystem
 		m_mOccupants.Clear();
 		foreach (int playerId : players)
 		{
-			GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
-			if (!controller || controller.GetLobbyPlayerState() != GC_ELobbyPlayerState.PLAYING)
-			{
-				ForgetPlayer(playerId);
-				continue;
-			}
-			ChimeraCharacter character = ChimeraCharacter.Cast(controller.GetControlledEntity());
-			if (!character || !SCR_AIDamageHandling.IsAlive(character))
+			ChimeraCharacter character = GC_LobbyPlayerController.ResolvePlayingCharacter(GetGame().GetPlayerManager(), playerId);
+			if (!character)
 			{
 				ForgetPlayer(playerId);
 				continue;

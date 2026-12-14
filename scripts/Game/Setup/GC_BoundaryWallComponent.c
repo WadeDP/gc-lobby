@@ -146,10 +146,10 @@ class GC_BoundaryWallComponent : ScriptComponent
 	protected RplId ResolveAudienceBody(int playerId)
 	{
 		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
-		if (!controller || controller.GetLobbyPlayerState() != GC_ELobbyPlayerState.PLAYING)
+		if (!controller)
 			return RplId.Invalid();
-		IEntity body = controller.GetControlledEntity();
-		if (!body || !SCR_AIDamageHandling.IsAlive(body))
+		IEntity body = controller.GetPlayingCharacter();
+		if (!body)
 			return RplId.Invalid();
 		bool applies;
 		GC_LobbyFreezeComponent freeze = GC_LobbyFreezeComponent.GetInstance();

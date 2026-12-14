@@ -2238,6 +2238,61 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		return m_eLobbyPlayerState;
 	}
 
+	//------------------------------------------------------------------------------------------------
+	//! Player triggers follow current possession. A role claim can outlive a playable body.
+	SCR_ChimeraCharacter GetPlayingCharacter()
+	{
+		if (GetLobbyPlayerState() != GC_ELobbyPlayerState.PLAYING || GetPlayerId() <= 0)
+			return null;
+
+		PlayerManager players = GetGame().GetPlayerManager();
+		if (!players || !players.IsPlayerConnected(GetPlayerId()))
+			return null;
+
+		SCR_ChimeraCharacter character = SCR_ChimeraCharacter.Cast(GetControlledEntity());
+		if (!character || character.FindComponent(GC_LobbySpectatorBodyComponent))
+			return null;
+
+		CharacterControllerComponent controller = character.GetCharacterController();
+		if (!controller || controller.IsDead())
+			return null;
+
+		return character;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	static SCR_ChimeraCharacter ResolvePlayingCharacter(PlayerManager players, int playerId)
+	{
+		if (!players || playerId <= 0)
+			return null;
+
+		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(players.GetPlayerController(playerId));
+		if (!controller)
+			return null;
+
+		return controller.GetPlayingCharacter();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Named objectives may include AI, props and corpses. Exclude spectator bodies even between owners.
+	static bool IsSpectatorEntity(IEntity entity)
+	{
+		if (!entity)
+			return false;
+		if (entity.FindComponent(GC_LobbySpectatorBodyComponent))
+			return true;
+		if (!ChimeraCharacter.Cast(entity))
+			return false;
+
+		PlayerManager players = GetGame().GetPlayerManager();
+		int playerId = players.GetPlayerIdFromControlledEntity(entity);
+		if (playerId <= 0)
+			return false;
+
+		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(players.GetPlayerController(playerId));
+		return !controller || controller.GetLobbyPlayerState() != GC_ELobbyPlayerState.PLAYING;
+	}
+
 	void SetLobbySpectatorState(bool activateCamera)
 	{
 		SetLobbyPlayerState(GC_ELobbyPlayerState.SPECTATOR);

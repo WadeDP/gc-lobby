@@ -34,7 +34,7 @@ class GC_AreaPopulation
 		array<int> ids = {};
 		players.GetPlayers(ids);
 		foreach (int id : ids)
-			AddCharacter(players.GetPlayerControlledEntity(id), true);
+			AddCharacter(GC_LobbyPlayerController.ResolvePlayingCharacter(players, id), true);
 		if (includeAI)
 		{
 			set<IEntity> slots = new set<IEntity>();

@@ -66,17 +66,12 @@ class GC_MissionInteractionComponent : ScriptComponent
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
 		if (!manager || manager.GetLobbyPhase() != SCR_EGameModeState.GAME || m_bUsing || !GetOwner().FindComponent(RplComponent))
 			return false;
-		SCR_ChimeraCharacter character = SCR_ChimeraCharacter.Cast(user);
-		if (!character || character.FindComponent(GC_LobbySpectatorBodyComponent))
-			return false;
-		CharacterControllerComponent controller = character.GetCharacterController();
-		if (!controller || controller.IsDead() || controller.IsUnconscious())
-			return false;
 		PlayerManager players = GetGame().GetPlayerManager();
-		if (!players)
+		if (!user || !players)
 			return false;
 		int playerId = players.GetPlayerIdFromControlledEntity(user);
-		if (playerId <= 0 || !players.IsPlayerConnected(playerId))
+		SCR_ChimeraCharacter character = GC_LobbyPlayerController.ResolvePlayingCharacter(players, playerId);
+		if (character != user || character.GetCharacterController().IsUnconscious())
 			return false;
 		return !m_aFactions || m_aFactions.IsEmpty() || m_aFactions.Contains(character.GetFactionKey());
 	}

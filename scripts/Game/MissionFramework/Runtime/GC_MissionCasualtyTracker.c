@@ -21,7 +21,7 @@ class GC_MissionCasualtyTracker
 		array<int> playerIds = {};
 		players.GetPlayers(playerIds);
 		foreach (int playerId : playerIds)
-			AddCharacter(players.GetPlayerControlledEntity(playerId), true);
+			AddCharacter(GC_LobbyPlayerController.ResolvePlayingCharacter(players, playerId), true);
 
 		// Match entry precedes the queued possession catch-up. Connected claimed
 		// slots already have their starting characters and must not count as AI.

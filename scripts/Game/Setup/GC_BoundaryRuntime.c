@@ -222,11 +222,14 @@ class GC_BoundaryRuntime
 		foreach (int playerId : players)
 		{
 			GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(manager.GetPlayerController(playerId));
+			IEntity body;
 			if (controller)
+			{
 				controller.GC_BindBoundaryEligibility();
-			IEntity body = manager.GetPlayerControlledEntity(playerId);
+				body = controller.GetPlayingCharacter();
+			}
 			bool observe;
-			if (controller && controller.GetLobbyPlayerState() == GC_ELobbyPlayerState.PLAYING && body && SCR_AIDamageHandling.IsAlive(body))
+			if (body)
 			{
 				IEntity vehicle = CompartmentAccessComponent.GetVehicleIn(body);
 				IEntity mover = body;

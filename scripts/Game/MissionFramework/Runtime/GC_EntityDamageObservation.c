@@ -19,7 +19,7 @@ class GC_EntityDamageObservation
 			return;
 		IEntity entity = world.FindEntityByName(condition.m_sDamageEntity);
 		SCR_DamageManagerComponent manager;
-		if (entity)
+		if (entity && !GC_LobbyPlayerController.IsSpectatorEntity(entity))
 			manager = SCR_DamageManagerComponent.Cast(entity.FindComponent(SCR_DamageManagerComponent));
 		HitZone zone;
 		if (manager)

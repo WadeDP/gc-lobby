@@ -235,6 +235,8 @@ class GC_MissionAreaObservation
 						available = false;
 					continue;
 				}
+				if (GC_LobbyPlayerController.IsSpectatorEntity(target.m_Entity))
+					continue;
 				total++;
 				if (m_Definition.m_bExcludeDestroyedAreaTargets)
 				{

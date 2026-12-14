@@ -86,8 +86,8 @@ class GC_PeakFactionPopulationComponent : SCR_BaseGameModeComponent
 		players.GetPlayers(ids);
 		foreach (int id : ids)
 		{
-			SCR_ChimeraCharacter character = SCR_ChimeraCharacter.Cast(players.GetPlayerControlledEntity(id));
-			if (!character || !SCR_AIDamageHandling.IsAlive(character) || character.FindComponent(GC_LobbySpectatorBodyComponent))
+			SCR_ChimeraCharacter character = GC_LobbyPlayerController.ResolvePlayingCharacter(players, id);
+			if (!character)
 				continue;
 			Faction faction = factions.GetPlayerFaction(id);
 			if (!faction)
