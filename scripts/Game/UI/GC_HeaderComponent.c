@@ -319,14 +319,19 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
 
     protected void RefreshButtonStates()
     {
+		int phaseView = -1;
+		if (m_LobbyManager)
+			phaseView = GetPhaseView(m_LobbyManager.GetLobbyPhase());
+
         foreach (GC_HeaderButtonComponent button : m_aButtons)
         {
             if (!button)
                 continue;
 
-            bool selected = button.GetHeaderState() == m_iActiveState;
-            bool interactive = IsButtonInteractive(button.GetHeaderState(), selected);
-            button.SetHeaderSelected(selected);
+			int view = button.GetHeaderState();
+			bool selected = view == m_iActiveState;
+			bool interactive = IsButtonInteractive(view, selected);
+			button.SetHeaderSelection(selected, view == phaseView);
             button.SetHeaderLocked(selected);
             button.SetHeaderEnabled(interactive);
 
@@ -483,10 +488,9 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
     {
 		UpdatePhaseClockSchedule();
 		PrintFormat("GC | Phase UI | replicated phase update: phase=%1 activeView=%2", GC_LobbyManager.GetPhaseName(phase), m_iActiveState);
-		// GC_LobbyGameMode owns authoritative phase presentation so transitions
-		// still apply when no header exists yet, including JIP. The header only
-		// reflects that phase and handles local navigation within it.
-		SetActiveState(GetPhaseView(phase));
+		// The game mode can keep the roster open during briefing. Each menu
+		// sets its own active view when it opens.
+		RefreshButtonStates();
     }
 
     protected void SwitchToPreviewMenu()
