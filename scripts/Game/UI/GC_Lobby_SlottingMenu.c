@@ -32,15 +32,10 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	protected int m_iBriefingSlotOnOpen = -1;
 	protected bool m_bJoinSelection;
 	protected Widget m_wFirstVisitGuide;
-	protected static const string DISCORD_HOST = "discord.globalconflicts.net";
-	protected Widget m_wWelcome;
-	protected SCR_ButtonTextComponent m_WelcomeStart;
-	protected SCR_ButtonTextComponent m_WelcomeDiscord;
-	protected int m_iWelcomeSeconds;
+	protected SCR_ButtonTextComponent m_GuideSkip;
 	protected Widget m_wGuideShade;
 	protected float m_fGuideLeft, m_fGuideRight, m_fGuideTop, m_fGuideBottom;
 	protected bool m_bTrackingGuide;
-	protected bool m_bGuideEntered;
 	protected string m_sGuideStep;
 	protected float m_fGuideDelay;
 	protected float m_fGuideIdle;
@@ -147,16 +142,9 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 		// LOBBY is a local view, not a game-mode phase.
         m_Header.SetActiveState(1);
 		m_wGuideShade = m_wRoot.FindAnyWidget("GuideShade");
-		m_wWelcome = m_wRoot.FindAnyWidget("GuideWelcome");
-		m_WelcomeStart = SCR_ButtonTextComponent.GetButtonText("WelcomeStart", m_wRoot);
-		m_WelcomeDiscord = SCR_ButtonTextComponent.GetButtonText("WelcomeDiscord", m_wRoot);
-		if (m_WelcomeStart)
-			m_WelcomeStart.m_OnClicked.Insert(StartTutorial);
-		if (m_WelcomeDiscord)
-		{
-			m_WelcomeDiscord.SetText(WidgetManager.Translate("#GC-Welcome_Discord", DISCORD_HOST));
-			m_WelcomeDiscord.m_OnClicked.Insert(OpenWelcomeDiscord);
-		}
+		m_GuideSkip = SCR_ButtonTextComponent.GetButtonText("GuideDismiss", m_wRoot);
+		if (m_GuideSkip)
+			m_GuideSkip.m_OnClicked.Insert(SkipRosterGuide);
 		m_wFirstVisitGuide = m_wRoot.FindAnyWidget("FirstVisitGuide");
 		ImageWidget.Cast(m_wFirstVisitGuide.FindAnyWidget("GuidePointer")).SetRotation(45);
 		if (m_VoiceController)
@@ -216,8 +204,8 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	//------------------------------------------------------------------------------------------------
 	protected void HideGuide()
 	{
-		if (m_wWelcome)
-			m_wWelcome.SetVisible(false);
+		if (m_GuideSkip)
+			m_GuideSkip.GetRootWidget().SetVisible(false);
 		if (m_wGuideShade)
 			m_wGuideShade.SetVisible(false);
 		if (m_wFirstVisitGuide)
@@ -225,30 +213,13 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected bool WelcomeActive()
+	protected void SkipRosterGuide(SCR_ButtonBaseComponent button)
 	{
-		return m_wWelcome && m_wWelcome.IsVisible() && IsFocused() && m_bTrackingGuide
-			&& m_LobbyManager && m_LobbyManager == GC_LobbyManager.GetManager()
-			&& m_VoiceController && GetGame().GetPlayerController() == m_VoiceController && m_VoiceController.GC_ShowRosterTips();
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void StartTutorial(SCR_ButtonBaseComponent button)
-	{
-		if (!WelcomeActive())
+		if (!IsFocused() || !m_bTrackingGuide || !m_VoiceController || GetGame().GetPlayerController() != m_VoiceController
+			|| !m_LobbyManager || m_LobbyManager != GC_LobbyManager.GetManager())
 			return;
-		m_VoiceController.GC_ContinueWelcome();
+		m_VoiceController.GC_DismissRosterTips();
 		RefreshGuide();
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void OpenWelcomeDiscord(SCR_ButtonBaseComponent button)
-	{
-		if (!WelcomeActive())
-			return;
-		PlatformService platform = GetGame().GetPlatformService();
-		if (platform)
-			platform.OpenBrowser("https://" + DISCORD_HOST + "/");
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -262,7 +233,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 
 	//------------------------------------------------------------------------------------------------
 	//! Keep all choices readable. Mask only the area outside the visible list.
-	protected void SpotlightGuide(Widget list, Widget viewport, float padding = 4)
+	protected void SpotlightGuide(Widget list, Widget viewport)
 	{
 		float x, y, width, height, vx, vy, vw, vh;
 		list.GetScreenPos(x, y);
@@ -272,10 +243,10 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 		WorkspaceWidget ws = GetGame().GetWorkspace();
 		float screenW = ws.DPIUnscale(ws.GetWidth());
 		float screenH = ws.DPIUnscale(ws.GetHeight());
-		m_fGuideLeft = Math.Max(0, ws.DPIUnscale(vx) - padding);
-		m_fGuideRight = Math.Min(screenW, ws.DPIUnscale(vx + vw) + padding);
-		m_fGuideTop = Math.Max(0, ws.DPIUnscale(Math.Max(vy, y)) - padding);
-		m_fGuideBottom = Math.Min(screenH, ws.DPIUnscale(Math.Min(vy + vh, y + height)) + padding);
+		m_fGuideLeft = Math.Max(0, ws.DPIUnscale(vx) - 4);
+		m_fGuideRight = Math.Min(screenW, ws.DPIUnscale(vx + vw) + 4);
+		m_fGuideTop = Math.Max(0, ws.DPIUnscale(Math.Max(vy, y)) - 4);
+		m_fGuideBottom = Math.Min(screenH, ws.DPIUnscale(Math.Min(vy + vh, y + height)) + 4);
 		if (width <= 0 || height <= 0 || m_fGuideBottom <= m_fGuideTop || m_fGuideRight <= m_fGuideLeft)
 		{
 			m_wGuideShade.SetVisible(false);
@@ -290,30 +261,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void OnGuideMouseDown()
-	{
-		if (!m_bTrackingGuide || !IsFocused())
-			return;
-		int x, y;
-		WidgetManager.GetMousePos(x, y);
-		WorkspaceWidget ws = GetGame().GetWorkspace();
-		DismissOutsideGuide(ws.DPIUnscale(x), ws.DPIUnscale(y));
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void DismissOutsideGuide(float x, float y)
-	{
-		if (!m_wGuideShade || !m_wGuideShade.IsVisible() || !m_VoiceController
-			|| GetGame().GetPlayerController() != m_VoiceController || !m_LobbyManager || GC_LobbyManager.GetManager() != m_LobbyManager)
-			return;
-		if (x >= m_fGuideLeft && x <= m_fGuideRight && y >= m_fGuideTop && y <= m_fGuideBottom)
-			return;
-		m_VoiceController.GC_DismissRosterTips();
-		RefreshGuide();
-	}
-
-	//------------------------------------------------------------------------------------------------
-	//! A click-through arrow. Leaving the target or tip retires this step, even on menu reopen.
+	//! Navigation and pointer movement never cancel the tutorial.
 	protected void TrackGuide(float delta)
 	{
 		if (!IsFocused())
@@ -329,28 +277,6 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 			return;
 		}
 
-		int seconds = m_VoiceController.GC_TickWelcome(delta);
-		if (seconds > 0 && m_wWelcome && m_WelcomeStart)
-		{
-			if (seconds != m_iWelcomeSeconds)
-			{
-				m_iWelcomeSeconds = seconds;
-				m_WelcomeStart.SetText(WidgetManager.Translate("#GC-Welcome_Start", seconds.ToString()));
-			}
-			if (!m_wWelcome.IsVisible() || m_fGuideDelay <= 0)
-			{
-				m_wWelcome.SetVisible(true);
-				SpotlightGuide(m_wWelcome, m_wWelcome, 0);
-				m_fGuideDelay = 0.08;
-			}
-			m_fGuideDelay -= delta;
-			return;
-		}
-		if (m_wWelcome && m_wWelcome.IsVisible())
-		{
-			m_wWelcome.SetVisible(false);
-			m_fGuideDelay = 0;
-		}
 		m_fGuideIdle += delta;
 		m_fGuideDelay -= delta;
 		if (m_fGuideDelay > 0)
@@ -423,28 +349,15 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 		if (step != m_sGuideStep)
 		{
 			m_sGuideStep = step;
-			m_bGuideEntered = false;
 			m_fGuideIdle = 0;
 			TextWidget.Cast(m_wFirstVisitGuide.FindAnyWidget("GuideStep")).SetText(step);
 		}
 		TextWidget.Cast(m_wFirstVisitGuide.FindAnyWidget("GuideDetail")).SetText(detail);
-		int mouseX, mouseY;
-		WidgetManager.GetMousePos(mouseX, mouseY);
-		float mx = workspace.DPIUnscale(mouseX);
-		float my = workspace.DPIUnscale(mouseY);
-		bool inside = (m_wGuideShade.IsVisible() && mx >= m_fGuideLeft && mx <= m_fGuideRight && my >= m_fGuideTop && my <= m_fGuideBottom)
-			|| (mx >= left - 28 && mx <= left + 332 && my >= panelTop && my <= panelTop + 128);
-		if (inside)
-			m_bGuideEntered = true;
-		if (m_fGuideIdle >= 10 || (m_bGuideEntered && !inside))
-		{
-			if (faction && !m_VoiceController.GC_ChoseFaction() && m_FactionList.HasGuideOpening(m_SelectedFactionKey, playerId, players, limit))
-				m_VoiceController.GC_NoticeFactionChoice();
-			else
-				m_VoiceController.GC_DismissRosterTips();
-			RefreshGuide();
-			return;
-		}
+		// Let the roster return to full brightness without removing the actionable tip.
+		if (m_fGuideIdle >= 10)
+			m_wGuideShade.SetVisible(false);
+		if (m_GuideSkip)
+			m_GuideSkip.GetRootWidget().SetVisible(true);
 
 		FrameSlot.SetPos(m_wFirstVisitGuide, left, panelTop);
 		Widget arrow = m_wFirstVisitGuide.FindAnyWidget("GuidePointer");
@@ -522,7 +435,6 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	override void OnMenuFocusGained()
 	{
 		super.OnMenuFocusGained();
-		GetGame().GetInputManager().AddActionListener("MouseLeft", EActionTrigger.DOWN, OnGuideMouseDown);
 		RefreshGuide();
 		QueueBriefingCheck();
 		if (m_MenuChat)
@@ -532,7 +444,6 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	//------------------------------------------------------------------------------------------------
 	override void OnMenuFocusLost()
 	{
-		GetGame().GetInputManager().RemoveActionListener("MouseLeft", EActionTrigger.DOWN, OnGuideMouseDown);
 		HideGuide();
 		if (m_CharacterWidgetHelper)
 			m_CharacterWidgetHelper.ResetInput();
@@ -543,20 +454,14 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 
     override void OnMenuClose()
     {
-		if (m_WelcomeStart)
-			m_WelcomeStart.m_OnClicked.Remove(StartTutorial);
-		if (m_WelcomeDiscord)
-			m_WelcomeDiscord.m_OnClicked.Remove(OpenWelcomeDiscord);
-		m_WelcomeStart = null;
-		m_WelcomeDiscord = null;
-		m_wWelcome = null;
-		m_iWelcomeSeconds = 0;
+		if (m_GuideSkip)
+			m_GuideSkip.m_OnClicked.Remove(SkipRosterGuide);
+		m_GuideSkip = null;
 		if (m_VoiceController)
 			m_VoiceController.m_OnGC_FirstVisit.Remove(RefreshGuide);
 		m_bTrackingGuide = false;
 		m_wFirstVisitGuide = null;
 		m_wGuideShade = null;
-		GetGame().GetInputManager().RemoveActionListener("MouseLeft", EActionTrigger.DOWN, OnGuideMouseDown);
 		GC_LobbyGameMode gameMode = GC_LobbyGameMode.GetGameMode();
 		string phaseName = "NO_GAME_MODE";
 		if (gameMode)

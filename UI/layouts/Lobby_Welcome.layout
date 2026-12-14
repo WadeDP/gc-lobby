@@ -1,0 +1,133 @@
+FrameWidgetClass {
+ Name "FirstVisitWelcome"
+ Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 }
+ "Z Order" 19000
+ "Ignore Cursor" 1
+ {
+  PanelWidgetClass {
+   Name "WelcomeShade"
+   Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 }
+   Color 0 0 0 0.86
+   style full
+   "Ignore Cursor" 1
+  }
+  FrameWidgetClass {
+   Name "GuideWelcome"
+   "Z Order" 3
+   Slot FrameWidgetSlot { Anchor 0.5 0.5 0.5 0.5 Alignment 0.5 0.5 OffsetLeft 0 OffsetTop 0 OffsetRight -780 OffsetBottom -468 }
+   {
+    PanelWidgetClass {
+     Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetRight 0 OffsetTop 0 OffsetBottom 0 }
+     Color 0.015 0.021 0.025 1
+     style full
+     "Ignore Cursor" 1
+    }
+    PanelWidgetClass {
+     Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 36 OffsetRight 36 OffsetTop 138 OffsetBottom -140 }
+     Color 1 1 1 0.16
+     style full
+     "Ignore Cursor" 1
+    }
+    TextWidgetClass {
+     Name "WelcomeTitle"
+     Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 36 OffsetRight 36 OffsetTop 24 OffsetBottom -80 }
+     Text "#GC-Welcome_Title"
+     "Font Size" 42
+     "Vertical Alignment" Center
+     FontProperties FontProperties { Font "UI/Fonts/Roboto/Roboto_Bold.fnt" }
+     "Ignore Cursor" 1
+    }
+    TextWidgetClass {
+     Name "WelcomeRule"
+     Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 36 OffsetRight 36 OffsetTop 82 OffsetBottom -122 }
+     Text "#GC-Welcome_Rule"
+     "Font Size" 28
+     "Vertical Alignment" Center
+     Color 0.82 0.85 0.87 1
+     "Ignore Cursor" 1
+    }
+    TextWidgetClass {
+     Name "WelcomeHelp"
+     Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 36 OffsetRight 36 OffsetTop 158 OffsetBottom -202 }
+     Text "#GC-Welcome_Help"
+     "Font Size" 32
+     "Vertical Alignment" Center
+     FontProperties FontProperties { Font "UI/Fonts/Roboto/Roboto_Bold.fnt" }
+     "Ignore Cursor" 1
+    }
+    RichTextWidgetClass {
+     Name "WelcomeKeys"
+     Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 36 OffsetRight 36 OffsetTop 204 OffsetBottom -246 }
+     Text "#GC-Welcome_Keys"
+     "Font Size" 25
+     "Vertical Alignment" Center
+     Color 0.82 0.85 0.87 1
+     "Ignore Cursor" 1
+    }
+    TextWidgetClass {
+     Name "WelcomeAdmins"
+     Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 36 OffsetRight 36 OffsetTop 246 OffsetBottom -284 }
+     Text "#GC-Welcome_Admins"
+     "Font Size" 25
+     "Vertical Alignment" Center
+     Color 0.82 0.85 0.87 1
+     "Ignore Cursor" 1
+    }
+    ButtonWidgetClass : "{7C41F8A018B24C10}UI/layouts/Admin/Lobby_AdminToolButton.layout" {
+     Name "WelcomeDiscord"
+     Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 36 OffsetRight 36 OffsetTop 312 OffsetBottom -364 }
+     components {
+      SCR_ButtonTextComponent "{7C41F8A018B24C00}" {
+       m_bCanBeToggled 0
+       m_BackgroundDefault 1 1 1 0.055
+      }
+     }
+    }
+    ButtonWidgetClass : "{7C41F8A018B24C10}UI/layouts/Admin/Lobby_AdminToolButton.layout" {
+     Name "WelcomeSkip"
+     Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 36 OffsetRight 402 OffsetTop 382 OffsetBottom -434 }
+     "Z Order" 4
+     components {
+      SCR_ButtonTextComponent "{7C41F8A018B24C00}" {
+       m_bCanBeToggled 0
+       m_sText "#GC-Guide_Dismiss"
+       m_BackgroundDefault 1 1 1 0.08
+      }
+     }
+    }
+    ButtonWidgetClass : "{7C41F8A018B24C10}UI/layouts/Admin/Lobby_AdminToolButton.layout" {
+     Name "WelcomeStart"
+     Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 402 OffsetRight 36 OffsetTop 382 OffsetBottom -434 }
+     components {
+      SCR_ButtonTextComponent "{7C41F8A018B24C00}" {
+       m_bCanBeToggled 0
+       m_BackgroundDefault 1 1 1 0.14
+      }
+     }
+    }
+   }
+  }
+  FrameWidgetClass {
+   Name "WelcomeWaiting"
+   Slot FrameWidgetSlot { Anchor 0.5 0 0.5 0 OffsetLeft 0 OffsetTop 94 OffsetRight -650 OffsetBottom -154 Alignment 0.5 0 }
+   "Ignore Cursor" 1
+   "Is Visible" 0
+   {
+    PanelWidgetClass {
+     Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 }
+     Color 0 0 0 0.86
+     style full
+     "Ignore Cursor" 1
+    }
+    TextWidgetClass {
+     Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 8 OffsetTop 0 OffsetRight 8 OffsetBottom 0 }
+     Text "#GC-Welcome_Waiting"
+     "Font Size" 24
+     "Vertical Alignment" Center
+     "Horizontal Alignment" Center
+     "Ignore Cursor" 1
+    }
+   }
+  }
+ }
+}

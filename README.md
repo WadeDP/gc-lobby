@@ -229,9 +229,11 @@ unknown baseline or unavailable website leaves slot selection unchanged.
 The first connection counts even if the player leaves before the lobby opens.
 The welcome explains one-life play and Admin chat. Its Discord button opens
 the public invite from GC Core's pause menu only when the player selects it.
-**Start tutorial** or ten seconds of visible welcome time leads to the faction
-and role tips. Clicking outside skips the guide. Players can also go straight
-to a role. Skipping the guide has no effect on the JIP prompt or eligibility.
+The welcome can appear over any screen, including Preview. It waits for
+**Get started** or **Skip tutorial**. Starting in Preview shows a waiting
+note until the lobby opens and the faction and role tips begin. Only **Skip tutorial**
+cancels the guide. Moving the pointer or clicking elsewhere does not cancel it.
+Players can go straight to a role. Skipping has no effect on JIP eligibility.
 
 ## Server settings
 
