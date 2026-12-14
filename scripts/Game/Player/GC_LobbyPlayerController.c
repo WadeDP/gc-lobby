@@ -769,6 +769,27 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
+	void RequestAdminCommander(string key, int slotId, UUID claim, int playerId, UUID identity)
+	{
+		if (!GC_LobbyManager.GetManager() || GetGame().GetPlayerController() != this)
+			return;
+
+		m_iAdminActionRequestId++;
+		Rpc(RpcAsk_AdminCommander, key, slotId, claim, playerId, identity, m_iAdminActionRequestId);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
+	protected void RpcAsk_AdminCommander(string key, int slotId, string claim, int playerId, string identity, int requestId)
+	{
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (manager)
+			Rpc(RpcDo_AdminActionResult, manager.ExecuteAdminCommander(GetPlayerId(), key, slotId, claim, playerId, identity), requestId);
+		else
+			GC_AdminActionLogger.Log(GetPlayerId(), "make-co", string.Format("faction=%1 slot=%2 player=%3", key, slotId, playerId), "rejected-inactive-mode");
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void RequestAdminAssignSlot(int playerId, UUID expectedIdentity, int slotId, UUID expectedClaim)
 	{
 		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)
