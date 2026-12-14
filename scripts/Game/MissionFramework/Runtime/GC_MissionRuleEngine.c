@@ -686,7 +686,6 @@ class GC_MissionRuleEngine
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! elapsedSeconds is monotonic time since Start, supplied by the owning world.
 	//! Absolute rule time. Event-only configurations stay asleep until an event is delivered.
 	float NextWake()
 	{
@@ -736,6 +735,7 @@ class GC_MissionRuleEngine
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! elapsedSeconds is monotonic time since Start, supplied by the owning world.
 	void Advance(float elapsedSeconds)
 	{
 		if (!m_bRunning || elapsedSeconds < m_fNow)

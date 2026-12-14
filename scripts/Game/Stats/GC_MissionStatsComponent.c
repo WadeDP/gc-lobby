@@ -93,13 +93,15 @@ class GC_MissionStatsComponent : SCR_BaseGameModeComponent
 		// A listen host can register under a provisional identity before audit completes.
 		if (!tracker || tracker.GetPlayerId() != playerId)
 		{
-			foreach (string identity, GC_StatsCharacterTracker previous : m_mTrackers)
+			for (int i = m_mTrackers.Count() - 1; i >= 0; i--)
 			{
+				GC_StatsCharacterTracker previous = m_mTrackers.GetElement(i);
 				if (previous.GetPlayerId() == playerId && previous != tracker)
 				{
 					StopMovement(previous);
 					previous.Disconnect(GetDuration());
 					previous.Detach();
+					m_mTrackers.Remove(m_mTrackers.GetKey(i));
 				}
 			}
 		}
