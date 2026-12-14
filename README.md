@@ -20,8 +20,9 @@ Players who take a live role during the match have 60 seconds to double-tap
 as the character is ready. **Off** disables teleporting without blocking joins.
 The mission's faction list, opening time and cutoff still apply.
 
-JIP targets a living squad leader or another available squadmate. If the
-target is in a vehicle, JIP needs an accessible seat. A failed attempt gives
+JIP checks the squad leader first, then the other members in squad order.
+It skips anyone within 30 meters, dead or unconscious, and anyone without
+a safe landing spot or an accessible vehicle seat. A failed attempt gives
 the player a reason and a fresh 60 seconds to retry manually. A move whose
 outcome cannot be verified is closed to prevent duplicate teleports.
 

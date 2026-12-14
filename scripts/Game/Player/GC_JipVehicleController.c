@@ -10,17 +10,18 @@ modded class GC_LobbyPlayerController
 	protected bool m_bGC_JipSeatExecuted;
 
 	//------------------------------------------------------------------------------------------------
-	void GC_BeginJipVehicle(ChimeraCharacter character, IEntity target, IEntity vehicle)
+	string GC_BeginJipVehicle(ChimeraCharacter character, IEntity target, IEntity vehicle)
 	{
 		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
 		if (!Replication.IsServer() || !mode || !mode.GetJip())
-			return;
+			return "#GC-Jip_Unavailable";
 		if (m_GC_JipVehicleMove)
 			m_GC_JipVehicleMove.Stop();
 		m_GC_JipVehicleMove = new GC_JipVehicleMove();
 		string result = m_GC_JipVehicleMove.Start(this, character, target, vehicle, ++m_iGC_JipVehicleSequence);
 		if (!result.IsEmpty())
-			mode.GetJip().CompleteMove(this, Replication.FindItemId(character), result);
+			m_GC_JipVehicleMove = null;
+		return result;
 	}
 
 	//------------------------------------------------------------------------------------------------

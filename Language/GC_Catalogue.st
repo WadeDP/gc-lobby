@@ -232,6 +232,7 @@ StringTable {
   CustomStringTableItem "{6B0200010000000C}" { Id "GC-Jip_Prompt" Target_en_us "JIP     Double-tap %1     ·     %2 s" }
   CustomStringTableItem "{6B0200010000000D}" { Id "GC-Jip_Expired" Target_en_us "JIP time expired." }
   CustomStringTableItem "{6B0200010000000E}" { Id "GC-Jip_MoveFailed" Target_en_us "Couldn’t reach your squad. Try again." }
+  CustomStringTableItem "{6B0200010000000F}" { Id "GC-Jip_TooClose" Target_en_us "No squadmate is more than 30 m away." }
   CustomStringTableItem "{E37A21004D951000}" { Id "GC-Vote_NotConfigured" Target_en_us "Mission website settings are missing" }
   CustomStringTableItem "{E37A21004D951001}" { Id "GC-Vote_InvalidConfig" Target_en_us "Mission website settings are invalid" }
   CustomStringTableItem "{E37A21004D951002}" { Id "GC-Vote_Loading" Target_en_us "Loading mission choices…" }

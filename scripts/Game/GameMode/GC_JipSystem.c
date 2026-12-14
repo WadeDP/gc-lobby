@@ -22,6 +22,7 @@ class GC_JipPlayer
 class GC_JipSystem
 {
 	static const int WINDOW_SECONDS = 60;
+	static const float MIN_TARGET_DISTANCE_SQ = 30 * 30;
 	protected GC_LobbyGameMode m_Mode;
 	protected ref map<string, ref GC_JipPlayer> m_mHistory = new map<string, ref GC_JipPlayer>();
 	protected ref map<int, GC_JipPlayer> m_mOffers = new map<int, GC_JipPlayer>();
@@ -124,12 +125,12 @@ class GC_JipSystem
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void Audit(int playerId, GC_JipPlayer record, string outcome)
+	protected void Audit(int playerId, GC_JipPlayer record, string outcome, int targetId = 0)
 	{
 		int slotId = -1;
 		if (record)
 			slotId = record.m_iSlot;
-		GC_AdminActionLogger.Log(playerId, "jip", string.Format("slot=%1 mode=%2", slotId, typename.EnumToString(GC_EJipMode, m_Mode.GetJipMode())), outcome);
+		GC_AdminActionLogger.Log(playerId, "jip", string.Format("slot=%1 mode=%2", slotId, typename.EnumToString(GC_EJipMode, m_Mode.GetJipMode())), outcome, targetId);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -252,28 +253,66 @@ class GC_JipSystem
 			CompleteMove(controller, record.m_Character, "#GC-Jip_LeaveVehicle");
 			return;
 		}
-		ChimeraCharacter target = ResolveTarget(playerId);
-		if (!target)
+		SCR_AIGroup group = PlayerSquad(playerId);
+		if (!group)
 		{
 			CompleteMove(controller, record.m_Character, "#GC-Jip_NoTarget");
 			return;
 		}
-		IEntity vehicle = CompartmentAccessComponent.GetVehicleIn(target);
-		if (vehicle)
+
+		// Keep the native roster intact. Give the leader first refusal, then use squad order.
+		array<int> candidates = {};
+		int leader = group.GetLeaderID();
+		if (leader > 0 && leader != playerId && group.GetPlayerIDs().Contains(leader))
+			candidates.Insert(leader);
+		foreach (int member : group.GetPlayerIDs())
 		{
-			Audit(playerId, record, "vehicle-requested");
-			controller.GC_BeginJipVehicle(character, target, vehicle);
+			if (member > 0 && member != playerId && member != leader)
+				candidates.Insert(member);
+		}
+
+		string failure = "#GC-Jip_NoTarget";
+		set<IEntity> checkedVehicles = new set<IEntity>();
+		foreach (int candidate : candidates)
+		{
+			ChimeraCharacter target = LivingCharacter(candidate);
+			if (!target)
+				continue;
+			if (!IsDistant(character, target))
+			{
+				if (failure == "#GC-Jip_NoTarget")
+					failure = "#GC-Jip_TooClose";
+				continue;
+			}
+
+			IEntity vehicle = CompartmentAccessComponent.GetVehicleIn(target);
+			if (vehicle)
+			{
+				if (checkedVehicles.Contains(vehicle))
+					continue;
+				checkedVehicles.Insert(vehicle);
+				string error = controller.GC_BeginJipVehicle(character, target, vehicle);
+				if (!error.IsEmpty())
+				{
+					failure = error;
+					continue;
+				}
+				Audit(playerId, record, "vehicle-requested", candidate);
+				return;
+			}
+
+			vector destination;
+			if (!FindBehindDestination(character, target, destination))
+			{
+				failure = "#GC-Jip_NoLanding";
+				continue;
+			}
+			Audit(playerId, record, "on-foot-requested", candidate);
+			record.m_bSubmitted = true;
+			controller.GC_DispatchJip(record.m_Character, destination, target.GetCharacterController().GetStance());
 			return;
 		}
-		vector destination;
-		if (!FindBehindDestination(character, target, destination))
-		{
-			CompleteMove(controller, record.m_Character, "#GC-Jip_NoLanding");
-			return;
-		}
-		Audit(playerId, record, "on-foot-requested");
-		record.m_bSubmitted = true;
-		controller.GC_DispatchJip(record.m_Character, destination, target.GetCharacterController().GetStance());
+		CompleteMove(controller, record.m_Character, failure);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -308,31 +347,21 @@ class GC_JipSystem
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected ChimeraCharacter ResolveTarget(int playerId)
+	protected SCR_AIGroup PlayerSquad(int playerId)
 	{
 		SCR_GroupsManagerComponent groups = SCR_GroupsManagerComponent.GetInstance();
-		SCR_AIGroup group;
-		if (groups)
-			group = groups.GetPlayerGroup(playerId);
-		ChimeraCharacter target;
-		if (group && group.GetPlayerIDs().Contains(playerId))
-		{
-			int leader = group.GetLeaderID();
-			if (leader != playerId && group.GetPlayerIDs().Contains(leader))
-				target = LivingCharacter(leader);
-			if (!target)
-			{
-				foreach (int member : group.GetPlayerIDs())
-				{
-					if (member == playerId)
-						continue;
-					target = LivingCharacter(member);
-					if (target)
-						break;
-				}
-			}
-		}
-		return target;
+		if (!groups)
+			return null;
+		SCR_AIGroup group = groups.GetPlayerGroup(playerId);
+		if (!group || !group.GetPlayerIDs().Contains(playerId))
+			return null;
+		return group;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected bool IsDistant(IEntity character, IEntity target)
+	{
+		return vector.DistanceSq(character.GetOrigin(), target.GetOrigin()) > MIN_TARGET_DISTANCE_SQ;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -342,10 +371,15 @@ class GC_JipSystem
 			return false;
 		int playerId = controller.GetPlayerId();
 		GC_JipPlayer record = m_mOffers.Get(playerId);
-		return record && record.m_bPending && record == Current(playerId, LivingCharacter(playerId))
+		// Revalidate the chosen passenger after streaming, even if a different leader is now available.
+		SCR_AIGroup group = PlayerSquad(playerId);
+		int targetId = GetGame().GetPlayerManager().GetPlayerIdFromControlledEntity(target);
+		return group && targetId > 0 && targetId != playerId && group.GetPlayerIDs().Contains(targetId)
+			&& LivingCharacter(targetId) == target && IsDistant(character, target)
+			&& record && record.m_bPending && record == Current(playerId, LivingCharacter(playerId))
 			&& GetGame().GetPlayerManager().GetPlayerController(playerId) == controller
 			&& controller.GetControlledEntity() == character && record.m_Character == Replication.FindItemId(character)
-			&& ResolveTarget(playerId) == target && character.GetRootParent() == character
+			&& character.GetRootParent() == character
 			&& !CompartmentAccessComponent.GetVehicleIn(character)
 			&& CompartmentAccessComponent.GetVehicleIn(target) == vehicle;
 	}
