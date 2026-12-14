@@ -35,6 +35,14 @@ overrides in the Actions Manager. The server resolves the destination's current
 origin on each use. The base-game teleport also moves an occupied vehicle if
 the player activates the action from inside it.
 
+## Play a timeline when a player enters an area
+
+1. Put a named Radius Area or polygon on the approach. Allow for the one-second area check and the radius area's vertical distance.
+2. Place a separate, uniquely named, always relevant anchor at the scene origin. Give it an RplComponent and a concrete mission subclass of `GC_MissionTimelineComponent`. Give the subclass a matching component class derived from `GC_MissionTimelineComponentClass`.
+3. In the manager's mission events, add an Area Condition with Players selected and a Play Timeline Action. Set Timeline to the anchor name. Leave the default one-shot setting unless a new start should replace an earlier playback. The server accepts starts only during an active Match.
+4. Implement `protected bool StartLocal(int elapsedMs)` and `protected void StopLocal()` on the mission component. Own a separate player per anchor. Bind to the anchor's origin. At zero start normally, including time-zero cues. For a positive offset, seek silently to the lesser of elapsed and duration, then resume only if time remains. Hold the final pose for a late arrival. Release props, sounds, emitters and callbacks on stop or failed start.
+5. Test outside, inside, re-entry, late arrival and Match exit. The server replicates a revision and server timestamp. Each client renders locally. Early cues can be skipped in transit, so leave a lead-in before an important one-shot. Keep collision, gameplay consequences and subsequent rules on the server. The action reports acceptance of a start, independent of local rendering success.
+
 ## Finding the execution path
 
 For a contested objective, add **Area Control Condition** to an event, select
