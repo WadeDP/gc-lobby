@@ -11,6 +11,7 @@ FrameWidgetClass {
   OffsetBottom -128
  }
  "Z Order" 11
+ "Is Visible" 0
  Clipping False
  "Ignore Cursor" 1
  {
