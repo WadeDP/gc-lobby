@@ -108,15 +108,11 @@ class GC_FactionWidgetComponent : SCR_ScriptedWidgetComponent
 
 		if (counter)
 		{
-			int currentCount = m_LobbyManager.GetFactionPlayerCount(m_FactionKey);
-			int availableCount = m_LobbyManager.GetFactionSlotCount(m_FactionKey, false);
-			int quota = m_LobbyManager.GetFactionBalanceQuota(m_FactionKey);
-			if (availableCount == 0)
+			int currentCount, limit;
+			if (!GetDisplayCounts(m_LobbyManager, m_FactionKey, currentCount, limit))
 				counter.SetText("Locked");
-			else if (quota >= 0)
-				counter.SetTextFormat("%1 / %2", currentCount, quota);
 			else
-				counter.SetTextFormat("%1 / %2", currentCount, availableCount);
+				counter.SetTextFormat("%1 / %2", currentCount, limit);
 		}
 
 		if (flag)
@@ -142,5 +138,17 @@ class GC_FactionWidgetComponent : SCR_ScriptedWidgetComponent
 
 			color.SetColor(factionColor);
 		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! The card and its walkthrough share the mission's displayed capacity.
+	static bool GetDisplayCounts(GC_LobbyManager manager, FactionKey key, out int players, out int limit)
+	{
+		players = manager.GetFactionPlayerCount(key);
+		int unlocked = manager.GetFactionSlotCount(key, false);
+		limit = manager.GetFactionBalanceQuota(key);
+		if (limit < 0)
+			limit = unlocked;
+		return unlocked > 0;
 	}
 }

@@ -407,7 +407,8 @@ class GC_GroupWidgetComponent : SCR_ScriptedWidgetComponent
 			if (y < top || y + height > bottom || height <= 0)
 				continue;
 			GC_SlotButtonComponent button = GC_SlotButtonComponent.Cast(row.FindHandler(GC_SlotButtonComponent));
-			if (!button || !button.IsSlotInteractable())
+			if (!button || !button.GetSlot() || button.GetSlot().IsAdminLocked()
+				|| button.GetSlot().IsAwaitingInitialJoin() || !button.IsSlotInteractable())
 				continue;
 			if (y - top >= GetGame().GetWorkspace().DPIScale(186))
 				return row;

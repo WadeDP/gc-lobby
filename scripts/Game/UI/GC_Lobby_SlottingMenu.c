@@ -32,6 +32,8 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	protected int m_iBriefingSlotOnOpen = -1;
 	protected bool m_bJoinSelection;
 	protected Widget m_wFirstVisitGuide;
+	protected Widget m_wGuideShade;
+	protected float m_fGuideLeft, m_fGuideRight, m_fGuideTop, m_fGuideBottom;
 	protected bool m_bTrackingGuide;
 	protected bool m_bGuideEntered;
 	protected string m_sGuideStep;
@@ -139,6 +141,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 
 		// LOBBY is a local view, not a game-mode phase.
         m_Header.SetActiveState(1);
+		m_wGuideShade = m_wRoot.FindAnyWidget("GuideShade");
 		m_wFirstVisitGuide = m_wRoot.FindAnyWidget("FirstVisitGuide");
 		ImageWidget.Cast(m_wFirstVisitGuide.FindAnyWidget("GuidePointer")).SetRotation(45);
 		if (m_VoiceController)
@@ -158,9 +161,9 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	//------------------------------------------------------------------------------------------------
 	protected void RefreshGuide()
 	{
-		if (!m_wFirstVisitGuide || !m_VoiceController || !m_LobbyManager)
+		if (!m_wFirstVisitGuide || !m_wGuideShade || !m_VoiceController || !m_LobbyManager)
 			return;
-		m_wFirstVisitGuide.SetVisible(false);
+		HideGuide();
 		m_bTrackingGuide = false;
 		if (!m_VoiceController.GC_ShowRosterTips() || m_LobbyManager != GC_LobbyManager.GetManager()
 			|| GetGame().GetPlayerController() != m_VoiceController || m_SelectedFactionKey.IsEmpty())
@@ -196,11 +199,85 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	}
 
 	//------------------------------------------------------------------------------------------------
+	protected void HideGuide()
+	{
+		if (m_wGuideShade)
+			m_wGuideShade.SetVisible(false);
+		if (m_wFirstVisitGuide)
+			m_wFirstVisitGuide.SetVisible(false);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void PlaceShade(string name, float x, float y, float width, float height)
+	{
+		Widget panel = m_wGuideShade.FindAnyWidget(name);
+		panel.SetVisible(width > 0 && height > 0);
+		FrameSlot.SetPos(panel, x, y);
+		FrameSlot.SetSize(panel, width, height);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Keep all choices readable. Mask only the area outside the visible list.
+	protected void SpotlightGuide(Widget list, Widget viewport)
+	{
+		float x, y, width, height, vx, vy, vw, vh;
+		list.GetScreenPos(x, y);
+		list.GetScreenSize(width, height);
+		viewport.GetScreenPos(vx, vy);
+		viewport.GetScreenSize(vw, vh);
+		WorkspaceWidget ws = GetGame().GetWorkspace();
+		float screenW = ws.DPIUnscale(ws.GetWidth());
+		float screenH = ws.DPIUnscale(ws.GetHeight());
+		m_fGuideLeft = Math.Max(0, ws.DPIUnscale(vx) - 4);
+		m_fGuideRight = Math.Min(screenW, ws.DPIUnscale(vx + vw) + 4);
+		m_fGuideTop = Math.Max(0, ws.DPIUnscale(Math.Max(vy, y)) - 4);
+		m_fGuideBottom = Math.Min(screenH, ws.DPIUnscale(Math.Min(vy + vh, y + height)) + 4);
+		if (width <= 0 || height <= 0 || m_fGuideBottom <= m_fGuideTop || m_fGuideRight <= m_fGuideLeft)
+		{
+			m_wGuideShade.SetVisible(false);
+			return;
+		}
+		float band = m_fGuideBottom - m_fGuideTop;
+		PlaceShade("ShadeTop", 0, 0, screenW, m_fGuideTop);
+		PlaceShade("ShadeBottom", 0, m_fGuideBottom, screenW, screenH - m_fGuideBottom);
+		PlaceShade("ShadeLeft", 0, m_fGuideTop, m_fGuideLeft, band);
+		PlaceShade("ShadeRight", m_fGuideRight, m_fGuideTop, screenW - m_fGuideRight, band);
+		m_wGuideShade.SetVisible(true);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnGuideMouseDown()
+	{
+		if (!m_bTrackingGuide || !IsFocused())
+			return;
+		int x, y;
+		WidgetManager.GetMousePos(x, y);
+		WorkspaceWidget ws = GetGame().GetWorkspace();
+		DismissOutsideGuide(ws.DPIUnscale(x), ws.DPIUnscale(y));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void DismissOutsideGuide(float x, float y)
+	{
+		if (!m_wGuideShade || !m_wGuideShade.IsVisible() || !m_VoiceController
+			|| GetGame().GetPlayerController() != m_VoiceController || !m_LobbyManager || GC_LobbyManager.GetManager() != m_LobbyManager)
+			return;
+		if (x >= m_fGuideLeft && x <= m_fGuideRight && y >= m_fGuideTop && y <= m_fGuideBottom)
+			return;
+		m_VoiceController.GC_FinishGuide();
+		RefreshGuide();
+	}
+
+	//------------------------------------------------------------------------------------------------
 	//! A click-through arrow. Leaving the target or tip retires this step, even on menu reopen.
 	protected void TrackGuide(float delta)
 	{
-		if (IsFocused())
-			m_fGuideIdle += delta;
+		if (!IsFocused())
+		{
+			HideGuide();
+			return;
+		}
+		m_fGuideIdle += delta;
 		m_fGuideDelay -= delta;
 		if (m_fGuideDelay > 0)
 			return;
@@ -209,52 +286,73 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 			|| GetGame().GetPlayerController() != m_VoiceController || !m_VoiceController.GC_ShowRosterTips()
 			|| (m_InventoryDetail && m_InventoryDetail.IsOpen()))
 		{
-			m_wFirstVisitGuide.SetVisible(false);
+			HideGuide();
 			return;
 		}
 
+		if (!m_FactionList || !m_wGroups || !m_wGroupScroll)
+		{
+			HideGuide();
+			return;
+		}
+
+		int playerId = m_VoiceController.GetPlayerId();
+		int players, limit;
 		bool faction = !m_VoiceController.GC_ChoseFaction() && m_LobbyManager.GetRegisteredFactions().Count() > 1;
 		Widget target;
-		string step = "#GC-Guide_Faction";
-		if (!faction)
+		string step = "#GC-Guide_Role";
+		string detail = "#GC-Guide_Empty";
+		if (!faction && m_FactionList.HasGuideOpening(m_SelectedFactionKey, playerId, players, limit))
 		{
 			target = VisibleGuideRole();
-			step = "#GC-Guide_Role";
 			if (!target)
-				step = "#GC-Guide_Unavailable";
+				step = "#GC-Guide_Browse";
 		}
-		bool flags = !target;
-		if (flags)
-			target = m_wRoot.FindAnyWidget("FactionContent");
-		if (!target)
+		else
+			faction = true;
+		if (faction)
 		{
-			m_wFirstVisitGuide.SetVisible(false);
+			bool hasOpening;
+			target = m_FactionList.FindGuideCounter(playerId, hasOpening, players, limit);
+			step = "#GC-Guide_Faction";
+			detail = WidgetManager.Translate("#GC-Guide_Count", players.ToString(), limit.ToString());
+			if (!target)
+			{
+				step = "#GC-Guide_Scroll";
+				detail = "#GC-Guide_Faction";
+				if (!hasOpening)
+				{
+					step = "#GC-Guide_Wait";
+					detail = "#GC-Guide_Unavailable";
+				}
+			}
+			Widget flags = m_wRoot.FindAnyWidget("FactionContent");
+			if (!flags)
+			{
+				HideGuide();
+				return;
+			}
+			SpotlightGuide(flags, flags.GetParent());
+		}
+		else
+			SpotlightGuide(m_wGroups, m_wGroupScroll);
+
+		if (!m_wGuideShade.IsVisible())
+		{
+			HideGuide();
 			return;
 		}
-
 		WorkspaceWidget workspace = GetGame().GetWorkspace();
-		float x, y, width, height;
-		target.GetScreenPos(x, y);
-		target.GetScreenSize(width, height);
-		x = workspace.DPIUnscale(x);
-		y = workspace.DPIUnscale(y);
-		width = workspace.DPIUnscale(width);
-		height = workspace.DPIUnscale(height);
-		float left = x + width + 26;
-		float top = y + height * 0.5 - 44;
-		bool below = flags && y + height + 114 < workspace.DPIUnscale(workspace.GetHeight());
-		if (below)
+		float left = m_fGuideRight + 24;
+		float top = m_fGuideTop + 52;
+		if (target)
 		{
-			left = Math.Max(4, x + width * 0.5 - 122);
-			top = y + height + 24;
+			float x, y, width, height;
+			target.GetScreenPos(x, y);
+			target.GetScreenSize(width, height);
+			top = workspace.DPIUnscale(y + height * 0.5) - 64;
 		}
-		else if (flags)
-		{
-			float viewportX, viewportY;
-			target.GetParent().GetScreenPos(viewportX, viewportY);
-			top = workspace.DPIUnscale(viewportY) + 66;
-		}
-
+		float panelTop = Math.Clamp(top, 4, workspace.DPIUnscale(workspace.GetHeight()) - 132);
 		if (step != m_sGuideStep)
 		{
 			m_sGuideStep = step;
@@ -262,16 +360,18 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 			m_fGuideIdle = 0;
 			TextWidget.Cast(m_wFirstVisitGuide.FindAnyWidget("GuideStep")).SetText(step);
 		}
+		TextWidget.Cast(m_wFirstVisitGuide.FindAnyWidget("GuideDetail")).SetText(detail);
 		int mouseX, mouseY;
 		WidgetManager.GetMousePos(mouseX, mouseY);
 		float mx = workspace.DPIUnscale(mouseX);
 		float my = workspace.DPIUnscale(mouseY);
-		if ((mx >= x && mx <= x + width && my >= y && my <= y + height)
-			|| (mx >= left - 28 && mx <= left + 244 && my >= top - 24 && my <= top + 88))
+		bool inside = (m_wGuideShade.IsVisible() && mx >= m_fGuideLeft && mx <= m_fGuideRight && my >= m_fGuideTop && my <= m_fGuideBottom)
+			|| (mx >= left - 28 && mx <= left + 332 && my >= panelTop && my <= panelTop + 128);
+		if (inside)
 			m_bGuideEntered = true;
-		else if (m_bGuideEntered || m_fGuideIdle >= 10)
+		if (m_fGuideIdle >= 10 || (m_bGuideEntered && !inside))
 		{
-			if (faction)
+			if (faction && !m_VoiceController.GC_ChoseFaction() && m_FactionList.HasGuideOpening(m_SelectedFactionKey, playerId, players, limit))
 				m_VoiceController.GC_NoticeFactionChoice();
 			else
 				m_VoiceController.GC_DismissRosterTips();
@@ -279,13 +379,10 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 			return;
 		}
 
-		FrameSlot.SetPos(m_wFirstVisitGuide, left, top);
+		FrameSlot.SetPos(m_wFirstVisitGuide, left, panelTop);
 		Widget arrow = m_wFirstVisitGuide.FindAnyWidget("GuidePointer");
-		arrow.SetVisible(!flags || faction);
-		if (below)
-			FrameSlot.SetPos(arrow, 108, -14);
-		else
-			FrameSlot.SetPos(arrow, -14, 30);
+		arrow.SetVisible(target != null);
+		FrameSlot.SetPos(arrow, -14, Math.Clamp(top + 50 - panelTop, 6, 94));
 		m_wFirstVisitGuide.SetVisible(true);
 	}
 
@@ -358,6 +455,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	override void OnMenuFocusGained()
 	{
 		super.OnMenuFocusGained();
+		GetGame().GetInputManager().AddActionListener("MouseLeft", EActionTrigger.DOWN, OnGuideMouseDown);
 		RefreshGuide();
 		QueueBriefingCheck();
 		if (m_MenuChat)
@@ -367,6 +465,8 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	//------------------------------------------------------------------------------------------------
 	override void OnMenuFocusLost()
 	{
+		GetGame().GetInputManager().RemoveActionListener("MouseLeft", EActionTrigger.DOWN, OnGuideMouseDown);
+		HideGuide();
 		if (m_CharacterWidgetHelper)
 			m_CharacterWidgetHelper.ResetInput();
 		if (m_MenuChat)
@@ -380,6 +480,8 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 			m_VoiceController.m_OnGC_FirstVisit.Remove(RefreshGuide);
 		m_bTrackingGuide = false;
 		m_wFirstVisitGuide = null;
+		m_wGuideShade = null;
+		GetGame().GetInputManager().RemoveActionListener("MouseLeft", EActionTrigger.DOWN, OnGuideMouseDown);
 		GC_LobbyGameMode gameMode = GC_LobbyGameMode.GetGameMode();
 		string phaseName = "NO_GAME_MODE";
 		if (gameMode)

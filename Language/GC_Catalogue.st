@@ -1,10 +1,16 @@
 StringTable {
  ItemClassName "CustomStringTableItem"
  Items {
-  CustomStringTableItem "{6BFA000100000001}" { Id "GC-Guide_Faction" Target_en_us "Pick a faction" }
-  CustomStringTableItem "{6BFA000100000002}" { Id "GC-Guide_Role" Target_en_us "Pick a role" }
+  CustomStringTableItem "{6BFA000100000007}" { Id "GC-Guide_Count" Target_en_us "%1 of %2 filled" }
+  CustomStringTableItem "{6BFA000100000008}" { Id "GC-Guide_Empty" Target_en_us "Skip names and skulls" }
+  CustomStringTableItem "{6BFA000100000009}" { Id "GC-Guide_Scroll" Target_en_us "Scroll for openings" }
+  CustomStringTableItem "{6BFA00010000000A}" { Id "GC-Guide_Browse" Target_en_us "Browse the squads" }
+  CustomStringTableItem "{6BFA00010000000B}" { Id "GC-Guide_Wait" Target_en_us "No open slots" }
+  CustomStringTableItem "{6BFA000100000001}" { Id "GC-Guide_Faction" Target_en_us "Pick an open faction" }
+  CustomStringTableItem "{6BFA000100000002}" { Id "GC-Guide_Role" Target_en_us "Pick an empty role" }
   CustomStringTableItem "{6BFA000100000003}" { Id "GC-Guide_Unavailable" Target_en_us "Ask an admin" }
   CustomStringTableItem "{6BFA000100000004}" { Id "GC-Guide_Help" Target_en_us "Help? <action name=\"ChatToggle\"/> Admin chat" }
+  CustomStringTableItem "{6BFA000100000005}" { Id "GC-Guide_Dismiss" Target_en_us "Click outside to skip" }
   CustomStringTableItem "{6BFA000100000006}" { Id "GC-Guide_Jip" Target_en_us "Join squad     Double-tap %1     ·     %2 s" }
   CustomStringTableItem "{C280DBEE535259AF}" { Id "GC-Voice_MenuBindings" Target_en_us "<action name=\"VONDirect\"/> Channel    <action name=\"VONChannel\"/> Faction" }
   CustomStringTableItem "{C280DBEE535259B0}" { Id "GC-Voice_PreviewBindings" Target_en_us "<action name=\"VONDirect\"/> Channel" }

@@ -233,4 +233,46 @@ class GC_FactionListComponent : SCR_ScriptedWidgetComponent
 
 		m_mFactionCards.Clear();
     }
+
+	//! Counters show population and capacity. A free, joinable slot is the deciding check.
+	bool HasGuideOpening(FactionKey key, int playerId, out int players, out int limit)
+	{
+		if (!GC_FactionWidgetComponent.GetDisplayCounts(m_LobbyManager, key, players, limit) || players >= limit)
+			return false;
+
+		foreach (SCR_AIGroup group : m_LobbyManager.GetGroupsForFaction(key))
+		{
+			foreach (GC_Slot slot : m_LobbyManager.GetSlotsForGroup(group))
+			{
+				if (slot && !slot.IsAdminLocked() && slot.GetState() == GC_SlotState.FREE && slot.GetPlayerId() < 0 && !slot.IsAwaitingInitialJoin()
+					&& m_LobbyManager.CanPlayerRequestSlot(playerId, slot))
+					return true;
+			}
+		}
+		return false;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	Widget FindGuideCounter(int playerId, out bool hasOpening, out int players, out int limit)
+	{
+		hasOpening = false;
+		float x, top, width, height;
+		m_wRoot.GetScreenPos(x, top);
+		m_wRoot.GetScreenSize(width, height);
+		foreach (FactionKey key, Widget card : m_mFactionCards)
+		{
+			if (!card || !HasGuideOpening(key, playerId, players, limit))
+				continue;
+			hasOpening = true;
+			Widget counter = card.FindAnyWidget("Counter");
+			if (!counter)
+				continue;
+			float cx, cy, cw, ch;
+			counter.GetScreenPos(cx, cy);
+			counter.GetScreenSize(cw, ch);
+			if (ch > 0 && cy >= top && cy + ch <= top + height)
+				return counter;
+		}
+		return null;
+	}
 }

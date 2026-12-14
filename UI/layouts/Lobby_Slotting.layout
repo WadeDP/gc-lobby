@@ -263,9 +263,57 @@ FrameWidgetClass {
    Name "VoiceHints"
   }
   FrameWidgetClass {
+   Name "GuideShade"
+   "Z Order" 2
+   Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetRight 0 OffsetTop 0 OffsetBottom 0 }
+   "Is Visible" 0
+   "Ignore Cursor" 1
+   {
+    PanelWidgetClass {
+     Name "ShadeTop"
+     Slot FrameWidgetSlot { Anchor 0 0 0 0 }
+     Color 0 0 0 0.86
+     style full
+     "Ignore Cursor" 1
+    }
+    PanelWidgetClass {
+     Name "ShadeBottom"
+     Slot FrameWidgetSlot { Anchor 0 0 0 0 }
+     Color 0 0 0 0.86
+     style full
+     "Ignore Cursor" 1
+    }
+    PanelWidgetClass {
+     Name "ShadeLeft"
+     Slot FrameWidgetSlot { Anchor 0 0 0 0 }
+     Color 0 0 0 0.86
+     style full
+     "Ignore Cursor" 1
+    }
+    PanelWidgetClass {
+     Name "ShadeRight"
+     Slot FrameWidgetSlot { Anchor 0 0 0 0 }
+     Color 0 0 0 0.86
+     style full
+     "Ignore Cursor" 1
+    }
+    TextWidgetClass {
+     Name "GuideDismiss"
+     Slot FrameWidgetSlot { Anchor 1 1 1 1 OffsetLeft -370 OffsetTop -66 OffsetRight 28 OffsetBottom 22 }
+     "Font Size" 23
+     "Horizontal Alignment" Right
+     "Vertical Alignment" Center
+     Color 0.94 0.94 0.94 1
+     Text "#GC-Guide_Dismiss"
+     "Ignore Cursor" 1
+    }
+   }
+  }
+  FrameWidgetClass {
    Name "FirstVisitGuide"
+   "Z Order" 3
    Clipping False
-   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetRight -244 OffsetBottom -88 }
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetRight -332 OffsetBottom -128 }
    "Is Visible" 0
    "Ignore Cursor" 1
    {
@@ -298,9 +346,17 @@ FrameWidgetClass {
      style full
      "Ignore Cursor" 1
     }
+    TextWidgetClass {
+     Name "GuideDetail"
+     Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 4 OffsetRight 4 OffsetTop 50 OffsetBottom -88 }
+     "Font Size" 24
+     "Horizontal Alignment" Center
+     "Vertical Alignment" Center
+     "Ignore Cursor" 1
+    }
     RichTextWidgetClass {
      Name "GuideHelp"
-     Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 4 OffsetRight 4 OffsetTop 48 OffsetBottom 3 }
+     Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 4 OffsetRight 4 OffsetTop 86 OffsetBottom 3 }
      "Font Size" 21
      "Horizontal Alignment" Center
      "Vertical Alignment" Center
@@ -311,6 +367,7 @@ FrameWidgetClass {
   }
   FrameWidgetClass "{6A1F001886A5B812}" : "{D89BBA18F99053D6}UI/layouts/HUD/Chat/ChatHud.layout" {
    Name "Chat"
+   "Z Order" 4
    Slot FrameWidgetSlot "{5D4881250D202DF3}" {
     Anchor 0 0 1 1
     OffsetLeft 8
