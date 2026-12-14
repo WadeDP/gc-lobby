@@ -18,17 +18,16 @@ modded class SCR_ChatPanelManager
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void GC_ShowPrivateMessage(string author, string body, bool incoming)
+	void GC_ShowPrivateMessage(int senderId, string author, string body, bool incoming)
 	{
 		if (!GC_LobbyManager.GetManager())
 			return;
 
 		BaseChatChannel channel = GC_AdminChannel();
-		if (channel)
-			OnNewMessage(new SCR_ChatMessageGeneral(body, channel, -1, author));
-		else
-			ShowHelpMessage(author + ": " + body);
+		if (!channel)
+			return;
 
+		OnNewMessage(new SCR_ChatMessageGeneral(body, channel, senderId, author));
 		if (incoming)
 			GC_AdminMessagePopupComponent.PlayNotificationSound();
 	}
@@ -66,26 +65,26 @@ modded class GC_LobbyPlayerController
 
 		string error = manager.GC_SendPrivateMessage(GetPlayerId(), args, expectedIdentity);
 		if (!error.IsEmpty())
-			GC_DeliverPrivateMessage("PM", error, false);
+			GC_DeliverPrivateMessage(-1, "PM", error, false);
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void GC_DeliverPrivateMessage(string author, string message, bool incoming)
+	void GC_DeliverPrivateMessage(int senderId, string author, string message, bool incoming)
 	{
 		if (Replication.IsServer() && GC_LobbyManager.GetManager())
-			Rpc(GC_RpcDoPrivateMessage, author, message, incoming);
+			Rpc(GC_RpcDoPrivateMessage, senderId, author, message, incoming);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
-	protected void GC_RpcDoPrivateMessage(string author, string message, bool incoming)
+	protected void GC_RpcDoPrivateMessage(int senderId, string author, string message, bool incoming)
 	{
 		if (GetGame().GetPlayerController() != this || !GC_LobbyManager.GetManager())
 			return;
 
 		SCR_ChatPanelManager chat = SCR_ChatPanelManager.GetInstance();
 		if (chat)
-			chat.GC_ShowPrivateMessage(author, message, incoming);
+			chat.GC_ShowPrivateMessage(senderId, author, message, incoming);
 	}
 }
 
@@ -152,9 +151,10 @@ modded class GC_LobbyManager
 		}
 
 		m_mAdminMessageTimes.Set(requesterId, now);
-		recipient.GC_DeliverPrivateMessage("PM from " + players.GetPlayerName(requesterId), body, true);
+		string author = players.GetPlayerName(requesterId);
+		recipient.GC_DeliverPrivateMessage(requesterId, author, body, true);
 		if (sender != recipient)
-			sender.GC_DeliverPrivateMessage("PM to " + players.GetPlayerName(id), body, false);
+			sender.GC_DeliverPrivateMessage(requesterId, author, body, false);
 
 		GC_AdminActionLogger.Log(requesterId, "chat-pm", context, "dispatched", id, expectedIdentity);
 		return string.Empty;

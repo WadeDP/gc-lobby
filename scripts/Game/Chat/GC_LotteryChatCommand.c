@@ -11,10 +11,10 @@ modded class SCR_ChatPanelManager
 
 	//------------------------------------------------------------------------------------------------
 	//! Native invokers persist across sessions. Keep mode-only commands local to this list.
-	void GC_CollectChatCommands(GC_ChatCompletion list)
+	void GC_CollectChatCommands(GC_ChatCompletion list, bool allowPrivateMessages)
 	{
 		list.Add(GC_LOTTERY_COMMAND, "Enter lottery");
-		if (SCR_Global.IsAdmin())
+		if (allowPrivateMessages)
 			list.Add(GC_ChatArguments.PM, "Private message");
 
 		foreach (string name : GetAllRegisteredCommands())
@@ -41,9 +41,13 @@ modded class SCR_ChatPanelManager
 		if (command == GC_ChatArguments.PM && GC_LobbyManager.GetManager())
 		{
 			GC_LobbyPlayerController sender = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
-			if (sender && panel)
-				sender.GC_RequestPrivateMessage(otherData, panel.GC_SelectedRecipient());
+			if (!sender || !panel || !panel.GC_CanUsePrivateMessages())
+			{
+				GC_AdminActionLogger.Log(SCR_PlayerController.GetLocalPlayerId(), "chat-pm", "chat", "rejected-admin-chat-required");
+				return;
+			}
 
+			sender.GC_RequestPrivateMessage(otherData, panel.GC_SelectedRecipient());
 			return;
 		}
 

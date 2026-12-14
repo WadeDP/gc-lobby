@@ -269,6 +269,14 @@ modded class SCR_ChatPanel
 	protected ref GC_ChatCompletion m_GC_Completion;
 	protected string m_sGC_RecipientPrefix;
 	protected string m_sGC_RecipientIdentity;
+	protected bool m_bGC_PrivateMessages;
+
+	//------------------------------------------------------------------------------------------------
+	//! Channel selection is local. The server independently authorizes every request.
+	bool GC_CanUsePrivateMessages()
+	{
+		return IsOpen() && GC_LobbyAdminChatChannel.Cast(m_ActiveChannel) && SCR_Global.IsAdmin();
+	}
 
 	//------------------------------------------------------------------------------------------------
 	//! Keep the selected account while editing the body, even if its display name is reused.
@@ -287,7 +295,7 @@ modded class SCR_ChatPanel
 	//------------------------------------------------------------------------------------------------
 	protected void GC_CollectCommands()
 	{
-		SCR_ChatPanelManager.GetInstance().GC_CollectChatCommands(m_GC_Completion);
+		SCR_ChatPanelManager.GetInstance().GC_CollectChatCommands(m_GC_Completion, m_bGC_PrivateMessages);
 		SCR_ChatComponent chat = GetChatComponent();
 		if (!chat || !m_ChatEntity)
 			return;
@@ -318,7 +326,16 @@ modded class SCR_ChatPanel
 		string before;
 		string prefix;
 		string command = GetCommand(draft);
-		if (!draft.StartsWith("/") || (draft.Contains(" ") && !GC_ChatArguments.PlayerPrefix(draft, command, before, prefix)))
+		bool allowPM = draft.StartsWith("/") && GC_CanUsePrivateMessages();
+		if (m_bGC_PrivateMessages != allowPM)
+		{
+			m_bGC_PrivateMessages = allowPM;
+			if (m_GC_Completion)
+				m_GC_Completion.Clear();
+		}
+
+		if (!draft.StartsWith("/") || (command == GC_ChatArguments.PM && !allowPM)
+			|| (draft.Contains(" ") && !GC_ChatArguments.PlayerPrefix(draft, command, before, prefix)))
 		{
 			if (m_GC_Completion && !m_GC_Completion.NeedsCommands())
 				m_GC_Completion.Clear();
@@ -349,6 +366,7 @@ modded class SCR_ChatPanel
 	protected bool GC_CanComplete()
 	{
 		return m_GC_Completion && m_GC_Completion.HasMatches() && IsOpen() && GC_LobbyManager.GetManager()
+			&& m_bGC_PrivateMessages == GC_CanUsePrivateMessages()
 			&& GetGame().GetWorkspace().GetFocusedWidget() == m_Widgets.m_MessageEditBox;
 	}
 

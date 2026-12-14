@@ -253,6 +253,16 @@ shows **Role confirmed** until **Done** or leaving the lobby. Releasing the
 role resumes role selection. Late joins still enter briefing or play immediately.
 Skipping has no effect on JIP eligibility.
 
+## Private messages in Admin chat
+
+Logged-in admins can select **Admin** chat and type `/pm Player message`.
+Press Tab to complete the player name. Names with spaces use quotes, as in
+`/pm "First Last" Ready to join?`.
+
+Only the sender and recipient see the message. It appears in the top left
+with the admin's name, even when the recipient has chat closed. Private
+messages stay out of Discord and do not open the Admin chat reply window.
+
 ## Discord Admin chat
 
 Dedicated servers use the same authenticated website connection as Global
