@@ -30,6 +30,7 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 	protected Widget m_wEventPanel;
 	protected GC_SlideOutComponent m_OptionsDrawer;
 	protected GC_SlideOutComponent m_PlayerDrawer;
+	protected GC_PlayerListTabsComponent m_PlayerTabs;
 	protected GC_LobbyPlayerController m_HealthController;
 
 	//------------------------------------------------------------------------------------------------
@@ -95,6 +96,7 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 		m_wEventPanel = eventPanel;
 		m_OptionsDrawer = InitializeDrawer(root.FindAnyWidget("SpectatorOptionsSlideOut"));
 		m_PlayerDrawer = InitializeDrawer(root.FindAnyWidget("SpectatorPlayerSlideOut"));
+		m_PlayerTabs = GC_PlayerListTabsComponent.Cast(root.FindAnyWidget("SpectatorPlayerListPanel").FindHandler(GC_PlayerListTabsComponent));
 		if (eventPanel)
 			m_EventLog = GC_SpectatorEventLogComponent.Cast(eventPanel.FindHandler(GC_SpectatorEventLogComponent));
 		if (m_EventLog)
@@ -156,6 +158,8 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 
 	override void OnMenuFocusLost()
 	{
+		if (m_PlayerTabs)
+			m_PlayerTabs.UpdateSpectatorHeaderHover(null);
 		if (m_EventLog)
 			m_EventLog.SetActive(false);
 		GetGame().GetCallqueue().Remove(OpenNativeChat);
@@ -222,6 +226,7 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 		m_wOptionTooltip = null;
 		m_wOptionTooltipLayer = null;
 		m_wHoveredOptionSource = null;
+		m_PlayerTabs = null;
 		m_SpectatorMarkerOverlay = null;
 		m_SpectatorMapOverlay = null;
 		m_wMapFrame = null;
@@ -262,6 +267,8 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 			m_EventLog.SetActive(visible && m_bEventLogEnabled);
 		if (!visible)
 		{
+			if (m_PlayerTabs)
+				m_PlayerTabs.UpdateSpectatorHeaderHover(null);
 			GetGame().GetCallqueue().Remove(OpenNativeChat);
 			if (m_ChatPanel && m_ChatPanel.IsOpen())
 				SCR_ChatPanelManager.GetInstance().CloseChatPanel(m_ChatPanel);
@@ -679,6 +686,8 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 		Widget source = WidgetManager.GetWidgetUnderCursor();
 		if (m_InputManager && !m_InputManager.IsUsingMouseAndKeyboard())
 			source = GetGame().GetWorkspace().GetFocusedWidget();
+		if (m_PlayerTabs)
+			m_PlayerTabs.UpdateSpectatorHeaderHover(source);
 		if (source && source == m_wHoveredOptionSource && source.IsVisibleInHierarchy())
 			return;
 		if (m_wHoveredOptionSource || !m_sHoveredOptionDescription.IsEmpty())

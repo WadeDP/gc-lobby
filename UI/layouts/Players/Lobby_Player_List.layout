@@ -59,7 +59,7 @@ SizeLayoutWidgetClass {
             HorizontalAlign 3
             VerticalAlign 3
            }
-           Color 0.025 0.032 0.034 0.95
+           Color 0.005 0.005 0.005 0.94
           }
           EditBoxWidgetClass "{6A3700000000000F}" {
            Name "PlayerSearchEditBox"
@@ -74,7 +74,7 @@ SizeLayoutWidgetClass {
            }
            "Font Size" 20
            "Use placeholder text" 1
-           "Placeholder color" 0.55 0.58 0.58 1
+           "Placeholder color" 0.55 0.55 0.55 1
            "Placeholder text" "Search players"
           }
          }
