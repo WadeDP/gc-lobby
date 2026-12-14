@@ -156,8 +156,8 @@ FrameWidgetClass {
     OffsetLeft 0
     PositionY 32
     OffsetTop 32
-    SizeX 584
-    OffsetRight -584
+    SizeX 532
+    OffsetRight -532
     SizeY 680
     OffsetBottom -712
     Alignment 1 0
@@ -210,8 +210,8 @@ FrameWidgetClass {
     OffsetLeft 0
     PositionY -32
     OffsetTop -32
-    SizeX 584
-    OffsetRight -584
+    SizeX 532
+    OffsetRight -532
     SizeY 320
     OffsetBottom -288
     Alignment 1 1
