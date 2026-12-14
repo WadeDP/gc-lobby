@@ -83,13 +83,13 @@ FrameWidgetClass {
     }
     ButtonWidgetClass : "{7C41F8A018B24C10}UI/layouts/Admin/Lobby_AdminToolButton.layout" {
      Name "WelcomeDiscord"
-     Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 28 OffsetRight -334 OffsetTop 316 OffsetBottom -384 }
+     Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 40 OffsetRight -376 OffsetTop 316 OffsetBottom -384 }
      components {
       SCR_ButtonTextComponent "{7C41F8A018B24C00}" {
        m_bCanBeToggled 0
        m_sText "#GC-Welcome_Discord"
-       m_BackgroundDefault 1 1 1 0
-       m_BackgroundHovered 1 1 1 0.08
+       m_BackgroundDefault 1 1 1 0.085
+       m_BackgroundHovered 1 1 1 0.18
       }
      }
      {
@@ -100,14 +100,21 @@ FrameWidgetClass {
         OverlayWidgetClass "{7C41F8A018B24C02}" {
          Prefab "{7C41F8A018B24C02}"
          {
+          ImageWidgetClass {
+           Name "DiscordIcon"
+           Slot OverlayWidgetSlot { HorizontalAlign 0 VerticalAlign 1 Padding 14 0 0 0 }
+           Texture "{7DE52C14A13D1069}UI/Textures/MainMenu/Icons/Discord_textured_144_UI.edds"
+           Size 40 40
+           "Ignore Cursor" 1
+          }
           TextWidgetClass "{7C41F8A018B24C05}" {
            Prefab "{7C41F8A018B24C05}"
-           Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 Padding 12 0 12 28 }
+           Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 Padding 66 0 12 28 }
            FontProperties FontProperties { Font "UI/Fonts/Roboto/Roboto_Bold.fnt" }
           }
           TextWidgetClass {
            Name "DiscordAddress"
-           Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 Padding 12 30 12 0 }
+           Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 Padding 66 30 12 0 }
            "Vertical Alignment" Center
            "Font Size" 22
            Color 0.72 0.72 0.72 1
