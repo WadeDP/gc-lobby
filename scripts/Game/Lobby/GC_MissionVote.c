@@ -12,6 +12,7 @@ class GC_MissionVote
 {
 	static const int MAX_MISSIONS = 6;
 	protected static const int REROLL_SECONDS = 60;
+	protected static const int DECISIVE_LEAD_SECONDS = 10;
 
 	protected GC_LobbyManager m_Manager;
 	protected RestContext m_Context;
@@ -130,6 +131,7 @@ class GC_MissionVote
 		if (!IsCurrent() || m_bStarted || m_Manager.GetLobbyPhase() != SCR_EGameModeState.POSTGAME)
 			return;
 		m_bStarted = true;
+		m_Manager.m_OnPlayerDisconnected.Insert(CheckDecisiveLead);
 		float duration = Math.Max(0, 120 - Math.Max(0, m_Manager.GetPhaseElapsedTime()));
 		// The original two-minute vote has an early decision at one minute.
 		StartRound(duration, REROLL_SECONDS);
@@ -139,13 +141,20 @@ class GC_MissionVote
 	//------------------------------------------------------------------------------------------------
 	protected void StartRound(float duration, int secondsBeforeClose)
 	{
-		GetGame().GetCallqueue().Remove(PublishCounts);
-		m_bCountsQueued = false;
 		m_mBallots.Clear();
 		m_iRevision = 0;
 		m_bPublished = false;
 		m_sRound = PersistenceIdUtils.Generate();
 		m_sRound.ToLower();
+		SetDeadline(duration, secondsBeforeClose);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void SetDeadline(float duration, int secondsBeforeClose)
+	{
+		GetGame().GetCallqueue().Remove(PublishCounts);
+		m_bCountsQueued = false;
+		GetGame().GetCallqueue().Remove(CheckBallot);
 		ChimeraWorld world = GetGame().GetWorld();
 		m_Deadline = world.GetServerTimestamp().PlusSeconds(duration);
 		GetGame().GetCallqueue().CallLater(CheckBallot, Math.Max(1, Math.Ceil((duration - secondsBeforeClose) * 1000)), false, secondsBeforeClose);
@@ -385,6 +394,58 @@ class GC_MissionVote
 			m_bCountsQueued = true;
 			GetGame().GetCallqueue().CallLater(PublishCounts, 100);
 		}
+		CheckDecisiveLead(0);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Include Re-roll. A tie for first gives a lead of zero.
+	protected int VoteLead()
+	{
+		int first, second;
+		foreach (int count : m_aCounts)
+		{
+			if (count > first)
+			{
+				second = first;
+				first = count;
+			}
+			else if (count > second)
+				second = count;
+		}
+		return first - second;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void CheckDecisiveLead(int departingPlayerId)
+	{
+		if (!IsCurrent() || m_bClosed || m_Manager.GetLobbyPhase() != SCR_EGameModeState.POSTGAME
+			|| Remaining() <= DECISIVE_LEAD_SECONDS)
+			return;
+
+		int lead = VoteLead();
+		if (lead <= 0)
+			return;
+
+		// Avoid identity lookups while even the minimum number of uncast votes can tie.
+		PlayerManager manager = GetGame().GetPlayerManager();
+		if (departingPlayerId == 0 && lead <= manager.GetPlayerCount() - m_mBallots.Count())
+			return;
+
+		// Cast ballots survive disconnects. Only connected players without a ballot can add votes.
+		array<int> players = {};
+		manager.GetPlayers(players);
+		foreach (int playerId : players)
+		{
+			if (playerId == departingPlayerId || m_mBallots.Contains(SCR_PlayerIdentityUtils.GetPlayerIdentityId(playerId)))
+				continue;
+			lead--;
+			if (lead <= 0)
+				return;
+		}
+
+		// Replace the early re-roll check too. The final tally decides, even if the lead changes.
+		SetDeadline(DECISIVE_LEAD_SECONDS, 0);
+		Publish();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -485,6 +546,7 @@ class GC_MissionVote
 			return;
 		}
 		m_bClosed = true;
+		m_Manager.m_OnPlayerDisconnected.Remove(CheckDecisiveLead);
 		GetGame().GetCallqueue().Remove(PublishCounts);
 		m_iWinner = PickWinner();
 		if (m_iWinner < 0)
@@ -643,6 +705,8 @@ class GC_MissionVote
 	void Stop()
 	{
 		m_bStopped = true;
+		if (m_Manager)
+			m_Manager.m_OnPlayerDisconnected.Remove(CheckDecisiveLead);
 		if (GetGame())
 		{
 			GetGame().GetCallqueue().Remove(CheckBallot);
