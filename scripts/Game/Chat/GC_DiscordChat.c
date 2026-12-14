@@ -112,21 +112,44 @@ class GC_ChatRelayLine
 
 class GC_DiscordAdminLine
 {
+	string id;
 	string name;
 	string text;
 	string author;
 	string target;
 
 	//------------------------------------------------------------------------------------------------
+	bool IsValid()
+	{
+		return !author.IsEmpty() && !name.IsEmpty() && name.Length() <= 220 && !text.IsEmpty()
+			&& text.Length() <= 1250 && !text.Contains("<") && !text.Contains(">");
+	}
+
+	//------------------------------------------------------------------------------------------------
 	bool SerializationLoad(LoadContext context)
 	{
+		context.ReadValue("id", id);
 		return context.ReadValue("target", target) && context.ReadValue("author", author)
 			&& context.ReadValue("name", name) && context.ReadValue("text", text);
 	}
 }
 
+class GC_DiscordAdminReceipt
+{
+	string id;
+	string status;
+
+	//------------------------------------------------------------------------------------------------
+	bool SerializationSave(SaveContext context)
+	{
+		return context.WriteValue("id", id) && context.WriteValue("status", status);
+	}
+}
+
 modded class GC_LobbyManager
 {
+	protected ref array<ref GC_DiscordAdminReceipt> m_aGC_AdminReceipts = {};
+	protected ref array<ref GC_DiscordAdminReceipt> m_aGC_RecentDirect = {};
 	protected ref array<ref GC_ChatRelayLine> m_aGC_GlobalChat = {};
 	protected ref array<ref GC_ChatRelayLine> m_aGC_AdminChat = {};
 	protected ref RestCallback m_GC_ChatCallback;
@@ -173,6 +196,8 @@ modded class GC_LobbyManager
 		m_GC_ChatContext = null;
 		m_aGC_GlobalChat.Clear();
 		m_aGC_AdminChat.Clear();
+		m_aGC_AdminReceipts.Clear();
+		m_aGC_RecentDirect.Clear();
 		super.OnGameEnd();
 	}
 
@@ -257,6 +282,9 @@ modded class GC_LobbyManager
 			body.WriteValue("batch", m_sGC_ChatBatch);
 			body.WriteValue("messages", lines);
 			body.WriteValue("adminMessages", adminLines);
+			body.WriteValue("adminDirect", true);
+			body.WriteValue("adminReceipts", m_aGC_AdminReceipts);
+			m_aGC_AdminReceipts.Clear();
 			m_sGC_ChatPayload = body.SaveToString();
 		}
 
@@ -343,9 +371,37 @@ modded class GC_LobbyManager
 	//------------------------------------------------------------------------------------------------
 	protected void GC_DispatchDiscordAdmin(GC_DiscordAdminLine line, PlayerManager players, array<int> ids)
 	{
+		if (!Replication.IsServer() || GetManager() != this)
+			return;
+
 		string context = "discord=" + line.author;
-		if (line.author.IsEmpty() || line.name.IsEmpty() || line.name.Length() > 220 || line.text.IsEmpty()
-			|| line.text.Length() > 1250 || line.text.Contains("<") || line.text.Contains(">"))
+		if (!line.id.IsEmpty())
+		{
+			foreach (GC_DiscordAdminReceipt prior : m_aGC_RecentDirect)
+			{
+				if (prior.id != line.id)
+					continue;
+
+				if (!m_aGC_AdminReceipts.Contains(prior))
+					m_aGC_AdminReceipts.Insert(prior);
+				GC_AdminActionLogger.Log(0, "discord-admin-message", context, "duplicate");
+				return;
+			}
+
+			GC_DiscordAdminReceipt receipt = new GC_DiscordAdminReceipt();
+			receipt.id = line.id;
+			int recipient;
+			receipt.status = GC_DeliverDiscordDirect(line, players, ids, recipient);
+			GC_AdminActionLogger.Log(0, "discord-admin-message", context, receipt.status, recipient);
+			m_aGC_AdminReceipts.Insert(receipt);
+			// Retain more than the relay's entire retry window, without keeping message content.
+			if (m_aGC_RecentDirect.Count() >= 32)
+				m_aGC_RecentDirect.RemoveOrdered(0);
+			m_aGC_RecentDirect.Insert(receipt);
+			return;
+		}
+
+		if (!line.IsValid())
 		{
 			GC_AdminActionLogger.Log(0, "discord-admin-chat", context, "rejected-message");
 			return;
@@ -363,8 +419,7 @@ modded class GC_LobbyManager
 				if (player.GC_ChatPlayer() != line.target)
 					continue;
 
-				m_iAdminMessageSequence++;
-				player.DeliverAdminMessage(m_iAdminMessageSequence, 0, line.name, GC_EAdminMessageAudience.SELECTED_PLAYERS, line.text);
+				GC_SendDiscordPopup(player, line.name, line.text);
 				GC_AdminActionLogger.Log(0, "discord-admin-message", context, "dispatched", id);
 				return;
 			}
@@ -380,5 +435,96 @@ modded class GC_LobbyManager
 			GC_AdminActionLogger.Log(0, "discord-admin-message", context, "rejected-stale-recipient");
 		else
 			GC_AdminActionLogger.Log(0, "discord-admin-chat", context, string.Format("recipients=%1", sent));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_SendDiscordPopup(GC_LobbyPlayerController player, string author, string message)
+	{
+		m_iAdminMessageSequence++;
+		player.DeliverAdminMessage(m_iAdminMessageSequence, 0, author, GC_EAdminMessageAudience.SELECTED_PLAYERS, message);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Only an authenticated relay response can enter here. Never reinterpret a failed mention as chat.
+	protected string GC_DeliverDiscordDirect(GC_DiscordAdminLine line, PlayerManager players, array<int> ids, out int recipient)
+	{
+		if (!line.IsValid())
+			return "invalid";
+
+		bool byName = line.target.StartsWith("name:");
+		if (byName)
+		{
+			if (line.target != "name:" + line.text)
+				return "invalid";
+		}
+		else if (!line.target.StartsWith("steam:") || line.target.Length() != 23)
+			return "invalid";
+
+		GC_LobbyPlayerController match;
+		string body = line.text;
+		foreach (int id : ids)
+		{
+			if (!players.IsPlayerConnected(id))
+				continue;
+
+			string candidate = line.text;
+			if (byName)
+			{
+				if (!GC_MatchDiscordName(players.GetPlayerName(id), candidate))
+					continue;
+			}
+			else if ("steam:" + GC_PlayerPlatformIdentity.SteamId(id) != line.target)
+				continue;
+
+			// Two complete names can both prefix the same line. Never guess which was intended.
+			if (match)
+				return "ambiguous";
+
+			match = GC_LobbyPlayerController.Cast(players.GetPlayerController(id));
+			if (!match)
+				return "not_found";
+
+			body = candidate;
+		}
+
+		if (!match)
+			return "not_found";
+		if (body.IsEmpty())
+			return "invalid";
+
+		recipient = match.GetPlayerId();
+		GC_SendDiscordPopup(match, line.name, body);
+		return "dispatched";
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected bool GC_MatchDiscordName(string name, inout string text)
+	{
+		name.TrimInPlace();
+		if (name.IsEmpty())
+			return false;
+
+		if (text.StartsWith("\""))
+			name = "\"" + name + "\"";
+
+		int length = name.Length();
+		if (text.Length() < length || (text.Length() > length && text.Get(length) != " "))
+			return false;
+
+		string prefix = text.Substring(0, length);
+		prefix.ToLower();
+		name.ToLower();
+		if (prefix != name)
+			return false;
+
+		if (length == text.Length())
+		{
+			text = "";
+			return true;
+		}
+
+		text = text.Substring(length, text.Length() - length);
+		text.TrimInPlace();
+		return true;
 	}
 }
