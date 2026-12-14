@@ -245,6 +245,8 @@ class GC_PlayerListTabsComponent : SCR_ScriptedWidgetComponent
 {
 	[Attribute("0")]
 	protected bool m_bSpectatorFactions;
+	protected ref map<Widget, Widget> m_mSpectatorHeaders;
+	protected Widget m_wHoveredHeaderBackground;
 	protected SCR_ButtonBaseComponent m_FactionListButton;
 	protected GC_SpectatorFactionListComponent m_FactionList;
 	protected SCR_ButtonBaseComponent m_VoiceChannelsButton;
@@ -282,6 +284,8 @@ class GC_PlayerListTabsComponent : SCR_ScriptedWidgetComponent
 			m_LobbyManager.m_OnVoiceAssignmentChanged.Remove(OnVoiceStateUpdated);
 
 		m_VoiceChannelsButton = null;
+		m_mSpectatorHeaders = null;
+		m_wHoveredHeaderBackground = null;
 		m_PlayerListButton = null;
 		m_DeafenButton = null;
 		m_LobbyManager = null;
@@ -316,10 +320,10 @@ class GC_PlayerListTabsComponent : SCR_ScriptedWidgetComponent
 
 		if (m_bSpectatorFactions)
 		{
-			m_wRoot.FindAnyWidget("DeafenButtonBackground").SetColor(GC_LobbyPalette.Surface(243));
 			m_FactionListButton = SCR_ButtonBaseComponent.Cast(m_wRoot.FindAnyWidget("FactionListButton").FindHandler(SCR_ButtonBaseComponent));
 			m_FactionListButton.GetRootWidget().SetVisible(true);
 			m_FactionListButton.m_OnClicked.Insert(OnFactionTab);
+			ConfigureSpectatorPanel();
 			Widget factionPanel = GetGame().GetWorkspace().CreateWidgets("{D389716BFE230B01}UI/layouts/Spectator/Lobby_Spectator_Factions.layout", m_wRoot.FindAnyWidget("PlayerListContent"));
 			m_FactionList = GC_SpectatorFactionListComponent.Cast(factionPanel.FindHandler(GC_SpectatorFactionListComponent));
 		}
@@ -336,6 +340,50 @@ class GC_PlayerListTabsComponent : SCR_ScriptedWidgetComponent
 			OnFactionTab(m_FactionListButton);
 		}
 		RefreshDeafenVisuals();
+	}
+
+	protected void ConfigureSpectatorPanel()
+	{
+		m_mSpectatorHeaders = new map<Widget, Widget>();
+		array<SCR_ButtonBaseComponent> buttons = {m_VoiceChannelsButton, m_PlayerListButton, m_FactionListButton, m_DeafenButton};
+		foreach (SCR_ButtonBaseComponent button : buttons)
+		{
+			Widget root = button.GetRootWidget();
+			Widget background = root.FindAnyWidget(root.GetName() + "Background");
+			background.SetColor(GC_LobbyPalette.Surface(243));
+			m_mSpectatorHeaders.Insert(root, background);
+		}
+
+		SizeLayoutWidget mute = SizeLayoutWidget.Cast(m_wRoot.FindAnyWidget("DeafenButtonSize"));
+		LayoutSlot.SetPadding(mute, 0, 0, 0, 0);
+		mute.SetWidthOverride(48);
+
+		ScrollLayoutWidget channels = ScrollLayoutWidget.Cast(m_wVoiceChannelList.FindAnyWidget("VoiceChannelScroll"));
+		channels.SetStyle("Blank");
+		OverlaySlot.SetPadding(channels, 4, 4, 4, 0);
+		ScrollLayoutWidget players = ScrollLayoutWidget.Cast(m_wPlayerList.FindAnyWidget("PlayerListScroll"));
+		players.SetStyle("Blank");
+		OverlaySlot.SetPadding(m_wPlayerList.FindAnyWidget("PlayerListBody"), 4, 4, 4, 0);
+		LayoutSlot.SetPadding(m_wPlayerList.FindAnyWidget("PlayerSearchSize"), 0, 0, 0, 4);
+	}
+
+	// Editor camera input can move between controls without a native mouse-enter event.
+	void UpdateSpectatorHeaderHover(Widget source)
+	{
+		if (!m_mSpectatorHeaders)
+			return;
+
+		Widget background;
+		if (source)
+			m_mSpectatorHeaders.Find(source, background);
+		if (background == m_wHoveredHeaderBackground)
+			return;
+
+		if (m_wHoveredHeaderBackground)
+			m_wHoveredHeaderBackground.SetColor(GC_LobbyPalette.Surface(243));
+		m_wHoveredHeaderBackground = background;
+		if (background)
+			background.SetColor(Color.FromRGBA(23, 23, 23, 245));
 	}
 
 	void SetPlayerListDefault(bool playerListDefault)
@@ -439,11 +487,9 @@ class GC_PlayerListTabsComponent : SCR_ScriptedWidgetComponent
 	protected void SetTabVisuals(string backgroundName, string labelName, string accentName, bool selected)
 	{
 		ImageWidget background = ImageWidget.Cast(m_wRoot.FindAnyWidget(backgroundName));
-		if (background)
+		if (background && !m_bSpectatorFactions)
 		{
-			if (m_bSpectatorFactions)
-				background.SetColor(GC_LobbyPalette.Surface(243));
-			else if (selected)
+			if (selected)
 				background.SetColor(GC_LobbyPalette.Selection());
 			else
 				background.SetColor(GC_LobbyPalette.Blue());
