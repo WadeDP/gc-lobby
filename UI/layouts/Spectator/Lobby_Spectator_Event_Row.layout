@@ -1,13 +1,12 @@
 ButtonWidgetClass {
  Name "SpectatorEventRow"
- Tooltip GC_SpectatorEventTooltip { m_sPresetsConfig "{D271A640B8000100}Configs/UI/AdminTableTooltips.conf" m_sPresetTag "Cell" }
- Slot LayoutSlot { HorizontalAlign 3 Padding 0 0 0 2 }
+ Slot LayoutSlot { HorizontalAlign 3 }
  Color 1 1 1 0
  components {
   SCR_ButtonBaseComponent {
    m_bCanBeToggled 0
    m_BackgroundDefault 1 1 1 0
-   m_BackgroundHovered 1 1 1 .10
+   m_BackgroundHovered 1 1 1 0
    m_BackgroundSelected .9 .68 .27 .25
    m_BackgroundSelectedHovered .9 .68 .27 .35
    m_bShowBorderOnHover 0
@@ -18,7 +17,7 @@ ButtonWidgetClass {
   SizeLayoutWidgetClass {
    Slot ButtonWidgetSlot { HorizontalAlign 3 }
    AllowHeightOverride 1
-   HeightOverride 56
+   HeightOverride 76
    "Ignore Cursor" 1
    {
     FrameWidgetClass {
@@ -26,9 +25,51 @@ ButtonWidgetClass {
      Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 3 }
      {
       PanelWidgetClass { Name "Background" Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } style full Color 1 1 1 0 "Ignore Cursor" 1 }
-      PanelWidgetClass { Name "Border" Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } style outline_1px Color 1 1 1 .12 "Ignore Cursor" 1 }
-      TextWidgetClass { Name "EventSummary" Slot FrameWidgetSlot { Anchor 0 0 1 .48 OffsetLeft 8 OffsetTop 0 OffsetRight 8 OffsetBottom 0 } "Font Size" 22 "Min Font Size" 18 "Vertical Alignment" Center "Ignore Cursor" 1 }
-      TextWidgetClass { Name "EventInfo" Slot FrameWidgetSlot { Anchor 0 .48 1 1 OffsetLeft 8 OffsetTop 0 OffsetRight 8 OffsetBottom 0 } "Font Size" 19 "Min Font Size" 16 "Vertical Alignment" Center Color .75 .75 .75 1 "Ignore Cursor" 1 }
+      PanelWidgetClass { Name "HoverFill" Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } style full Color 1 1 1 .12 "Is Visible" 0 "Ignore Cursor" 1 }
+      PanelWidgetClass { Name "Border" Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } style outline_1px Color 1 1 1 .2 "Ignore Cursor" 1 }
+      PanelWidgetClass { Slot FrameWidgetSlot { Anchor 0 1 1 1 OffsetLeft 14 OffsetTop -1 OffsetRight 14 OffsetBottom 0 } style full Color 1 1 1 .15 "Ignore Cursor" 1 }
+      ImageWidgetClass {
+       Name "EventIcon"
+       Slot FrameWidgetSlot { Anchor 0 .5 0 .5 OffsetLeft 14 OffsetTop -16 OffsetRight -46 OffsetBottom -16 }
+       Size 32 32
+       Color .86 .86 .86 1
+       "Ignore Cursor" 1
+      }
+      TextWidgetClass {
+       Name "EventSummary"
+       Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 58 OffsetTop 9 OffsetRight 117 OffsetBottom -39 }
+       "Font Size" 23
+       "Min Font Size" 19
+       "Vertical Alignment" Center
+       "Ignore Cursor" 1
+      }
+      TextWidgetClass {
+       Name "EventInfo"
+       Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 58 OffsetTop 39 OffsetRight 16 OffsetBottom -65 }
+       "Font Size" 19
+       "Min Font Size" 17
+       "Vertical Alignment" Center
+       Color .65 .65 .65 1
+       "Ignore Cursor" 1
+      }
+      ImageWidgetClass {
+       Name "EventClock"
+       Slot FrameWidgetSlot { Anchor 1 0 1 0 OffsetLeft -85 OffsetTop 14 OffsetRight 65 OffsetBottom -34 }
+       Texture "{2EFEA2AF1F38E7F0}UI/Textures/Icons/icons_wrapperUI-64.imageset"
+       Image "time"
+       Size 20 20
+       Color .65 .65 .65 1
+       "Ignore Cursor" 1
+      }
+      TextWidgetClass {
+       Name "EventTime"
+       Slot FrameWidgetSlot { Anchor 1 0 1 0 OffsetLeft -108 OffsetTop 9 OffsetRight 16 OffsetBottom -39 }
+       "Font Size" 19
+       "Horizontal Alignment" Right
+       "Vertical Alignment" Center
+       Color .65 .65 .65 1
+       "Ignore Cursor" 1
+      }
      }
     }
    }

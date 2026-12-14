@@ -1,3 +1,17 @@
+//! Shared column order for the live feed and the personal and focused history pages.
+enum GC_ESpectatorEventField
+{
+	SEQUENCE,
+	TIME,
+	KIND,
+	HEADLINE,
+	METRICS,
+	DETAIL,
+	POSITION,
+	ITEM,
+	COUNT
+}
+
 //! Bounded server-side combat references, independent of the general session-log ring.
 class GC_SpectatorEventBuffer
 {

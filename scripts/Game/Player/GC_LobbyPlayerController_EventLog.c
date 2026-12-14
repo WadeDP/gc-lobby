@@ -160,17 +160,17 @@ modded class GC_LobbyPlayerController
 		array<string> changed = {};
 		array<int> order = {};
 		bool same = rows.Count() == m_aGC_ServerLiveEvents.Count();
-		for (int i; i < rows.Count(); i += 7)
+		for (int i; i < rows.Count(); i += GC_ESpectatorEventField.COUNT)
 		{
 			int sequence = rows[i].ToInt();
 			order.Insert(sequence);
 			int old = GC_FindEventRow(m_aGC_ServerLiveEvents, sequence);
 			bool identical = old >= 0;
-			for (int j; identical && j < 7; j++)
+			for (int j; identical && j < GC_ESpectatorEventField.COUNT; j++)
 				identical = rows[i + j] == m_aGC_ServerLiveEvents[old + j];
 			if (!identical)
 			{
-				for (int value; value < 7; value++)
+				for (int value; value < GC_ESpectatorEventField.COUNT; value++)
 					changed.Insert(rows[i + value]);
 			}
 			if (old != i || !identical)
@@ -185,7 +185,7 @@ modded class GC_LobbyPlayerController
 
 	protected static int GC_FindEventRow(array<string> rows, int sequence)
 	{
-		for (int i; i < rows.Count(); i += 7)
+		for (int i; i < rows.Count(); i += GC_ESpectatorEventField.COUNT)
 		{
 			if (rows[i].ToInt() == sequence)
 				return i;
@@ -197,7 +197,7 @@ modded class GC_LobbyPlayerController
 	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
 	protected void GC_RpcDo_SpectatorFeed(int epoch, array<string> changed, array<int> order, string status)
 	{
-		if (!GC_CanReceiveEvents(epoch) || changed.Count() % 7 != 0)
+		if (!GC_CanReceiveEvents(epoch) || changed.Count() % GC_ESpectatorEventField.COUNT != 0)
 			return;
 		array<string> merged = {};
 		foreach (int sequence : order)
@@ -211,7 +211,7 @@ modded class GC_LobbyPlayerController
 			}
 			if (index < 0)
 				return;
-			for (int i; i < 7; i++)
+			for (int i; i < GC_ESpectatorEventField.COUNT; i++)
 				merged.Insert(source[index + i]);
 		}
 		m_aGC_LiveEvents.Copy(merged);
@@ -252,7 +252,7 @@ modded class GC_LobbyPlayerController
 	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
 	protected void GC_RpcDo_PersonalEvents(int epoch, int before, array<string> rows, int next, string status)
 	{
-		if (!GC_CanReceiveEvents(epoch) || !m_bGC_PersonalEventsPending || before != m_iGC_PersonalBefore || rows.Count() % 7 != 0)
+		if (!GC_CanReceiveEvents(epoch) || !m_bGC_PersonalEventsPending || before != m_iGC_PersonalBefore || rows.Count() % GC_ESpectatorEventField.COUNT != 0)
 			return;
 		foreach (string value : rows)
 			m_aGC_PersonalEvents.Insert(value);

@@ -285,7 +285,7 @@ modded class GC_LobbyPlayerController
 		// Catch up across bursts before publishing the new head. The personal ring
 		// bounds this to 256 records; an old paging cursor must not leave a gap.
 		int catchup = next;
-		while (!initial && catchup > 0 && rows.Count() < 256 * 7 && rows[rows.Count() - 7].ToInt() > previousHead)
+		while (!initial && catchup > 0 && rows.Count() < 256 * GC_ESpectatorEventField.COUNT && rows[rows.Count() - GC_ESpectatorEventField.COUNT].ToInt() > previousHead)
 		{
 			array<string> page;
 			int pageNext, pageRevision;
@@ -303,7 +303,7 @@ modded class GC_LobbyPlayerController
 
 	void GC_LoadFocusedEventPage()
 	{
-		if (!GC_LobbyPlayerController.Cast(this).GC_CanJumpSpectatorCamera() || m_iGC_FocusNext <= 0 || m_bGC_FocusPagePending || m_aGC_FocusEvents.Count() >= 256 * 7)
+		if (!GC_LobbyPlayerController.Cast(this).GC_CanJumpSpectatorCamera() || m_iGC_FocusNext <= 0 || m_bGC_FocusPagePending || m_aGC_FocusEvents.Count() >= 256 * GC_ESpectatorEventField.COUNT)
 			return;
 		m_bGC_FocusPagePending = true;
 		Rpc(GC_RpcAsk_FocusPage, m_iGC_FocusGeneration, m_iGC_FocusNext);
@@ -330,7 +330,7 @@ modded class GC_LobbyPlayerController
 	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
 	protected void GC_RpcDo_FocusEvents(int generation, int before, array<string> rows, int next, string status)
 	{
-		if (!GC_LobbyPlayerController.Cast(this).GC_CanJumpSpectatorCamera() || generation != m_iGC_FocusGeneration || rows.Count() % 7 != 0)
+		if (!GC_LobbyPlayerController.Cast(this).GC_CanJumpSpectatorCamera() || generation != m_iGC_FocusGeneration || rows.Count() % GC_ESpectatorEventField.COUNT != 0)
 			return;
 		bool initial = m_aGC_FocusEvents.IsEmpty();
 		if (before == 0)
@@ -339,12 +339,12 @@ modded class GC_LobbyPlayerController
 			merged.Copy(rows);
 			if (!rows.IsEmpty())
 			{
-				int oldest = rows[rows.Count() - 7].ToInt();
-				for (int i; i < m_aGC_FocusEvents.Count() && merged.Count() < 256 * 7; i += 7)
+				int oldest = rows[rows.Count() - GC_ESpectatorEventField.COUNT].ToInt();
+				for (int i; i < m_aGC_FocusEvents.Count() && merged.Count() < 256 * GC_ESpectatorEventField.COUNT; i += GC_ESpectatorEventField.COUNT)
 				{
 					if (m_aGC_FocusEvents[i].ToInt() >= oldest)
 						continue;
-					for (int j; j < 7; j++)
+					for (int j; j < GC_ESpectatorEventField.COUNT; j++)
 						merged.Insert(m_aGC_FocusEvents[i + j]);
 				}
 			}
@@ -352,11 +352,11 @@ modded class GC_LobbyPlayerController
 		}
 		else
 		{
-			for (int row; row < rows.Count() && m_aGC_FocusEvents.Count() < 256 * 7; row += 7)
+			for (int row; row < rows.Count() && m_aGC_FocusEvents.Count() < 256 * GC_ESpectatorEventField.COUNT; row += GC_ESpectatorEventField.COUNT)
 			{
 				if (GC_FindEventRow(m_aGC_FocusEvents, rows[row].ToInt()) >= 0)
 					continue;
-				for (int column; column < 7; column++)
+				for (int column; column < GC_ESpectatorEventField.COUNT; column++)
 					m_aGC_FocusEvents.Insert(rows[row + column]);
 			}
 		}

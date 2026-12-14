@@ -237,7 +237,7 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 			return;
 
 		if (IsFocused())
-			UpdateOptionHover();
+			UpdateSpectatorHover();
 		if (m_SpectatorMarkerOverlay)
 			m_SpectatorMarkerOverlay.Update();
 		if (!m_bSpectatorMapOpen || !IsFocused())
@@ -673,27 +673,33 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void UpdateOptionHover()
+	//! Editor camera input can report a hovered row without activating a native widget tooltip.
+	protected void UpdateSpectatorHover()
 	{
 		Widget source = WidgetManager.GetWidgetUnderCursor();
-		if (source == m_wHoveredOptionSource)
+		if (m_InputManager && !m_InputManager.IsUsingMouseAndKeyboard())
+			source = GetGame().GetWorkspace().GetFocusedWidget();
+		if (source && source == m_wHoveredOptionSource && source.IsVisibleInHierarchy())
 			return;
-		if (m_wHoveredOptionSource)
+		if (m_wHoveredOptionSource || !m_sHoveredOptionDescription.IsEmpty())
 			HideOptionTooltip();
-		if (!source)
+		if (!source || !source.IsVisibleInHierarchy())
 			return;
 		GC_SpectatorOptionButtonComponent option = GC_SpectatorOptionButtonComponent.Cast(source.FindHandler(GC_SpectatorOptionButtonComponent));
-		if (!option)
+		if (option)
+			m_sHoveredOptionDescription = option.m_sDescription;
+		else if (!m_bTeamView && m_bEventLogEnabled && m_EventLog && source.GetName().StartsWith("SpectatorEvent_"))
+			m_sHoveredOptionDescription = m_EventLog.GetEventTooltip(source);
+		if (m_sHoveredOptionDescription.IsEmpty())
 			return;
 		m_wHoveredOptionSource = source;
 		source.FindAnyWidget("HoverFill").SetVisible(true);
-		m_sHoveredOptionDescription = option.m_sDescription;
 		GetGame().GetCallqueue().CallLater(ShowOptionTooltip, OPTION_TOOLTIP_DELAY_MS);
 	}
 
 	protected void ShowOptionTooltip()
 	{
-		if (!m_wHoveredOptionSource || !m_wOptionTooltipLayer || !m_wOptionTooltip || !m_wOptionTooltipText)
+		if (!m_wHoveredOptionSource || !m_wHoveredOptionSource.IsVisibleInHierarchy() || !m_wOptionTooltipLayer || !m_wOptionTooltip || !m_wOptionTooltipText)
 			return;
 
 		m_wOptionTooltipText.SetText(m_sHoveredOptionDescription);
@@ -721,6 +727,12 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 
 		WorkspaceWidget workspace = GetGame().GetWorkspace();
 		float localX = workspace.DPIUnscale(rowX - layerX - tooltipWidth) - OPTION_TOOLTIP_GAP;
+		if (localX < 0)
+		{
+			float rowWidth, rowHeight;
+			m_wHoveredOptionSource.GetScreenSize(rowWidth, rowHeight);
+			localX = workspace.DPIUnscale(rowX - layerX + rowWidth) + OPTION_TOOLTIP_GAP;
+		}
 		float localY = workspace.DPIUnscale(rowY - layerY);
 		float localTooltipWidth = workspace.DPIUnscale(tooltipWidth);
 		float localTooltipHeight = workspace.DPIUnscale(tooltipHeight);
