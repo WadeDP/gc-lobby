@@ -235,6 +235,10 @@ In Preview, the normal pointer replaces the map crosshair while the welcome is o
 Starting in Preview shows a waiting note until the lobby opens and the faction
 and role tips begin. Those tips have a **Skip tutorial** button.
 Moving the pointer or clicking elsewhere does not cancel the guide.
+Opening menu chat during the welcome or tutorial selects Admin. After skipping
+or completing the guide, menu chat opens on Global when available. Players
+can still switch channels. Clicking an already highlighted faction counts as
+a choice. If it has no joinable roles, the guide points to another opening.
 Players can go straight to a role. Skipping has no effect on JIP eligibility.
 
 ## Server settings

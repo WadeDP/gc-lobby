@@ -146,6 +146,10 @@ class GC_FactionListComponent : SCR_ScriptedWidgetComponent
             return;
 
         SetSelectedFaction(button.GetFactionKey());
+		// Only explicit clicks count, including confirmation of the default card.
+		GC_LobbyPlayerController player = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		if (player && m_SelectedFactionKey == button.GetFactionKey())
+			player.GC_NoticeFactionChoice();
     }
 
     protected bool FindFaction(FactionKey factionKey)

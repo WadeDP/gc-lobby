@@ -97,7 +97,10 @@ class GC_LobbyMenuChat
 		if (m_Panel.IsOpen())
 			Close();
 		else
+		{
+			m_Panel.GC_SelectMenuChannel();
 			SCR_ChatPanelManager.GetInstance().OpenChatPanel(m_Panel);
+		}
 	}
 }
 

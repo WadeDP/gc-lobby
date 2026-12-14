@@ -32,12 +32,12 @@ class GC_FactionButtonComponent : SCR_ButtonBaseComponent
         if (button != 0 || !m_bFactionInteractable)
             return true;
 
-		// Clicking the highlighted default also counts as a deliberate choice.
-		GC_Lobby_SlottingMenu roster = GC_Lobby_SlottingMenu.Cast(GetGame().GetMenuManager().GetTopMenu());
-		if (roster)
-			roster.NoticeFactionChoice();
+		// Report the click without letting the base toggle the current selection off.
 		if (m_bFactionSelected)
+		{
+			m_OnClicked.Invoke(this);
 			return true;
+		}
 
         PlaySound(SCR_SoundEvent.CLICK);
         return super.OnClick(w, x, y, button);

@@ -153,15 +153,6 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
     }
 
 	//------------------------------------------------------------------------------------------------
-	void NoticeFactionChoice()
-	{
-		if (!m_VoiceController)
-			return;
-		m_VoiceController.GC_NoticeFactionChoice();
-		RefreshGuide();
-	}
-
-	//------------------------------------------------------------------------------------------------
 	protected void RefreshGuide()
 	{
 		if (!m_wFirstVisitGuide || !m_wGuideShade || !m_VoiceController || !m_LobbyManager)
@@ -291,24 +282,29 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 
 		int playerId = m_VoiceController.GetPlayerId();
 		int players, limit;
-		bool faction = !m_VoiceController.GC_ChoseFaction() && m_LobbyManager.GetRegisteredFactions().Count() > 1;
+		bool needsChoice = !m_VoiceController.GC_ChoseFaction() && m_LobbyManager.GetRegisteredFactions().Count() > 1;
+		bool faction = needsChoice || !m_FactionList.HasGuideOpening(m_SelectedFactionKey, playerId, players, limit);
 		Widget target;
 		string step = "#GC-Guide_Role";
 		string detail = "#GC-Guide_Empty";
-		if (!faction && m_FactionList.HasGuideOpening(m_SelectedFactionKey, playerId, players, limit))
+		if (!faction)
 		{
 			target = VisibleGuideRole();
 			if (!target)
 				step = "#GC-Guide_Browse";
+			SpotlightGuide(m_wGroups, m_wGroupScroll);
 		}
 		else
-			faction = true;
-		if (faction)
 		{
 			bool hasOpening;
 			target = m_FactionList.FindGuideCounter(playerId, hasOpening, players, limit);
 			step = "#GC-Guide_Faction";
 			detail = WidgetManager.Translate("#GC-Guide_Count", players.ToString(), limit.ToString());
+			if (!needsChoice)
+			{
+				step = "#GC-Guide_Wait";
+				detail = "#GC-Guide_Faction";
+			}
 			if (!target)
 			{
 				step = "#GC-Guide_Scroll";
@@ -327,8 +323,6 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 			}
 			SpotlightGuide(flags, flags.GetParent());
 		}
-		else
-			SpotlightGuide(m_wGroups, m_wGroupScroll);
 
 		if (!m_wGuideShade.IsVisible())
 		{

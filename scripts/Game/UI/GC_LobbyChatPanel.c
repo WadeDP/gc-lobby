@@ -4,6 +4,35 @@ modded class SCR_ChatPanel
 	protected ref SCR_ChatMessageStyle m_GC_AdminChannelStyle;
 	protected ref SCR_ChatMessageStyle m_GC_SpectatorChannelStyle;
 
+	// Only GC menu opens choose a default. Leave channel switching and gameplay chat native.
+	void GC_SelectMenuChannel()
+	{
+		GC_LobbyPlayerController player = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		if (!player || !m_ChatEntity || !GC_LobbyManager.GetManager())
+			return;
+
+		SCR_ChatComponent chat = GetChatComponent();
+		if (!chat)
+			return;
+
+		BaseChatChannel preferred = m_ChatEntity.GetDefaultChannel();
+		if (player.GC_WelcomeCurrent() || player.GC_ShowRosterTips())
+		{
+			for (int i = 0; i < m_ChatEntity.GetChannelsCount(); i++)
+			{
+				BaseChatChannel channel = m_ChatEntity.GetChannel(i);
+				if (GC_LobbyAdminChatChannel.Cast(channel))
+				{
+					preferred = channel;
+					break;
+				}
+			}
+		}
+
+		if (preferred && preferred.IsAvailable(chat))
+			SetActiveChannel(preferred);
+	}
+
 	//------------------------------------------------------------------------------------------------
 	override void Internal_Open()
 	{
