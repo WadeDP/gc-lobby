@@ -1,0 +1,4 @@
+interface:
+  display_name: "GC Missions"
+  short_description: "Build, test and submit GC Lobby missions"
+  default_prompt: "Use $gc-missions with $reforger to build and test a Global Conflicts mission using GC Lobby and the GC mod pack."

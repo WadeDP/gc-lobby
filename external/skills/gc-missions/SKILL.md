@@ -1,0 +1,13 @@
+---
+name: gc-missions
+description: Design, build, port, test, review and submit Global Conflicts Arma Reforger missions with GC Lobby, GC Units, scenario logic, mission metadata and Workshop mod previews. Use $reforger alone for generic modding or standalone framework work.
+---
+
+# GC Missions
+
+Use **$reforger** for source research, scripting, Workbench and live verification. Use Reforger MCP directly. Never use Computer Use or desktop-control substitutes. Preserve existing work and respect the requested scope.
+
+1. Start every design, build, port and review with [GC standards](references/standards.md). Apply them within the requested scope and follow relevant repo instructions. Establish the intended experience, author, terrain, player range and actual Dev checkouts. Prefer active source, resolved resources and live behavior when examples disagree.
+2. For a build, deliver a saved playable mission. Consult only the relevant sections of [Lobby and worlds](references/lobby.md), [units and AI](references/content.md), [mission logic](references/logic.md) and [mod selection](references/mods.md). Prefer existing capabilities.
+3. [Register and test](references/verification.md) the saved result. Verify actual slots, dependencies and dedicated gameplay. Check the result against the standards before delivery. Fix unexplained deviations in scope or flag them in a review. Retest changes and distinguish evidence from untested assumptions.
+4. Follow [shared changes and submission](references/submission.md) before modifying shared mods or opening PRs. Require strong evidence for shared changes. Preview extra addons before submission. Include the preview and every related PR URL in the mission PR body and verify it afterward. Keep publishing, merging and deployment separate from mission creation.
