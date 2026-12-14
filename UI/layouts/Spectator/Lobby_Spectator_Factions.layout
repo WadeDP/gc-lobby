@@ -4,8 +4,9 @@ FrameWidgetClass {
  components { GC_SpectatorFactionListComponent {} }
  {
   PanelWidgetClass {
+   Name "SpectatorFactionsBackground"
    Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 }
-   Color 0.006 0.006 0.006 0.78
+   Color 0 0 0 0.55
    style full
    "Ignore Cursor" 1
   }

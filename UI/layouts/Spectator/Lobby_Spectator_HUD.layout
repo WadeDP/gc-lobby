@@ -187,6 +187,7 @@ FrameWidgetClass {
        {
         HorizontalLayoutWidgetClass "{6A58000000000017}" {
          Prefab "{6A58000000000017}"
+         Color 0 0 0 0.55
          {
           VerticalLayoutWidgetClass "{59EC7B8322F87B89}" {
            Prefab "{59EC7B8322F87B89}"
@@ -216,11 +217,6 @@ FrameWidgetClass {
     Alignment 1 1
    }
    "Z Order" 110
-   components {
-    GC_SlideOutComponent "{6A58000000000003}" {
-     m_iAnimationDurationMs 250
-    }
-   }
    {
     OverlayWidgetClass "{6A58000000000004}" {
      Prefab "{6A58000000000004}"
@@ -244,6 +240,7 @@ FrameWidgetClass {
        {
         HorizontalLayoutWidgetClass "{6A58000000000017}" {
          Prefab "{6A58000000000017}"
+         Color 0 0 0 0.55
          {
           VerticalLayoutWidgetClass "{59EC7B8322F87B89}" {
            Prefab "{59EC7B8322F87B89}"
