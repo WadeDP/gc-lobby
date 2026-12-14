@@ -21,6 +21,7 @@ class GC_SpectatorFactionListComponent : SCR_ScriptedWidgetComponent
 		{
 			Widget row = GetGame().GetWorkspace().CreateWidgets(BUTTON, w.FindAnyWidget("LifeFilters"));
 			row.SetName("FactionLife" + index.ToString());
+			row.FindAnyWidget("FactionCountValue").SetVisible(false);
 			LayoutSlot.SetSizeMode(row, LayoutSizeMode.Fill);
 			LayoutSlot.SetFillWeight(row, 1);
 			SCR_ButtonTextComponent button = SCR_ButtonTextComponent.Cast(row.FindHandler(SCR_ButtonTextComponent));
