@@ -5,7 +5,7 @@ SizeLayoutWidgetClass {
   OverlayWidgetClass {
    Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 3 }
    {
-    ImageWidgetClass { Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 } Color 0.0048 0.0048 0.0048 0.84 }
+    ImageWidgetClass { Name "SpectatorOptionsBackground" Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 } Color 0 0 0 0.55 }
     VerticalLayoutWidgetClass {
      Name "SpectatorOptionsRows"
      Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 Padding 8 8 8 8 }
