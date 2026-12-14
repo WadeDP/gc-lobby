@@ -107,7 +107,7 @@ class GC_SlotLotteryRuntime
 			m_aSlotLotteries.Insert(lottery);
 			m_OnChanged.Invoke(lottery);
 			GetGame().GetCallqueue().CallLater(FinishSlotLottery, 30000, false, lottery.m_iId);
-			outcome = string.Format("%1\n\nType /join to enter the latest lottery.\nOr right-click a lottery slot and choose Enter lottery.", label);
+			outcome = string.Format("%1 is open for 30 seconds. Type /join or right-click a slot and choose Enter lottery.", label);
 			m_OnAnnouncement.Invoke(lottery, outcome);
 			outcome = "started";
 		}

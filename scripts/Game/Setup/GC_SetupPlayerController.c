@@ -305,6 +305,9 @@ modded class GC_LobbyPlayerController
 		m_bGC_SetupSent = false;
 		m_bGC_AOSent = false;
 		m_bGC_AnnouncementSent = false;
+		GC_BoundaryAdmin admin = GC_LobbyGameMode.GetGameMode().GetBoundaryAdmin();
+		if (admin)
+			admin.RefreshAudience(GetPlayerId());
 		GC_RpcAskBoundaryDetection();
 	}
 

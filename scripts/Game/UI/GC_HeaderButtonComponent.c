@@ -4,6 +4,7 @@ class GC_HeaderButtonComponent : SCR_ButtonTextComponent
     protected int m_iHeaderState;
 
     protected bool m_bHeaderSelected;
+	protected bool m_bCurrentPhase;
     protected bool m_bHeaderHovered;
     protected bool m_bHeaderLocked;
     protected bool m_bHeaderPermissionLocked;
@@ -88,11 +89,13 @@ class GC_HeaderButtonComponent : SCR_ButtonTextComponent
         return super.OnFocus(w, x, y);
     }
 
-    void SetHeaderSelected(bool selected)
-    {
-        m_bHeaderSelected = selected;
-        UpdateHeaderVisuals();
-    }
+	//------------------------------------------------------------------------------------------------
+	void SetHeaderSelection(bool selected, bool currentPhase)
+	{
+		m_bHeaderSelected = selected;
+		m_bCurrentPhase = currentPhase;
+		UpdateHeaderVisuals();
+	}
 
     void SetHeaderHovered(bool hovered)
     {
@@ -117,7 +120,9 @@ class GC_HeaderButtonComponent : SCR_ButtonTextComponent
         if (!m_wRoot)
             return;
 
-        Color color = GC_LobbyPalette.Text();
+		Color color = GC_LobbyPalette.Text();
+		if (m_bCurrentPhase && m_bHeaderHovered)
+			color = GC_LobbyPalette.Blue(255);
 
         ImageWidget image = ImageWidget.Cast(m_wRoot.FindAnyWidget("Image0"));
         if (image)
@@ -127,35 +132,36 @@ class GC_HeaderButtonComponent : SCR_ButtonTextComponent
         if (text)
             text.SetColor(color);
 
-        Widget lineHighlight = m_wRoot.FindAnyWidget("LineHighlight");
-        if (lineHighlight)
-        {
-            lineHighlight.SetColor(GC_LobbyPalette.Selection(255));
-            if (m_bHeaderSelected)
-                lineHighlight.SetOpacity(0.45);
-            else
-                lineHighlight.SetOpacity(0);
-        }
+		Widget phaseFill = m_wRoot.FindAnyWidget("LineHighlight");
+		if (phaseFill)
+		{
+			if (m_bCurrentPhase)
+			{
+				phaseFill.SetColor(GC_LobbyPalette.Selection(255));
+				if (m_bHeaderHovered)
+					phaseFill.SetOpacity(1);
+				else
+					phaseFill.SetOpacity(0.45);
+			}
+			else
+			{
+				phaseFill.SetColor(color);
+				if (m_bHeaderHovered)
+					phaseFill.SetOpacity(0.12);
+				else
+					phaseFill.SetOpacity(0);
+			}
+		}
 
-        Widget lineHighlight2 = m_wRoot.FindAnyWidget("LineHighlight2");
-        if (lineHighlight2)
-        {
-            if (m_bHeaderSelected)
-            {
-                lineHighlight2.SetOpacity(1);
-                lineHighlight2.SetColor(GC_LobbyPalette.Selection(255));
-            }
-            else if (m_bHeaderHovered)
-            {
-                lineHighlight2.SetOpacity(1);
-                lineHighlight2.SetColor(GC_LobbyPalette.Text());
-            }
-            else
-            {
-                lineHighlight2.SetOpacity(0);
-                lineHighlight2.SetColor(GC_LobbyPalette.Text());
-            }
-        }
+		Widget menuUnderline = m_wRoot.FindAnyWidget("LineHighlight2");
+		if (menuUnderline)
+		{
+			menuUnderline.SetColor(color);
+			if (m_bHeaderSelected)
+				menuUnderline.SetOpacity(1);
+			else
+				menuUnderline.SetOpacity(0);
+		}
 
         Widget border = m_wRoot.FindAnyWidget("Border");
         if (border)

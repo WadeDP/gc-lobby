@@ -380,6 +380,11 @@ class GC_MissionAreaObservation
 //! One server-owned sampler. Native registries supply populations; no spawn overrides or spatial queries.
 class GC_MissionAreaTracker
 {
+	bool HasChecks()
+	{
+		return !m_mChecks.IsEmpty();
+	}
+
 	protected ref map<GC_RuleCondition, ref GC_AreaCaptureState> m_mCaptures = new map<GC_RuleCondition, ref GC_AreaCaptureState>();
 	protected bool m_bCaptureActive;
 	protected float m_fSampleTime;
@@ -485,16 +490,37 @@ class GC_MissionAreaTracker
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void RemoveBoundCheck(GC_RuleCondition check)
+	void RemoveObserverCheck(GC_RuleCondition check)
 	{
 		GC_MissionAreaObservation observation = GetObservation(check);
-		if (!observation || !observation.m_bBoundToEntity)
+		if (!observation)
 			return;
-		m_aPairs.RemoveItemOrdered(observation);
 		m_mChecks.Remove(check);
 		m_mAnswers.Remove(check);
 		m_mAvailability.Remove(check);
 		m_mCaptures.Remove(check);
+		// Multiple authored checks can share the same population and geometry observation.
+		foreach (GC_RuleCondition other, GC_MissionAreaObservation pair : m_mChecks)
+		{
+			if (pair == observation)
+			{
+				observation.m_Definition = other;
+				return;
+			}
+		}
+		m_aPairs.RemoveItemOrdered(observation);
+		bool needsPopulation;
+		m_bIncludeAI = false;
+		foreach (GC_MissionAreaObservation remaining : m_aPairs)
+		{
+			if (remaining.m_Definition.m_iAreaTargets == 0)
+				continue;
+			needsPopulation = true;
+			if (remaining.m_Definition.m_iAreaWho != 0)
+				m_bIncludeAI = true;
+		}
+		if (!needsPopulation)
+			m_Population = null;
 	}
 
 	//------------------------------------------------------------------------------------------------

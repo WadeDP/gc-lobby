@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voting image preview · GC Lobby</title>
+<style>
+  * { box-sizing:border-box }
+  body { margin:0; background:#101518; color:#f3f5f5; font:16px/1.45 system-ui,sans-serif; color-scheme:dark }
+  main { max-width:1000px; margin:auto; padding:clamp(16px,4vw,44px) }
+  small { text-transform:uppercase; letter-spacing:.15em; font-weight:650; color:#afbec4 }
+  h1 { font-size:clamp(24px,4vw,36px); margin:4px 0 8px; font-weight:600 }
+  p { margin:0 0 20px; color:#c3ccd0 }
+  .bar { display:flex; flex-wrap:wrap; align-items:center; gap:14px 22px }
+  button { font:inherit; border:1px solid #536168; border-radius:4px; padding:8px 12px }
+  button { background:#f4d483; color:#151819; font-weight:650; cursor:pointer }
+  input { accent-color:#f4d483; width:17px; height:17px; vertical-align:middle }
+  svg { display:block; margin:20px auto 12px; overflow:hidden }
+  output { font-variant-numeric:tabular-nums }
+  #message { color:#ffcf80 }
+  #message:empty { display:none }
+</style>
+<main>
+  <small>GC Lobby / Mission authoring</small>
+  <h1>Voting image preview</h1>
+  <p>Use 1920 × 1080 (16:9) for the full image on every display. Keep the subject inside the dashed guide.</p>
+  <div class="bar">
+    <input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+    <button id="choose">Choose image</button>
+    <label><input type="checkbox" id="guide" checked> Guides</label>
+    <label><input type="checkbox" id="labels" checked> Card text</label>
+  </div>
+  <svg id="stage" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Source image with centered voting crop, text and subject guide">
+    <defs>
+      <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
+        <rect width="60" height="60" fill="#455963" stroke="#64787f" stroke-width="2"/>
+      </pattern>
+    </defs>
+    <rect id="background" width="100%" height="100%" fill="url(#grid)"/>
+    <image id="photo" width="100%" height="100%"/>
+    <path id="outside" fill="#060a0c" fill-opacity=".86" fill-rule="evenodd"/>
+    <g id="card" font-family="Arial Narrow, sans-serif" fill="white">
+      <rect id="shade" fill="black" opacity=".52"/>
+      <text x="14" y="36" font-size="28">TVT (16-24) Ridge Line</text>
+      <g id="right" text-anchor="end">
+        <text x="-14" y="33" font-size="22">4 votes</text>
+        <rect x="-126" y="43" width="114" height="48" opacity=".10"/>
+        <text x="-69" y="75" font-size="22" text-anchor="middle">Details</text>
+      </g>
+      <g id="tags" font-size="18">
+        <rect x="14" y="-48" width="208" height="34" fill="black" opacity=".62"/>
+        <text x="23" y="-25">Evening · Motorized · US</text>
+      </g>
+      <g id="history" text-anchor="end" font-size="19">
+        <text x="-14" y="-34">3 plays</text>
+        <text x="-14" y="-13">2026-12-05</text>
+      </g>
+    </g>
+    <g id="guides" fill="none" stroke-width="3">
+      <rect id="edge" stroke="white"/>
+      <rect id="subject" stroke="#ffda7d" stroke-dasharray="14 9"/>
+    </g>
+  </svg>
+  <p id="message" role="alert"></p>
+  <div class="bar"><output id="dimensions"></output></div>
+  <p>Approximate layout at standard UI scale. Use a PNG, JPEG or WebP locally, then select the imported .edds in Create Mission Data.</p>
+</main>
+<script>
+  const el = id => document.getElementById(id);
+  const set = (id, values) => {
+    for (const [key, value] of Object.entries(values)) el(id).setAttribute(key, value);
+  };
+  let width = 1920, height = 1080;
+  function render() {
+    // GC_Lobby_VotingMenu scales the whole grid with the same 16:9 card proportions.
+    const cw = 608, ch = 342;
+    const scale = Math.min(width / cw, height / ch);
+    const w = cw * scale, h = ch * scale, x = (width - w) / 2, y = (height - h) / 2;
+    const guides = el('guide').checked;
+    el('stage').style.width = 'min(100%, '+62*(guides ? width/height : w/h)+'vh)';
+    set('stage', {viewBox: guides ? [0,0,width,height].join(' ') : [x,y,w,h].join(' ')});
+    set('background', {width, height});
+    set('photo', {width, height});
+    set('outside', {d: 'M0 0H'+width+'V'+height+'H0Z M'+x+' '+y+'h'+w+'v'+h+'h-'+w+'Z'});
+    set('edge', {x,y,width:w,height:h});
+    set('guides', {display:guides ? 'inline' : 'none', 'stroke-width':width/640});
+    set('subject', {x:x+w*.2,y:y+h/3,width:w*.6,height:h/3});
+    set('card', {transform:'translate('+x+' '+y+') scale('+scale+')',display:el('labels').checked ? 'inline' : 'none'});
+    set('shade', {width:cw,height:ch});
+    set('right', {transform:'translate('+cw+' 0)'});
+    set('tags', {transform:'translate(0 '+ch+')'});
+    set('history', {transform:'translate('+cw+' '+ch+')'});
+    el('dimensions').textContent = 'Source '+width+' × '+height+'   ·   Visible '+Math.round(w)+' × '+Math.round(h)+' px   ·   Card 16:9';
+  }
+  el('choose').onclick = () => el('file').click();
+  el('file').onchange = async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.src = url;
+    try {
+      await image.decode();
+      const previous = el('photo').getAttribute('href');
+      set('photo', {href:url});
+      if (previous) URL.revokeObjectURL(previous);
+      width = image.naturalWidth;
+      height = image.naturalHeight;
+      el('message').textContent = width * 9 !== height * 16 ? 'The shaded edges fall outside the 16:9 card.' : '';
+      render();
+    } catch {
+      URL.revokeObjectURL(url);
+      el('message').textContent = 'Unable to read image. Choose a PNG, JPEG or WebP.';
+    }
+  };
+  for (const id of ['guide','labels']) el(id).onchange = render;
+  render();
+</script>
+</html>

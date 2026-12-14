@@ -1,0 +1,152 @@
+//! A single audited connection. Only the website decides whether this is a first visit.
+class GC_FirstVisit
+{
+	protected GC_LobbyManager m_Manager;
+	protected GC_LobbyPlayerController m_Owner;
+	protected int m_iPlayerId;
+	protected string m_sIdentity;
+	protected string m_sVisit;
+	protected int m_iChecks;
+	protected int m_iAttempts;
+	protected ref RestCallback m_Request;
+
+	//------------------------------------------------------------------------------------------------
+	void GC_FirstVisit(GC_LobbyManager manager, int playerId)
+	{
+		m_Manager = manager;
+		m_iPlayerId = playerId;
+		m_sVisit = PersistenceIdUtils.Generate();
+		GetGame().GetCallqueue().CallLater(Check, 0);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected bool Current()
+	{
+		if (!Replication.IsServer() || !m_Manager || GC_LobbyManager.GetManager() != m_Manager || !m_Owner)
+			return false;
+		PlayerManager players = GetGame().GetPlayerManager();
+		return players.IsPlayerConnected(m_iPlayerId) && players.GetPlayerController(m_iPlayerId) == m_Owner
+			&& SCR_PlayerIdentityUtils.GetPlayerIdentityId(m_iPlayerId) == m_sIdentity;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void Check()
+	{
+		if (!Replication.IsServer() || !m_Manager || GC_LobbyManager.GetManager() != m_Manager)
+			return;
+		if (!m_Owner)
+			m_Owner = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(m_iPlayerId));
+		if (m_sIdentity.IsEmpty())
+			m_sIdentity = SCR_PlayerIdentityUtils.GetPlayerIdentityId(m_iPlayerId);
+		if (!m_Owner || m_sIdentity.IsEmpty())
+		{
+			if (++m_iChecks < 20)
+				GetGame().GetCallqueue().CallLater(Check, 250);
+			return;
+		}
+		if (!Current() || !GC_MissionServerConnection.IsRequestId(m_sIdentity))
+			return;
+
+		GC_WebsiteRoutes routes = new GC_WebsiteRoutes();
+		string status;
+		RestContext context = GC_MissionServerConnection.Open(status, routes);
+		if (!context)
+			return;
+
+		JsonSaveContext body = new JsonSaveContext();
+		body.WriteValue("visitId", m_sVisit);
+		GC_SessionLogComponent logs = GC_SessionLogComponent.GetInstance();
+		if (logs && !logs.GetSessionId().IsEmpty())
+			body.WriteValue("missionId", logs.GetSessionId());
+
+		m_iAttempts++;
+		m_Request = new RestCallback();
+		m_Request.SetOnSuccess(Receive);
+		m_Request.SetOnError(Failed);
+		GetGame().GetCallqueue().CallLater(Timeout, (routes.m_iTimeoutSeconds + 1) * 1000);
+		context.POST(m_Request, routes.WithId(routes.m_sFirstVisit, m_sIdentity), body.SaveToString());
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void Receive(RestCallback callback)
+	{
+		if (!m_Request || callback != m_Request || !Current())
+			return;
+		GetGame().GetCallqueue().Remove(Timeout);
+		m_Request = null;
+		string data = callback.GetData();
+		JsonLoadContext json = new JsonLoadContext(false);
+		string visit;
+		bool firstVisit;
+		if (callback.GetHttpCode() != 200 || data.Length() > 512 || !json.LoadFromString(data)
+			|| !json.ReadValue("visitId", visit) || !json.ReadValue("firstVisit", firstVisit) || !firstVisit)
+			return;
+		visit.ToLower();
+		string expected = m_sVisit;
+		expected.ToLower();
+		if (visit == expected)
+			m_Owner.GC_OfferFirstVisit();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void Failed(RestCallback callback)
+	{
+		if (!m_Request || callback != m_Request)
+			return;
+		int code = callback.GetHttpCode();
+		if (code >= 400 && code < 500)
+		{
+			GetGame().GetCallqueue().Remove(Timeout);
+			m_Request = null;
+			return;
+		}
+		Timeout();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void Timeout()
+	{
+		GetGame().GetCallqueue().Remove(Timeout);
+		m_Request = null;
+		if (m_iAttempts < 2 && Current())
+			GetGame().GetCallqueue().CallLater(Check, 1500);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void Stop()
+	{
+		GetGame().GetCallqueue().Remove(Check);
+		GetGame().GetCallqueue().Remove(Timeout);
+		m_Request = null;
+		m_Manager = null;
+	}
+}
+
+modded class GC_LobbyManager
+{
+	protected ref map<int, ref GC_FirstVisit> m_mGC_Visits = new map<int, ref GC_FirstVisit>();
+
+	//------------------------------------------------------------------------------------------------
+	void GC_CheckFirstVisit(int playerId)
+	{
+		if (!m_bShutdown && Replication.IsServer() && GetManager() == this && playerId > 0 && !m_mGC_Visits.Contains(playerId))
+			m_mGC_Visits.Set(playerId, new GC_FirstVisit(this, playerId));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void GC_EndVisit(int playerId)
+	{
+		GC_FirstVisit visit = m_mGC_Visits.Get(playerId);
+		if (visit)
+			visit.Stop();
+		m_mGC_Visits.Remove(playerId);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void GC_EndVisits()
+	{
+		foreach (int playerId, GC_FirstVisit visit : m_mGC_Visits)
+			visit.Stop();
+		m_mGC_Visits.Clear();
+	}
+}

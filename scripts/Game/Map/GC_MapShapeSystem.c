@@ -3,12 +3,27 @@ class GC_MapShapeSystem
 {
 	protected ref array<GC_MapShapeComponent> m_aShapes = {};
 	protected int m_iRevision;
+	protected bool m_bQueued;
+	ref ScriptInvoker m_OnChanged = new ScriptInvoker();
 	protected int m_iRecordingRevision;
 
 	//------------------------------------------------------------------------------------------------
 	void Changed()
 	{
 		m_iRevision++;
+		if (m_bQueued || !Replication.IsServer())
+			return;
+		m_bQueued = true;
+		GetGame().GetCallqueue().CallLater(Publish, 0);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void Publish()
+	{
+		m_bQueued = false;
+		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
+		if (Replication.IsServer() && mode && mode.GetMapShapes() == this)
+			m_OnChanged.Invoke();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -91,6 +106,9 @@ class GC_MapShapeSystem
 	//------------------------------------------------------------------------------------------------
 	void Stop()
 	{
+		if (GetGame())
+			GetGame().GetCallqueue().Remove(Publish);
+		m_OnChanged.Clear();
 		m_aShapes.Clear();
 	}
 }

@@ -9,6 +9,9 @@ class GC_WebsiteRoutes
 	string m_sVoteLaunch = "api/v1/catalog/voting/launch";
 	string m_sVoteStatus = "api/v1/catalog/voting/launch/{id}";
 	string m_sAdmin = "api/v1/players/steam/{id}/game-admin";
+	string m_sAdminChanges = "api/v1/players/game-admin/changes";
+	string m_sFirstVisit = "api/v1/players/{id}/first-visit";
+	int m_iTimeoutSeconds;
 	string m_sBriefing = "api/game/launch/{id}/briefing";
 
 	//------------------------------------------------------------------------------------------------
@@ -54,6 +57,8 @@ class GC_WebsiteRoutes
 			&& ReadPath(json, "launch", m_sLaunch) && ReadPath(json, "snapshot", m_sSnapshot)
 			&& ReadPath(json, "voting", m_sVoting) && ReadPath(json, "voteLaunch", m_sVoteLaunch)
 			&& ReadPath(json, "voteStatus", m_sVoteStatus, true) && ReadPath(json, "admin", m_sAdmin, true)
+			&& ReadPath(json, "adminChanges", m_sAdminChanges)
+			&& ReadPath(json, "firstVisit", m_sFirstVisit, true)
 			&& ReadPath(json, "briefing", m_sBriefing, true);
 	}
 }
@@ -74,30 +79,10 @@ class GC_MissionServerConnection
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected static bool IsLocalTestAddress(string url)
-	{
-		const string prefix = "http://127.0.0.1:";
-		if (!url.StartsWith(prefix))
-			return false;
-		if (url.EndsWith("/"))
-			url = url.Substring(0, url.Length() - 1);
-		int length = url.Length() - prefix.Length();
-		if (length < 1 || length > 5)
-			return false;
-		string port = url.Substring(prefix.Length(), length);
-		for (int i; i < length; i++)
-		{
-			if (!"0123456789".Contains(port.Substring(i, 1)))
-				return false;
-		}
-		return port.ToInt() > 0 && port.ToInt() <= 65535;
-	}
-
-	//------------------------------------------------------------------------------------------------
-	static RestContext Open(out string status, GC_WebsiteRoutes routes)
+	static RestContext Open(out string status, GC_WebsiteRoutes routes, bool changeStream = false)
 	{
 		status = "#GC-Vote_NotConfigured";
-		if (!Replication.IsServer())
+		if (!Replication.IsServer() || RplSession.Mode() != RplMode.Dedicated)
 			return null;
 		const string profile = "$profile:GCLobby.json";
 		const string legacy = "$profile:Lobby2Voting.json";
@@ -126,10 +111,7 @@ class GC_MissionServerConnection
 			status = "#GC-Vote_InvalidConfig";
 			return null;
 		}
-		bool allowLocalTest;
-		json.ReadValue("allowLocalTest", allowLocalTest);
-		bool dedicatedWebsite = RplSession.Mode() == RplMode.Dedicated && !allowLocalTest && url.StartsWith("https://");
-		if (!dedicatedWebsite && !(allowLocalTest && IsLocalTestAddress(url)))
+		if (!url.StartsWith("https://") || url.Length() <= 8)
 		{
 			status = "#GC-Vote_InvalidConfig";
 			return null;
@@ -143,6 +125,13 @@ class GC_MissionServerConnection
 		}
 		if (!url.EndsWith("/"))
 			url += "/";
+		// Give the held request its own context. Never change ordinary request timeouts.
+		if (changeStream)
+		{
+			url += routes.m_sAdminChanges + "/";
+			timeout = 50;
+		}
+		routes.m_iTimeoutSeconds = timeout;
 		RestContext context = GetGame().GetRestApi().GetContext(url);
 		if (!context)
 			return null;

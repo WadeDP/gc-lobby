@@ -1,40 +1,40 @@
 SizeLayoutWidgetClass {
  Name "InventoryDetailCategory"
  Slot LayoutSlot "{6A32000000000051}" {
-  Padding 0 0 0 5
+  Padding 0 0 4 2
  }
  AllowHeightOverride 1
- HeightOverride 34
+ HeightOverride 24
  {
-  OverlayWidgetClass "{6A32000000000052}" {
+  HorizontalLayoutWidgetClass "{6A32000000000052}" {
    Name "CategoryOverlay"
    Slot AlignableSlot "{6A32000000000053}" {
     HorizontalAlign 3
     VerticalAlign 3
    }
    {
-    PanelWidgetClass "{6A32000000000054}" {
-     Name "CategoryBackground"
-     Slot OverlayWidgetSlot "{6A32000000000055}" {
-      HorizontalAlign 3
-      VerticalAlign 3
-     }
-     Color 0.07 0.1 0.11 0.95
-     style full
-    }
     TextWidgetClass "{6A32000000000058}" {
      Name "CategoryName"
-     Slot OverlayWidgetSlot "{6A32000000000059}" {
-      HorizontalAlign 3
+     Slot LayoutSlot "{6A32000000000059}" {
       VerticalAlign 3
-      Padding 12 1 8 1
+      Padding 0 0 12 0
      }
-     Color 1 1 1 1
+     Color 0.72 0.72 0.72 1
      Text "CATEGORY"
      "Font Size" 17
      "Min Font Size" 14
      "Vertical Alignment" Center
-     FontProperties FontProperties { OutlineSize 1 OutlineColor 0 0 0 1 }
+    }
+    PanelWidgetClass "{6A32000000000054}" {
+     Name "CategoryDivider"
+     Slot LayoutSlot "{6A32000000000055}" {
+      SizeMode Fill
+      VerticalAlign 3
+      Padding 0 12 0 11
+     }
+     Color 1 1 1 0.18
+     style full
+     "Ignore Cursor" 1
     }
    }
   }

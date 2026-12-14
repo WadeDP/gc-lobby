@@ -32,7 +32,6 @@ class GC_BoundaryAdmin
 	void Start(GC_LobbyGameMode mode)
 	{
 		m_Mode = mode;
-		GetGame().GetCallqueue().CallLater(UpdateAnnouncement, 500, true);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -89,6 +88,7 @@ class GC_BoundaryAdmin
 	//------------------------------------------------------------------------------------------------
 	protected void ClearAnnouncement()
 	{
+		GetGame().GetCallqueue().Remove(UpdateAnnouncement);
 		if (m_PendingEndData)
 		{
 			m_iEndingRevision++;
@@ -377,43 +377,54 @@ class GC_BoundaryAdmin
 	{
 		if (!Replication.IsServer() || !m_Mode || GC_LobbyGameMode.GetGameMode() != m_Mode)
 			return;
+		GetGame().GetCallqueue().Remove(UpdateAnnouncement);
 		float seconds = GetRemaining();
-		if (m_PendingEndData && m_Mode.GetState() == SCR_EGameModeState.GAME && seconds <= 0)
+		if (m_Mode.GetState() != SCR_EGameModeState.GAME)
+			seconds = 0;
+		else if (m_PendingEndData && seconds <= 0)
 		{
 			ForceMissionEnd();
 			return;
 		}
-		if (m_Mode.GetState() != SCR_EGameModeState.GAME)
-			seconds = 0;
-		if (seconds <= 0)
-		{
+		if (seconds > 0)
+			GetGame().GetCallqueue().CallLater(UpdateAnnouncement, Math.Max(1, Math.Ceil(seconds * 1000)));
+		else
 			ClearAnnouncement();
-		}
-		// Ending state is replicated to the entire session. Only ordinary announcements use audience routing.
-		if (m_PendingEndData)
-			seconds = 0;
+
+		// Ending countdowns replicate separately. Clear any previous targeted announcement once.
+		bool active = seconds > 0 && !m_PendingEndData;
+		if (!active && !m_bAnnouncing)
+			return;
+		m_bAnnouncing = active;
 		array<int> players = {};
 		GetGame().GetPlayerManager().GetPlayers(players);
-		GC_LobbyManager manager = GC_LobbyManager.GetManager();
 		foreach (int playerId : players)
-		{
-			GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
-			if (!controller)
-				continue;
-			if (!SCR_Global.IsAdmin(playerId))
-				controller.GC_SetBoundaryMap(false);
-			if (seconds <= 0 && !m_bAnnouncing)
-				continue;
-			Faction faction;
-			if (manager)
-				faction = manager.GetPlayerFaction(playerId);
-			bool matches = m_aAnnouncementFactions.IsEmpty() || (faction && m_aAnnouncementFactions.Contains(faction.GetFactionKey()));
-			float remaining;
-			if (matches)
-				remaining = seconds;
-			controller.GC_SendAnnouncement(m_sAnnouncement, remaining);
-		}
-		m_bAnnouncing = seconds > 0;
+			RefreshAudience(playerId, true);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void OnPhaseChanged()
+	{
+		if (m_Mode && m_Mode.GetState() != SCR_EGameModeState.GAME && (m_bAnnouncing || m_PendingEndData))
+			UpdateAnnouncement();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void RefreshAudience(int playerId, bool forceClear = false)
+	{
+		if (!Replication.IsServer() || (!m_bAnnouncing && !forceClear) || !m_Mode || GC_LobbyGameMode.GetGameMode() != m_Mode)
+			return;
+		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
+		if (!controller)
+			return;
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		Faction faction;
+		if (manager && !m_aAnnouncementFactions.IsEmpty())
+			faction = manager.GetPlayerFaction(playerId);
+		if (m_bAnnouncing && (m_aAnnouncementFactions.IsEmpty() || (faction && m_aAnnouncementFactions.Contains(faction.GetFactionKey()))))
+			controller.GC_SendAnnouncement(m_sAnnouncement, GetRemaining());
+		else
+			controller.GC_SendAnnouncement("", 0);
 	}
 
 	//------------------------------------------------------------------------------------------------

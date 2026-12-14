@@ -5,6 +5,7 @@ modded class GC_LobbyPlayerController
 	protected bool m_bGC_GearServerBusy;
 	protected int m_iGC_GearRequestRevision;
 	protected RplId m_GC_GearCrate;
+	protected RplId m_GC_ServerGearCrate;
 	protected IEntity m_GC_NearestCrate;
 	protected float m_fGC_NearestDistance;
 	protected int m_iGC_GearAuditRequest;
@@ -17,6 +18,11 @@ modded class GC_LobbyPlayerController
 	protected string m_sGC_AuditActor;
 	protected SCR_InventoryStorageManagerComponent m_GC_GearAuditInventory;
 	protected GC_LobbyGameMode m_GC_GearAuditMode;
+	protected RplId m_GC_GearBodyId;
+	protected bool m_bGC_GearResolved;
+	protected ref GC_PlayerGearView m_GC_ServerGearView;
+	protected int m_iGC_GearView;
+	protected int m_iGC_GearTarget;
 
 	//------------------------------------------------------------------------------------------------
 	override protected void OnInit(IEntity owner)
@@ -28,6 +34,8 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	override void OnControlledEntityChanged(IEntity from, IEntity to)
 	{
+		if (m_GC_ServerGearView && from != to)
+			GC_ReleaseGearView();
 		GC_UnbindGearAudit();
 		super.OnControlledEntityChanged(from, to);
 		GC_BindGearAudit();
@@ -142,6 +150,7 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	void GC_RequestGearClosed()
 	{
+		GC_ClearGearView();
 		if (GetGame().GetPlayerController() == this)
 			Rpc(GC_RpcAskGearClosed);
 	}
@@ -150,6 +159,8 @@ modded class GC_LobbyPlayerController
 	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
 	protected void GC_RpcAskGearClosed()
 	{
+		GC_ReleaseGearView();
+		m_GC_ServerGearCrate = RplId.Invalid();
 		if (!m_bGC_GearAuditOpen)
 			return;
 		m_bGC_GearAuditOpen = false;
@@ -230,7 +241,7 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	bool GC_RequestGearItem(ResourceName prefab, BaseInventoryStorageComponent target, int slot, bool automatic)
 	{
-		if (GC_IsGearPending() || !GC_GearSession.IsAdmin(GetControlledEntity()))
+		if (m_iGC_GearView < 0 || GC_IsGearPending() || !GC_GearSession.IsAdmin(GetControlledEntity()))
 			return false;
 		RplId targetId;
 		if (target)
@@ -239,34 +250,36 @@ modded class GC_LobbyPlayerController
 			return false;
 		m_bGC_GearPending = true;
 		m_iGC_GearRequestRevision = GC_GearSession.GetRevision();
-		Rpc(GC_RpcAskGearItem, prefab, GC_GearEntityId(GetControlledEntity()), targetId, slot, automatic, GC_GearSession.s_bCrate, m_GC_GearCrate);
+		Rpc(GC_RpcAskGearItem, prefab, GC_GearEntityId(GetControlledEntity()), targetId, slot, automatic, GC_GearSession.s_bCrate, m_GC_GearCrate, m_iGC_GearView);
 		return true;
 	}
 
 	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
 	//------------------------------------------------------------------------------------------------
-	protected void GC_RpcAskGearItem(ResourceName prefab, RplId characterId, RplId storageId, int slot, bool automatic, bool toCrate, RplId crateId)
+	protected void GC_RpcAskGearItem(ResourceName prefab, RplId characterId, RplId storageId, int slot, bool automatic, bool toCrate, RplId crateId, int view)
 	{
-		GC_InsertGearItem(prefab, characterId, storageId, slot, automatic, toCrate, crateId);
+		GC_InsertGearItem(prefab, characterId, storageId, slot, automatic, toCrate, crateId, view);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	//! Quantity requests use storage capacity, never replacement of equipped items.
 	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
-	protected void GC_RpcAskGearAmountItem(ResourceName prefab, RplId characterId, bool toCrate, RplId crateId, bool first, bool last)
+	protected void GC_RpcAskGearAmountItem(ResourceName prefab, RplId characterId, bool toCrate, RplId crateId, bool first, bool last, int view)
 	{
 		if (first)
 			GC_FlushGearCount();
-		GC_InsertGearItem(prefab, characterId, RplId.Invalid(), -1, true, toCrate, crateId, true, last);
+		GC_InsertGearItem(prefab, characterId, RplId.Invalid(), -1, true, toCrate, crateId, view, true, last);
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void GC_InsertGearItem(ResourceName prefab, RplId characterId, RplId storageId, int slot, bool automatic, bool toCrate, RplId crateId, bool depositOnly = false, bool last = false)
+	protected void GC_InsertGearItem(ResourceName prefab, RplId characterId, RplId storageId, int slot, bool automatic, bool toCrate, RplId crateId, int view, bool depositOnly = false, bool last = false)
 	{
 		m_iGC_GearAuditRequest++;
 		string context = string.Format("request=%1 prefab=%2 quantity=1 requested-character=%3 requested-storage=%4 requested-slot=%5 automatic=%6 to-crate=%7 requested-crate=%8",
 			m_iGC_GearAuditRequest, prefab, characterId, storageId, slot, automatic, toCrate, crateId);
 		context += " character=" + GC_AdminGearAudit.Entity(GetControlledEntity());
+		if (view != 0)
+			context += " view=" + view;
 		if (!GC_AuthorizeGear("gear-spawn", context))
 		{
 			Rpc(GC_RpcDoGearResult, false, "Admin login required.");
@@ -283,6 +296,16 @@ modded class GC_LobbyPlayerController
 		{
 			GC_FinishGear(false, context, "Character changed or inventory busy.");
 			return;
+		}
+		if (view != 0)
+		{
+			owner = GC_ResolveGearView(view);
+			if (!owner || toCrate)
+			{
+				GC_FinishGear(false, context, "Player inventory changed.");
+				return;
+			}
+			context += " player=" + m_GC_ServerGearView.m_iPlayer + " recipient=" + GC_AdminGearAudit.Entity(owner);
 		}
 		SCR_InventoryStorageManagerComponent manager = SCR_InventoryStorageManagerComponent.Cast(owner.FindComponent(SCR_InventoryStorageManagerComponent));
 		GC_ItemCatalogueEntry entry = GC_ItemCatalogue.ReadResource(prefab);
@@ -428,6 +451,7 @@ modded class GC_LobbyPlayerController
 			else
 				message = progress + " " + message;
 		}
+
 		SCR_InventoryMenuUI menu = SCR_InventoryMenuUI.GetInventoryMenu();
 		if (menu)
 		{
@@ -456,7 +480,7 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	bool GC_RequestGearAmount(ResourceName prefab, int amount)
 	{
-		if (amount < 1 || GC_IsGearPending() || !GC_GearSession.IsAdmin(GetControlledEntity()))
+		if (m_iGC_GearView < 0 || amount < 1 || GC_IsGearPending() || !GC_GearSession.IsAdmin(GetControlledEntity()))
 			return false;
 		m_sGC_GearAmountPrefab = prefab;
 		m_iGC_GearAmount = amount;
@@ -476,7 +500,7 @@ modded class GC_LobbyPlayerController
 		}
 		m_bGC_GearPending = true;
 		Rpc(GC_RpcAskGearAmountItem, m_sGC_GearAmountPrefab, GC_GearEntityId(GetControlledEntity()), GC_GearSession.s_bCrate, m_GC_GearCrate,
-			m_iGC_GearAdded == 0, m_iGC_GearAdded + 1 == m_iGC_GearAmount);
+			m_iGC_GearAdded == 0, m_iGC_GearAdded + 1 == m_iGC_GearAmount, m_iGC_GearView);
 	}
 
 	void GC_CountGearInsertion(string item, string identity, bool last)
@@ -614,6 +638,7 @@ modded class GC_LobbyPlayerController
 			outcome = "completed";
 		}
 		GC_AdminActionLogger.Log(GetPlayerId(), action, context, outcome);
+		m_GC_ServerGearCrate = id;
 		Rpc(GC_RpcDoGearCrate, id);
 	}
 
@@ -637,6 +662,7 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	override void ShutdownLobbyPresentation()
 	{
+		GC_ReleaseGearView();
 		GC_FlushGearCount();
 		GC_UnbindGearAudit();
 		if (Replication.IsServer() && m_bGC_GearAuditOpen)
@@ -648,6 +674,259 @@ modded class GC_LobbyPlayerController
 		if (GetGame().GetPlayerController() == this)
 			GC_GearSession.Close();
 		super.ShutdownLobbyPresentation();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	int GC_GetGearView()
+	{
+		return m_iGC_GearView;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	int GC_GetGearTarget()
+	{
+		return m_iGC_GearTarget;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void GC_ClearGearView()
+	{
+		m_iGC_GearView = 0;
+		m_iGC_GearTarget = 0;
+		m_GC_GearBodyId = RplId.Invalid();
+		m_bGC_GearResolved = false;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void GC_ViewPlayerGear(int playerId, string identity)
+	{
+		if (!GC_GearSession.IsAdmin(GetControlledEntity()))
+			return;
+		GC_CancelGearAmount();
+		GC_ClearGearView();
+		if (playerId > 0)
+		{
+			m_iGC_GearTarget = playerId;
+			m_iGC_GearView = ReserveAdminActionRequest();
+		}
+		Rpc(GC_RpcAskPlayerGear, m_iGC_GearView, playerId, identity);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
+	protected void GC_RpcAskPlayerGear(int request, int playerId, string identity)
+	{
+		string context = string.Format("player=%1 identity=%2 view=%3", playerId, identity, request);
+		if (!GC_AuthorizeGear("gear-view", context))
+		{
+			Rpc(GC_RpcDoPlayerGear, request, RplId.Invalid());
+			return;
+		}
+		GC_ReleaseGearView();
+		if (request == 0 && playerId == 0)
+		{
+			GC_AdminActionLogger.Log(GetPlayerId(), "gear-view", context, "closed");
+			return;
+		}
+		GC_PlayerGearView view = new GC_PlayerGearView();
+		view.m_iPlayer = playerId;
+		view.m_sIdentity = identity;
+		view.m_iRequest = request;
+		view.m_Body = view.ResolveBody();
+		RplId bodyId = GC_GearEntityId(view.m_Body);
+		if (!m_bGC_GearAuditOpen || request <= 0 || !bodyId.IsValid() || !ChimeraCharacter.Cast(view.m_Body)
+			|| !view.m_Body.FindComponent(SCR_InventoryStorageManagerComponent) || !view.m_Body.FindComponent(SCR_CharacterInventoryStorageComponent))
+		{
+			GC_AdminActionLogger.Log(GetPlayerId(), "gear-view", context, "rejected-unavailable");
+			Rpc(GC_RpcDoPlayerGear, request, RplId.Invalid());
+			return;
+		}
+		m_GC_ServerGearView = view;
+		if (playerId != GetPlayerId())
+			view.Pin(this);
+		GetGame().GetCallqueue().CallLater(GC_CheckGearView, 1000, true);
+		GC_AdminActionLogger.Log(GetPlayerId(), "gear-view", context, "opened");
+		Rpc(GC_RpcDoPlayerGear, request, bodyId);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_ReleaseGearView()
+	{
+		GetGame().GetCallqueue().Remove(GC_CheckGearView);
+		if (m_GC_ServerGearView)
+			m_GC_ServerGearView.Release();
+		m_GC_ServerGearView = null;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_CheckGearView()
+	{
+		if (!m_GC_ServerGearView)
+			return;
+		int request = m_GC_ServerGearView.m_iRequest;
+		if (Replication.IsServer() && GetGame().GetPlayerManager().IsPlayerConnected(GetPlayerId())
+			&& SCR_Global.IsAdmin(GetPlayerId()) && GC_ResolveGearView(request))
+			return;
+		GC_ReleaseGearView();
+		Rpc(GC_RpcDoPlayerGear, request, RplId.Invalid());
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
+	protected void GC_RpcDoPlayerGear(int request, RplId bodyId)
+	{
+		if (request <= 0 || request != m_iGC_GearView || GetGame().GetPlayerController() != this || !GC_GearSession.IsAdmin(GetControlledEntity()))
+			return;
+		m_GC_GearBodyId = bodyId;
+		m_bGC_GearResolved = true;
+		if (!bodyId.IsValid())
+			m_iGC_GearView = -1;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	ChimeraCharacter GC_GetViewedCharacter()
+	{
+		if (!m_bGC_GearResolved || m_iGC_GearView <= 0)
+			return null;
+		return ChimeraCharacter.Cast(GC_GearEntity(m_GC_GearBodyId));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected IEntity GC_ResolveGearView(int request)
+	{
+		if (!m_bGC_GearAuditOpen || !m_GC_ServerGearView || request <= 0 || request != m_GC_ServerGearView.m_iRequest)
+			return null;
+		IEntity body = m_GC_ServerGearView.ResolveBody();
+		if (!body || body != m_GC_ServerGearView.m_Body || body.IsDeleted())
+			return null;
+		return body;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool GC_EditPlayerGear(IEntity item, BaseInventoryStorageComponent target, int slot, bool deleting = false)
+	{
+		if (!item || GC_IsGearPending() || !GC_GearSession.IsAdmin(GetControlledEntity()))
+			return false;
+		if (m_iGC_GearView != 0 && !GC_GetViewedCharacter())
+			return false;
+		InventoryItemComponent inventory = InventoryItemComponent.Cast(item.FindComponent(InventoryItemComponent));
+		if (!inventory || !inventory.GetParentSlot() || (!deleting && !target))
+			return false;
+		RplId sourceId = Replication.FindItemId(inventory.GetParentSlot().GetStorage());
+		RplId targetId = RplId.Invalid();
+		RplId otherId = RplId.Invalid();
+		if (target)
+		{
+			targetId = Replication.FindItemId(target);
+			if (!targetId.IsValid() || slot >= target.GetSlotsCount())
+				return false;
+			if (slot >= 0)
+				otherId = GC_GearEntityId(target.GetSlot(slot).GetAttachedEntity());
+		}
+		if (!sourceId.IsValid() || !GC_GearEntityId(item).IsValid())
+			return false;
+		m_bGC_GearPending = true;
+		m_iGC_GearRequestRevision = GC_GearSession.GetRevision();
+		RplId ownerId = GC_GearEntityId(GetControlledEntity());
+		if (GC_GearSession.s_bCrate)
+			ownerId = m_GC_GearCrate;
+		Rpc(GC_RpcAskEditGear, m_iGC_GearView, GC_GearEntityId(item), sourceId, targetId, slot, otherId, deleting, ownerId);
+		return true;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
+	protected void GC_RpcAskEditGear(int request, RplId itemId, RplId sourceId, RplId targetId, int slot, RplId otherId, bool deleting, RplId ownerId)
+	{
+		string context = string.Format("view=%1 item=%2 source=%3 destination=%4 slot=%5 delete=%6", request, itemId, sourceId, targetId, slot, deleting);
+		if (!GC_AuthorizeGear("gear-edit", context))
+		{
+			Rpc(GC_RpcDoGearResult, false, "Admin login required.");
+			return;
+		}
+		IEntity actor = GetControlledEntity();
+		IEntity body;
+		IEntity item = GC_GearEntity(itemId);
+		BaseInventoryStorageComponent source = BaseInventoryStorageComponent.Cast(Replication.FindItem(sourceId));
+		bool crate;
+		if (actor && ownerId.IsValid() && m_bGC_GearAuditOpen)
+		{
+			if (ownerId == GC_GearEntityId(actor))
+			{
+				if (request != 0)
+					body = GC_ResolveGearView(request);
+				else if (deleting && !m_GC_ServerGearView)
+					body = actor;
+			}
+			else if (request == 0 && deleting && ownerId == m_GC_ServerGearCrate && source)
+			{
+				IEntity container = GC_GearEntity(ownerId);
+				if (source == GC_GetGearCrateStorage(container) && vector.Distance(actor.GetOrigin(), container.GetOrigin()) <= 5)
+				{
+					body = actor;
+					crate = true;
+				}
+			}
+		}
+		SCR_InventoryStorageManagerComponent manager;
+		if (body)
+		{
+			context += " player=" + GetGame().GetPlayerManager().GetPlayerIdFromControlledEntity(body);
+			manager = SCR_InventoryStorageManagerComponent.Cast(body.FindComponent(SCR_InventoryStorageManagerComponent));
+		}
+		InventoryItemComponent inventory;
+		if (item)
+			inventory = InventoryItemComponent.Cast(item.FindComponent(InventoryItemComponent));
+		if (!manager || !source || !inventory || !inventory.GetParentSlot() || inventory.GetParentSlot().GetStorage() != source
+			|| (!crate && !manager.Contains(item)) || m_bGC_GearServerBusy || manager.IsInventoryLocked())
+		{
+			GC_AdminActionLogger.Log(GetPlayerId(), "gear-edit", context, "rejected-unavailable");
+			Rpc(GC_RpcDoGearResult, false, "Inventory changed or busy.");
+			return;
+		}
+
+		context += " item=" + GC_AdminGearAudit.Entity(item) + " from=" + GC_AdminGearAudit.Storage(source);
+		array<BaseInventoryStorageComponent> storages = {};
+		manager.GetStorages(storages);
+		BaseInventoryStorageComponent target;
+		IEntity other;
+		bool valid = (crate || storages.Contains(source)) && manager.CanRemoveItemFromStorage(item, source);
+		if (valid && !deleting)
+		{
+			target = BaseInventoryStorageComponent.Cast(Replication.FindItem(targetId));
+			if (target && storages.Contains(target) && slot == -1)
+				target = manager.FindActualStorageForItemResource(SCR_ResourceNameUtils.GetPrefabName(item), target);
+			valid = target && storages.Contains(target) && slot >= -1 && slot < target.GetSlotsCount();
+			if (valid && slot >= 0)
+				other = target.GetSlot(slot).GetAttachedEntity();
+			if (other)
+				valid = other != item && otherId.IsValid() && GC_GearEntityId(other) == otherId && manager.Contains(other) && manager.CanSwapItemStorages(item, other);
+			else
+				valid = valid && !otherId.IsValid() && manager.CanMoveItemToStorage(item, target, slot);
+		}
+		if (!valid)
+		{
+			GC_AdminActionLogger.Log(GetPlayerId(), "gear-edit", context, "rejected-incompatible-or-locked");
+			Rpc(GC_RpcDoGearResult, false, "Item locked or no compatible space.");
+			return;
+		}
+
+		GC_PlayerGearCallback callback = new GC_PlayerGearCallback();
+		callback.m_Controller = this;
+		callback.m_sContext = context + " to=" + GC_AdminGearAudit.Storage(target);
+		callback.m_iActor = GetPlayerId();
+		callback.m_sIdentity = SCR_PlayerIdentityUtils.GetPlayerIdentityId(GetPlayerId());
+		GC_AdminActionLogger.Log(GetPlayerId(), "gear-edit", callback.m_sContext, "accepted");
+		m_bGC_GearServerBusy = true;
+		bool accepted;
+		if (deleting)
+			accepted = manager.TryDeleteItem(item, callback);
+		else if (other)
+			accepted = manager.TrySwapItemStorages(item, other, callback);
+		else
+			accepted = manager.TryMoveItemToStorage(item, target, slot, callback);
+		if (!accepted)
+			callback.OnFailed();
 	}
 }
 

@@ -2,6 +2,9 @@
 //! Updates only generated evidence in the mission's registered native header.
 class GC_MissionMetadataConfig
 {
+	static const string HEADER_FOLDER = "Missions";
+	static const string LEGACY_HEADER_FOLDER = "Configs/Missions";
+
 	protected ref array<ResourceName> m_aHeaders = {};
 
 	//------------------------------------------------------------------------------------------------
@@ -16,7 +19,7 @@ class GC_MissionMetadataConfig
 			return null;
 		}
 		string mount = worldPath.Substring(0, mountEnd + 1);
-		array<string> folders = {"Missions", "Configs/Missions"};
+		array<string> folders = {HEADER_FOLDER, LEGACY_HEADER_FOLDER};
 		foreach (string folder : folders)
 		{
 			string absolute;

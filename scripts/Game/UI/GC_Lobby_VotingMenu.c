@@ -1,11 +1,15 @@
 class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 {
 	protected GC_LobbyPlayerController m_Controller;
+	protected int m_iClockSeconds = -1;
 	protected ref GC_LobbyMenuChat m_MenuChat;
 	protected ref array<SCR_ButtonBaseComponent> m_aCards = {};
+	protected ref array<SCR_ButtonTextComponent> m_aDetails = {};
 	protected ref array<string> m_aRendered = {};
 	protected ref GC_CountdownAudio m_VoteAudio = new GC_CountdownAudio();
 	protected SCR_ButtonTextComponent m_Continue;
+	protected static const ResourceName CASTLE_THUMBNAIL = "{EC0B73DC1409A326}UI/Textures/MissionLoadingScreens/CAH_Castle_UI.edds";
+	protected static const ResourceName COAST_THUMBNAIL = "{2771A4843EF492BF}UI/Textures/MissionLoadingScreens/CAH_BriarsCoast_UI.edds";
 
 	//------------------------------------------------------------------------------------------------
 	override void OnMenuOpen()
@@ -16,7 +20,10 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 		m_MenuChat.Start(this);
 		GC_HeaderComponent header = GC_HeaderComponent.Cast(GetRootWidget().FindAnyWidget("MenuBar").FindHandler(GC_HeaderComponent));
 		if (header)
+		{
 			header.SetActiveState(4);
+			header.UseVotingClock();
+		}
 		m_Continue = SCR_ButtonTextComponent.GetButtonText("VotingContinue", GetRootWidget());
 		m_Continue.SetText("#GC-Vote_Continue");
 		m_Continue.SetToggleable(false);
@@ -25,37 +32,57 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 		{
 			Widget card = GetGame().GetWorkspace().CreateWidgets("{E37A21004D950002}UI/layouts/Lobby_VoteCard.layout", GetRootWidget().FindAnyWidget("VotingCards"));
 			card.SetName("VoteCard" + i);
-			int column = i % 3;
-			int row = i / 3;
-			float x = column / 3.0;
-			float y = row * 0.52;
-			FrameSlot.SetAnchorMin(card, x, y);
-			FrameSlot.SetAnchorMax(card, x + 0.32, y + 0.48);
+			// Scale the 608 x 342 cards and 20-unit gaps together. Fixed offsets would change the ratio.
+			int left = (i % 3) * (608 + 20);
+			int top = (i / 3) * (342 + 20);
+			FrameSlot.SetAnchorMin(card, left / 1864.0, top / 772.0);
+			FrameSlot.SetAnchorMax(card, (left + 608) / 1864.0, (top + 342) / 772.0);
 			FrameSlot.SetOffsets(card, 0, 0, 0, 0);
 			SCR_ButtonBaseComponent button = SCR_ButtonBaseComponent.Cast(card.FindHandler(SCR_ButtonBaseComponent));
 			button.m_OnClicked.Insert(OnCard);
 			m_aCards.Insert(button);
+			SCR_ButtonTextComponent details = SCR_ButtonTextComponent.GetButtonText("DetailsButton", card);
+			details.SetToggleable(false);
+			details.m_OnClicked.Insert(OnDetails);
+			m_aDetails.Insert(details);
 			m_aRendered.Insert("");
 		}
 		if (m_Controller)
 			m_Controller.m_GC_OnVoteChanged.Insert(Refresh);
 		Refresh();
-		Poll();
-		GetGame().GetCallqueue().CallLater(Poll, 1000, true);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void Poll()
-	{
-		if (m_Controller)
-			m_Controller.GC_RequestVoteState();
 	}
 
 	//------------------------------------------------------------------------------------------------
 	protected void OnCard(SCR_ButtonBaseComponent button)
 	{
-		if (m_Controller)
+		if (m_Controller && !button.GetRootWidget().FindAnyWidget("DescriptionScroll").IsVisible())
 			m_Controller.GC_VoteForMission(m_aCards.Find(button));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnDetails(SCR_ButtonBaseComponent button)
+	{
+		int index = m_aDetails.Find(SCR_ButtonTextComponent.Cast(button));
+		Widget card = m_aCards[index].GetRootWidget();
+		ShowDetails(card, !card.FindAnyWidget("DescriptionScroll").IsVisible());
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void ShowDetails(Widget card, bool show)
+	{
+		card.FindAnyWidget("ThumbnailFrame").SetVisible(!show);
+		card.FindAnyWidget("History").SetVisible(!show);
+		card.FindAnyWidget("Tags").SetVisible(!show);
+		card.FindAnyWidget("DescriptionScroll").SetVisible(show);
+		SCR_ButtonTextComponent button = SCR_ButtonTextComponent.GetButtonText("DetailsButton", card);
+		if (show)
+		{
+			button.SetText("#GC-Vote_Preview");
+			GetGame().GetCallqueue().Remove(ResizeDescriptions);
+			GetGame().GetCallqueue().CallLater(ResizeDescriptions, 0);
+		}
+		else
+			button.SetText("#GC-Vote_Details");
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -70,18 +97,31 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 	{
 		if (!m_Controller)
 			return;
-		int seconds = m_Controller.m_iGC_VoteSeconds;
+		int seconds = m_Controller.GC_VoteSeconds();
+		RefreshClock(seconds);
+		RefreshCards(seconds);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void RefreshClock(int seconds)
+	{
+		m_iClockSeconds = seconds;
 		int minutes = seconds / 60;
 		int remainder = seconds % 60;
 		string clock = string.Format(WidgetManager.Translate("#GC-Vote_Clock"), minutes, remainder.ToString(2));
 		if (m_Controller.m_bGC_VoteClosed)
 			clock = "#GC-Vote_Closed";
-		TextWidget clockWidget = TextWidget.Cast(GetRootWidget().FindAnyWidget("VotingClock"));
+		TextWidget clockWidget = TextWidget.Cast(GetRootWidget().FindAnyWidget("PhaseElapsed"));
 		clockWidget.SetText(clock);
 		if (GetGame().GetMenuManager().GetTopMenu() == this)
 			m_VoteAudio.Update(clockWidget, seconds);
 		else
 			m_VoteAudio.Reset();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void RefreshCards(int seconds)
+	{
 		string status = m_Controller.m_sGC_VoteStatus;
 		if (!m_Controller.m_aGC_VoteCards.IsEmpty() && !m_Controller.m_bGC_VoteClosed)
 			status = string.Empty;
@@ -98,7 +138,7 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 			if (row != m_aRendered[i])
 			{
 				m_aRendered[i] = row;
-				RenderCard(card, row);
+				RenderCard(card, row, i);
 			}
 			bool selected = m_Controller.m_iGC_VoteSelected == i;
 			m_aCards[i].SetToggleable(true);
@@ -131,12 +171,14 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void RenderCard(Widget card, string row)
+	protected void RenderCard(Widget card, string row, int slot)
 	{
 		JsonLoadContext json = new JsonLoadContext(false);
 		if (!json.LoadFromString(row))
 			return;
-		string name, description, tags, thumbnail, plays, lastPlayed;
+		string name, description, tags, thumbnail, plays, lastPlayed, author, mods;
+		json.ReadValue("author", author);
+		bool categorized = json.ReadValue("mods", mods);
 		json.ReadValue("name", name);
 		json.ReadValue("description", description);
 		json.ReadValue("tags", tags);
@@ -145,31 +187,70 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 		json.ReadValue("lastPlayed", lastPlayed);
 		int maxPlayers, minPlayers;
 		if (json.ReadValue("maxPlayers", maxPlayers) && json.ReadValue("minPlayers", minPlayers)
-			&& maxPlayers > 0 && minPlayers > 0 && minPlayers <= maxPlayers)
-			name = string.Format("%1 (%2-%3)", name, maxPlayers, minPlayers);
+			&& maxPlayers > 0 && minPlayers > 0 && minPlayers <= maxPlayers && !name.Contains("("))
+			name = string.Format("%1 (%2-%3)", name, minPlayers, maxPlayers);
 		if (lastPlayed == "Never played")
 			lastPlayed = WidgetManager.Translate("#GC-Vote_Never");
+		else if (lastPlayed.IndexOf(" ") == 10)
+			lastPlayed = lastPlayed.Substring(0, 10);
 		TextWidget.Cast(card.FindAnyWidget("MissionName")).SetText(name);
-		TextWidget.Cast(card.FindAnyWidget("Description")).SetText(description);
-		Widget tagList = card.FindAnyWidget("Tags");
-		SCR_WidgetHelper.RemoveAllChildren(tagList);
 		array<string> labels = {};
 		tags.Split(" · ", labels, true);
+		if (!categorized)
+		{
+			// Legacy search tags mix mission labels and dependencies.
+			if (!tags.IsEmpty())
+				description += "\n\n" + tags;
+			labels.Clear();
+		}
+		if (!author.IsEmpty())
+			description = string.Format(WidgetManager.Translate("#GC-Vote_Author"), author) + "\n\n" + description;
+		if (!mods.IsEmpty())
+			description += "\n\n" + WidgetManager.Translate("#GC-Loadout_RequiredMods") + "\n" + mods;
+		TextWidget.Cast(card.FindAnyWidget("Description")).SetText(description);
+		card.FindAnyWidget("DetailsButton").SetVisible(!description.IsEmpty());
+		ShowDetails(card, false);
+		Widget tagList = card.FindAnyWidget("Tags");
+		SCR_WidgetHelper.RemoveAllChildren(tagList);
+		GetRootWidget().Update();
+		float width, height;
+		tagList.GetScreenSize(width, height);
+		float remaining = GetGame().GetWorkspace().DPIUnscale(width);
+		int shown;
 		foreach (string label : labels)
 		{
+			if (label.Length() > 18 || label.Contains("…") || label.StartsWith("#"))
+				continue;
 			Widget tag = GetGame().GetWorkspace().CreateWidgets("{E37A21004D950003}UI/layouts/Lobby_VoteTag.layout", tagList);
-			TextWidget.Cast(tag.FindAnyWidget("Label")).SetText(label);
+			TextWidget text = TextWidget.Cast(tag.FindAnyWidget("Label"));
+			text.SetText(label);
+			text.GetTextSize(width, height);
+			// Include the tag layout's horizontal padding and gap.
+			if (width + 28 > remaining)
+			{
+				tag.RemoveFromHierarchy();
+				continue;
+			}
+			remaining -= width + 28;
+			shown++;
+			if (shown >= 3)
+				break;
 		}
 		TextWidget.Cast(card.FindAnyWidget("History")).SetText(string.Format(WidgetManager.Translate("#GC-Vote_History"), plays) + "\n" + lastPlayed);
-		bool hasImage;
-		if (!thumbnail.IsEmpty())
-			hasImage = ImageWidget.Cast(card.FindAnyWidget("Thumbnail")).LoadImageTexture(0, thumbnail);
+		ImageWidget preview = ImageWidget.Cast(card.FindAnyWidget("Thumbnail"));
+		thumbnail.TrimInPlace();
+		bool hasImage = !thumbnail.IsEmpty() && preview.LoadImageTexture(0, thumbnail);
+		if (!hasImage)
+		{
+			// The three-column grid alternates across both rows. Keep each fallback tied to its slot.
+			ResourceName fallback = COAST_THUMBNAIL;
+			if (slot % 2 == 1)
+				fallback = CASTLE_THUMBNAIL;
+			hasImage = preview.LoadImageTexture(0, fallback);
+		}
 		if (hasImage)
-			SCR_WidgetHelper.ResizeToImage(ImageWidget.Cast(card.FindAnyWidget("Thumbnail")));
-		card.FindAnyWidget("Thumbnail").SetVisible(hasImage);
-		card.FindAnyWidget("NoThumbnail").SetVisible(!hasImage);
-		GetGame().GetCallqueue().Remove(ResizeDescriptions);
-		GetGame().GetCallqueue().CallLater(ResizeDescriptions, 0);
+			SCR_WidgetHelper.ResizeToImage(preview);
+		preview.SetVisible(hasImage);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -179,6 +260,8 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 		foreach (SCR_ButtonBaseComponent button : m_aCards)
 		{
 			Widget card = button.GetRootWidget();
+			if (!card.FindAnyWidget("DescriptionScroll").IsVisible())
+				continue;
 			float width, height;
 			TextWidget.Cast(card.FindAnyWidget("Description")).GetTextSize(width, height);
 			SizeLayoutWidget.Cast(card.FindAnyWidget("DescriptionSize")).SetHeightOverride(height + 4);
@@ -189,6 +272,16 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 	override void OnMenuUpdate(float tDelta)
 	{
 		super.OnMenuUpdate(tDelta);
+		if (m_Controller && !m_Controller.m_bGC_VoteClosed)
+		{
+			int seconds = m_Controller.GC_VoteSeconds();
+			if (seconds != m_iClockSeconds)
+			{
+				RefreshClock(seconds);
+				if (seconds == 0)
+					RefreshCards(seconds);
+			}
+		}
 		if (m_MenuChat)
 			m_MenuChat.Update(tDelta);
 	}
@@ -196,7 +289,6 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 	//------------------------------------------------------------------------------------------------
 	override void OnMenuClose()
 	{
-		GetGame().GetCallqueue().Remove(Poll);
 		GetGame().GetCallqueue().Remove(ResizeDescriptions);
 		if (m_Controller)
 			m_Controller.m_GC_OnVoteChanged.Remove(Refresh);
@@ -204,6 +296,8 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 			m_MenuChat.Stop();
 		foreach (SCR_ButtonBaseComponent card : m_aCards)
 			card.m_OnClicked.Remove(OnCard);
+		foreach (SCR_ButtonTextComponent details : m_aDetails)
+			details.m_OnClicked.Remove(OnDetails);
 		m_Continue.m_OnClicked.Remove(OnContinue);
 		super.OnMenuClose();
 	}

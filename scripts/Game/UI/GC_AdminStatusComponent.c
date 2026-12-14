@@ -1,4 +1,4 @@
-//! Owner-only server samples. No collection or UI timer while the tab is hidden.
+//! The server keeps history. Only the visible admin tab polls for updates.
 class GC_AdminStatusComponent : SCR_ScriptedWidgetComponent
 {
 	protected GC_LobbyPlayerController m_Controller;
@@ -7,7 +7,7 @@ class GC_AdminStatusComponent : SCR_ScriptedWidgetComponent
 	protected bool m_bActive;
 	protected int m_iRequest = -1;
 	protected int m_iReceivedAt;
-	protected int m_iGraphSampleAt = -5000;
+	protected int m_iHistoryRevision;
 	protected int m_iRequestedAt;
 	protected bool m_bPending;
 	protected ref array<int> m_aFPS = {};
@@ -44,10 +44,7 @@ class GC_AdminStatusComponent : SCR_ScriptedWidgetComponent
 		m_bPending = false;
 		if (active)
 		{
-			if (!m_iReceivedAt)
-				ClearValues("Waiting for server...");
-			else
-				GetGame().GetCallqueue().CallLater(DrawGraph, 0);
+			ClearValues("Waiting for server...");
 			Poll();
 			if (m_bActive)
 				GetGame().GetCallqueue().CallLater(Poll, 1000, true);
@@ -65,6 +62,9 @@ class GC_AdminStatusComponent : SCR_ScriptedWidgetComponent
 	//------------------------------------------------------------------------------------------------
 	protected void ClearValues(string status)
 	{
+		m_iHistoryRevision = 0;
+		m_iReceivedAt = 0;
+		m_aFPS = {};
 		SetText("StatusPlayers", "—");
 		SetText("StatusAdmins", "—");
 		SetText("StatusFPS", "—");
@@ -93,7 +93,7 @@ class GC_AdminStatusComponent : SCR_ScriptedWidgetComponent
 		m_iRequestedAt = now;
 		m_bPending = true;
 		m_iRequest = m_Controller.ReserveAdminActionRequest();
-		m_Controller.GC_RequestServerStatus(m_iRequest);
+		m_Controller.GC_RequestServerStatus(m_iRequest, m_iHistoryRevision);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -113,7 +113,8 @@ class GC_AdminStatusComponent : SCR_ScriptedWidgetComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void OnSample(int requestId, int players, int admins, int fps, int uptime, int activeAI)
+	protected void OnSample(int requestId, int players, int admins, int fps, int uptime, int activeAI,
+		int revision, array<int> history)
 	{
 		if (!m_bActive || requestId != m_iRequest)
 			return;
@@ -134,16 +135,12 @@ class GC_AdminStatusComponent : SCR_ScriptedWidgetComponent
 			ai = activeAI.ToString();
 		SetText("StatusAI", ai);
 		SetText("StatusFeedback", "");
-		// Metrics refresh every second; history records only one sample per five seconds.
-		if (!m_aFPS.IsEmpty() && m_iReceivedAt - m_iGraphSampleAt < 5000)
+		if (revision == m_iHistoryRevision)
 			return;
-		m_iGraphSampleAt = m_iReceivedAt;
-		if (m_aFPS.Count() >= 60)
-			m_aFPS.RemoveOrdered(0);
-		m_aFPS.Insert(fps);
-		// Defer once so the first sample uses the newly visible panel's resolved size.
+		m_iHistoryRevision = revision;
+		m_aFPS = history;
 		GetGame().GetCallqueue().Remove(DrawGraph);
-		GetGame().GetCallqueue().CallLater(DrawGraph, 0);
+		DrawGraph();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -158,12 +155,22 @@ class GC_AdminStatusComponent : SCR_ScriptedWidgetComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void DrawGraph()
+	protected void DrawGraph(int retries = 3)
 	{
+		if (!m_bActive || m_aFPS.IsEmpty())
+			return;
+
+		// A listen server can reply before the newly opened menu has been laid out.
+		if (m_aCommands.IsEmpty())
+			m_wRoot.Update();
 		float width, height;
 		m_Canvas.GetScreenSize(width, height);
-		if (width <= 0 || height <= 0 || m_aFPS.IsEmpty())
+		if (width <= 0 || height <= 0)
+		{
+			if (retries > 0)
+				GetGame().GetCallqueue().CallLater(DrawGraph, 50, false, retries - 1);
 			return;
+		}
 		m_aCommands = {};
 		int ceiling = 30;
 		foreach (int value : m_aFPS)
@@ -179,11 +186,11 @@ class GC_AdminStatusComponent : SCR_ScriptedWidgetComponent
 		}
 		for (int point; point < m_aFPS.Count(); point++)
 		{
-			float x = point / 59.0 * (width - 4) + 2;
+			float x = GraphX(point, width);
 			float y = (1 - m_aFPS[point] / (float)ceiling) * (height - 4) + 2;
 			if (point > 0)
 			{
-				float previousX = (point - 1) / 59.0 * (width - 4) + 2;
+				float previousX = GraphX(point - 1, width);
 				float previousY = (1 - m_aFPS[point - 1] / (float)ceiling) * (height - 4) + 2;
 				AddLine(previousX, previousY, x, y, ARGB(255, 242, 186, 77), 2);
 			}
@@ -194,10 +201,17 @@ class GC_AdminStatusComponent : SCR_ScriptedWidgetComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	protected float GraphX(int index, float width)
+	{
+		float intervals = GC_LobbyManager.STATUS_FPS_CAPACITY - 1;
+		return index / intervals * (width - 4) + 2;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void AddAreaSegment(int index, float width, float height, float ceiling)
 	{
-		float x0 = (index - 1) / 59.0 * (width - 4) + 2;
-		float x1 = index / 59.0 * (width - 4) + 2;
+		float x0 = GraphX(index - 1, width);
+		float x1 = GraphX(index, width);
 		float y0 = (1 - m_aFPS[index - 1] / ceiling) * (height - 4) + 2;
 		float y1 = (1 - m_aFPS[index] / ceiling) * (height - 4) + 2;
 		PolygonDrawCommand fill = new PolygonDrawCommand();

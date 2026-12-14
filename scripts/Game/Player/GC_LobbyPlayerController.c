@@ -144,6 +144,9 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	//! Release owned local state before the world changes, not only on destruction.
 	void ShutdownLobbyPresentation()
 	{
+		GC_BindEligibilityLife(null);
+		GetGame().GetCallqueue().Remove(GC_RefreshBodyEligibility);
+		GC_LobbyPlayerController.Cast(this).GC_CloseWelcome();
 		GC_LobbyPlayerController.Cast(this).GC_StopRadioListening();
 		m_aAdminMessages.Clear();
 		if (GetGame().GetPlayerController() == this)
@@ -355,16 +358,45 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	{
 		if (receiver && receiver.IsMuted())
 			return;
+		if (GC_SpectatorReceiveVoNComponent.Cast(m_LobbyObservedVoice))
+			UpdateLobbyVoiceGain(playerId, receiver, frequency);
 		m_OnVoiceActivity.Invoke(playerId, IsLobbyAdminTransceiver(receiver) && SCR_Global.IsAdmin(playerId), true);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void UpdateLobbyVoiceGain(int playerId, BaseTransceiver receiver, int frequency)
+	{
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (!manager || GetGame().GetPlayerController() != this)
+			return;
+		IEntity sender = GetGame().GetPlayerManager().GetPlayerControlledEntity(playerId);
+		if (!sender)
+			return;
+		GC_LobbySpectatorBodyComponent spectator = GC_LobbySpectatorBodyComponent.Cast(sender.FindComponent(GC_LobbySpectatorBodyComponent));
+		if (!spectator)
+			return;
+
+		int slot = -1;
+		if (frequency == m_iLobbyChatFrequency && IsLobbyTransceiver(receiver, GC_LobbyRadio.CHAT))
+			slot = GC_LobbyRadio.CHAT;
+		else if (frequency == m_iLobbyFactionFrequency && IsLobbyTransceiver(receiver, GC_LobbyRadio.FACTION))
+			slot = GC_LobbyRadio.FACTION;
+		spectator.SetLobbyVoiceLowered(slot >= 0 && manager.ShouldLowerLobbyVoice(playerId, GetPlayerId(), slot));
 	}
 
 	//------------------------------------------------------------------------------------------------
 	protected bool IsLobbyAdminTransceiver(BaseTransceiver transceiver)
 	{
+		return IsLobbyTransceiver(transceiver, GC_LobbyRadio.ADMIN);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected bool IsLobbyTransceiver(BaseTransceiver transceiver, int slot)
+	{
 		if (!transceiver)
 			return false;
 		BaseRadioComponent radio = transceiver.GetRadio();
-		if (!radio || radio.TransceiversCount() <= GC_LobbyRadio.ADMIN || radio.GetTransceiver(GC_LobbyRadio.ADMIN) != transceiver)
+		if (!radio || radio.TransceiversCount() <= slot || radio.GetTransceiver(slot) != transceiver)
 			return false;
 		IEntity owner = radio.GetOwner();
 		return owner && owner.GetPrefabData() && owner.GetPrefabData().GetPrefabName() == GC_LobbyRadio.PREFAB;
@@ -387,6 +419,9 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		if (!GC_LobbyGameMode.GetGameMode() || GetGame().GetPlayerController() != this || !body)
 			return;
 		if (slot != GC_LobbyRadio.ADMIN && !body.FindComponent(GC_LobbySpectatorBodyComponent))
+			return;
+		// A second PTT key must not retune a held admin announcement.
+		if (m_bLobbyVoiceHeld && m_iLobbyVoiceSlot == GC_LobbyRadio.ADMIN)
 			return;
 		StopLobbyVoice();
 		m_iLobbyVoiceSlot = slot;
@@ -438,6 +473,11 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		if (slot == GC_LobbyRadio.ADMIN)
 		{
 			string outcome = "rejected-not-logged-in";
+			if (allowed && spectator && !manager.CanTransmitLobbyVoice(GetPlayerId(), slot))
+			{
+				allowed = false;
+				outcome = "rejected-voice-blocked";
+			}
 			if (allowed)
 				outcome = "authorized";
 			GC_AdminActionLogger.Log(GetPlayerId(), "voice-broadcast", "all-players", outcome);
@@ -454,8 +494,13 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		if (!GC_LobbyGameMode.GetGameMode() || GetGame().GetPlayerController() != this)
 			return;
 
-		if (!allowed || !m_bLobbyVoiceHeld || request != m_iLobbyVoiceRequest || slot != m_iLobbyVoiceSlot)
+		if (!m_bLobbyVoiceHeld || request != m_iLobbyVoiceRequest || slot != m_iLobbyVoiceSlot)
 			return;
+		if (!allowed)
+		{
+			StopLobbyVoice();
+			return;
+		}
 		IEntity body = GetControlledEntity();
 		BaseRadioComponent radio = GC_LobbyRadio.FindRadio(body);
 		if (!body || !radio || radio.TransceiversCount() < 3 || !radio.IsPowered())
@@ -625,7 +670,7 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	protected void RpcDo_SlotLotteryResult(string result)
 	{
 		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this && result != "started")
-			ShowLocalFrameworkMessage("Slot lottery", result);
+			SCR_ChatPanelManager.GetInstance().GC_ShowLotteryMessage(result);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -766,6 +811,27 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	{
 		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)
 			m_OnSlotReservationResult.Invoke(requestId, outcome, output, currentClaim);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void RequestAdminCommander(string key, int slotId, UUID claim, int playerId, UUID identity)
+	{
+		if (!GC_LobbyManager.GetManager() || GetGame().GetPlayerController() != this)
+			return;
+
+		m_iAdminActionRequestId++;
+		Rpc(RpcAsk_AdminCommander, key, slotId, claim, playerId, identity, m_iAdminActionRequestId);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
+	protected void RpcAsk_AdminCommander(string key, int slotId, string claim, int playerId, string identity, int requestId)
+	{
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (manager)
+			Rpc(RpcDo_AdminActionResult, manager.ExecuteAdminCommander(GetPlayerId(), key, slotId, claim, playerId, identity), requestId);
+		else
+			GC_AdminActionLogger.Log(GetPlayerId(), "make-co", string.Format("faction=%1 slot=%2 player=%3", key, slotId, playerId), "rejected-inactive-mode");
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -1322,6 +1388,22 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
+	void RequestPlayerVoicePull(int targetId, UUID expectedIdentity)
+	{
+		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)
+			Rpc(RpcAsk_PlayerVoicePull, targetId, expectedIdentity);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
+	protected void RpcAsk_PlayerVoicePull(int targetId, string expectedIdentity)
+	{
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (manager && !manager.PullPlayerVoice(GetPlayerId(), targetId, expectedIdentity))
+			Rpc(RpcDo_FactionVoicePullRejected);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void RequestFactionVoicePull(FactionKey factionKey, GC_VoiceChannelType channelType, RplId groupId, UUID personalOwner, bool leadersOnly)
 	{
 		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)
@@ -1710,24 +1792,28 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void RequestFactionReadiness(string factionKey, int slotId, int revision, bool ready)
+	void RequestFactionReadiness(string factionKey, int slotId, int revision, bool ready,
+		SCR_EGameModeState phase = SCR_EGameModeState.BRIEFING)
 	{
-		if (!GC_LobbyManager.GetManager() || GetGame().GetPlayerController() != this || m_bFactionReadinessPending)
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (!manager || GetGame().GetPlayerController() != this || m_bFactionReadinessPending)
 			return;
+		int clickedAtMs = Math.Round(manager.GetPhaseElapsedTime() * 1000);
 		m_bFactionReadinessPending = true;
 		m_sFactionReadinessError = string.Empty;
 		m_OnFactionReadinessResult.Invoke(string.Empty);
-		Rpc(RpcAsk_FactionReadiness, factionKey, slotId, revision, ready);
+		Rpc(RpcAsk_FactionReadiness, factionKey, slotId, revision, ready, phase, clickedAtMs);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
-	protected void RpcAsk_FactionReadiness(string factionKey, int slotId, int revision, bool ready)
+	protected void RpcAsk_FactionReadiness(string factionKey, int slotId, int revision, bool ready,
+		SCR_EGameModeState phase, int clickedAtMs)
 	{
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
 		string error = "Readiness is unavailable.";
 		if (manager)
-			error = manager.SetFactionReady(GetPlayerId(), factionKey, slotId, revision, ready);
+			error = manager.SetFactionReady(GetPlayerId(), factionKey, slotId, revision, ready, phase, clickedAtMs);
 		Rpc(RpcDo_FactionReadinessResult, error);
 	}
 
@@ -2128,7 +2214,8 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		if (!entity)
 			return false;
 
-		SetInitialMainEntity(entity);
+		if (GetControlledEntity() != entity)
+			SetInitialMainEntity(entity);
 		if (GetControlledEntity() != entity)
 		{
 			PrintFormat("GC | Lifecycle | controller assignment failed: player=%1 entity=%2", GetPlayerId(), entity, level: LogLevel.WARNING);
@@ -2309,10 +2396,69 @@ class GC_LobbyPlayerController : SCR_PlayerController
 
 		// Possession has succeeded on authority. Return the owner to gameplay
 		// only in the active match; lobby and briefing remain browsable.
-		if (!remainsSpectator && mode.GetState() == SCR_EGameModeState.GAME)
-			GetGame().GetMenuManager().CloseMenuByPreset(ChimeraMenuPreset.GC_Lobby_SlottingMenu);
+		if (!remainsSpectator)
+			CloseRosterAfterPossession(mode);
 	}
 
+	//------------------------------------------------------------------------------------------------
+	protected void CloseRosterAfterPossession(GC_LobbyGameMode mode)
+	{
+		if (!mode || mode.GetState() != SCR_EGameModeState.GAME || GetGame().GetPlayerController() != this)
+			return;
+
+		MenuManager menus = GetGame().GetMenuManager();
+		if (!menus)
+			return;
+		GC_Lobby_SlottingMenu roster = GC_Lobby_SlottingMenu.Cast(menus.FindMenuByPreset(ChimeraMenuPreset.GC_Lobby_SlottingMenu));
+		if (roster && !roster.IsJoinSelection())
+			roster.Close();
+	}
+
+	protected SCR_CharacterControllerComponent m_GC_EligibilityLife;
+
+	protected void GC_BindEligibilityLife(IEntity body)
+	{
+		if (m_GC_EligibilityLife)
+			m_GC_EligibilityLife.m_OnLifeStateChanged.Remove(GC_EligibilityLifeChanged);
+		m_GC_EligibilityLife = null;
+		if (body)
+			m_GC_EligibilityLife = SCR_CharacterControllerComponent.Cast(body.FindComponent(SCR_CharacterControllerComponent));
+		if (m_GC_EligibilityLife)
+			m_GC_EligibilityLife.m_OnLifeStateChanged.Insert(GC_EligibilityLifeChanged);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_EligibilityLifeChanged(ECharacterLifeState previousState, ECharacterLifeState newState, bool isJIP, SCR_CharacterControllerComponent controller)
+	{
+		if (controller != m_GC_EligibilityLife)
+			return;
+		GC_MissionStatsComponent stats = GC_MissionStatsComponent.GetInstance();
+		if (stats)
+			stats.RefreshMovement(GetPlayerId());
+		GC_QueueBodyEligibility();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void GC_QueueBodyEligibility()
+	{
+		GetGame().GetCallqueue().Remove(GC_RefreshBodyEligibility);
+		GetGame().GetCallqueue().CallLater(GC_RefreshBodyEligibility, 0);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_RefreshBodyEligibility()
+	{
+		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
+		if (!mode || !Replication.IsServer() || GetGame().GetPlayerManager().GetPlayerController(GetPlayerId()) != this)
+			return;
+		if (mode.GetJip())
+			mode.GetJip().Refresh(GetPlayerId());
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (manager && GC_LobbyPlayerController.Cast(this).GC_AreAdminControlsFrozen())
+			manager.GC_QueueFrozenBodies();
+	}
+
+	//------------------------------------------------------------------------------------------------
 	override void OnControlledEntityChanged(IEntity from, IEntity to)
 	{
 		// A new character starts a new life; null and spectator transfers retain
@@ -2327,6 +2473,11 @@ class GC_LobbyPlayerController : SCR_PlayerController
 			oldLobbyRadio.SetPower(false);
 		StopKilledFromTracking(true);
 		super.OnControlledEntityChanged(from, to);
+		if (Replication.IsServer() && GC_LobbyGameMode.GetGameMode())
+		{
+			GC_BindEligibilityLife(to);
+			GC_QueueBodyEligibility();
+		}
 		GC_MissionStatsComponent stats = GC_MissionStatsComponent.GetInstance();
 		if (stats && Replication.IsServer())
 			stats.OnPlayerCharacterChanged(GetPlayerId(), to);
@@ -2350,6 +2501,8 @@ class GC_LobbyPlayerController : SCR_PlayerController
 
 		BindLobbyVoiceActivity(to);
 		UpdateLocalLifeStateAudio();
+		if (to && !to.FindComponent(GC_LobbySpectatorBodyComponent))
+			CloseRosterAfterPossession(GC_LobbyGameMode.GetGameMode());
 
 		AttachEditorManager();
 		ReconcileSpectatorPresentation();
@@ -2756,6 +2909,11 @@ class GC_LobbyPlayerController : SCR_PlayerController
 
 		MenuManager menuManager = GetGame().GetMenuManager();
 		if (!menuManager)
+			return;
+
+		// Game navigation restores the spectator HUD once the roster is closed.
+		GC_Lobby_SlottingMenu roster = GC_Lobby_SlottingMenu.Cast(menuManager.FindMenuByPreset(ChimeraMenuPreset.GC_Lobby_SlottingMenu));
+		if (roster && roster.IsJoinSelection())
 			return;
 
 		m_SpectatorMenu = menuManager.OpenMenu(ChimeraMenuPreset.GC_Lobby_SpectatorMenu, 0, true);

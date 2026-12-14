@@ -219,6 +219,7 @@ FrameWidgetClass {
    components {
     GC_SlideOutComponent "{6A58000000000003}" {
      m_iAnimationDurationMs 250
+     m_bPersistentHandle 1
     }
    }
    {

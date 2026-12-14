@@ -4,6 +4,8 @@ class GC_BriefingMapFocusController
 	protected static const float PAN_DURATION = 0.4;
 	protected static const float ZOOM_DURATION = 0.7;
 	protected static const float TARGET_SCREEN_FRACTION = 0.34;
+	protected static const float CENTER_TOLERANCE = 0.05;
+	protected static const float ZOOM_TOLERANCE = 0.05;
 
 	protected SCR_MapEntity m_MarkerFocusMap;
 	protected vector m_vMarkerFocusWorld;
@@ -12,6 +14,11 @@ class GC_BriefingMapFocusController
 
 	void Focus(string markerName, GC_LobbyManager lobbyManager)
 	{
+		// We own the first pan. ZoomPanSmooth owns the remaining movement.
+		SCR_MapEntity mapEntity = SCR_MapEntity.GetMapInstance();
+		if (m_MarkerFocusMap || (mapEntity && mapEntity.IsZooming()))
+			return;
+
 	    PlayerController playerController = GetGame().GetPlayerController();
 	    if (!lobbyManager || !playerController)
 	    {
@@ -36,7 +43,6 @@ class GC_BriefingMapFocusController
 	        return;
 	    }
 
-	    SCR_MapEntity mapEntity = SCR_MapEntity.GetMapInstance();
 	    if (!mapEntity || !mapEntity.IsOpen())
 	    {
 	        PrintFormat("GC | Briefing marker focus failed: map is not open for marker '%1'", markerName, level: LogLevel.WARNING);
@@ -108,16 +114,33 @@ class GC_BriefingMapFocusController
 
 	    vector markerPosition = focusMarker.GetWorldPosition();
 
+		// Compare the rendered position, so a small drift or pixel rounding
+		// doesn't restart the animation and dragging away still allows refocus.
+		int screenX;
+		int screenY;
+		mapEntity.WorldToScreen(markerPosition[0], markerPosition[2], screenX, screenY, true);
+		float offsetX = screenX - mapWidth * 0.5;
+		float offsetY = screenY - mapHeight * 0.5;
+		float radius = mapShortSide * CENTER_TOLERANCE;
+		if (offsetX * offsetX + offsetY * offsetY <= radius * radius)
+		{
+			if (Math.AbsFloat(targetZoom - currentZoom) > currentZoom * ZOOM_TOLERANCE)
+				mapEntity.ZoomPanSmooth(targetZoom, markerPosition[0], markerPosition[2], ZOOM_DURATION);
+
+			return;
+		}
+
 	    int currentPanX;
 	    int currentPanY;
 	    mapEntity.WorldToScreen(markerPosition[0], markerPosition[2], currentPanX, currentPanY, false);
 
-	    Cancel();
 	    m_MarkerFocusMap = mapEntity;
 	    m_fMarkerFocusZoom = targetZoom;
 	    m_vMarkerFocusWorld = markerPosition;
 	    m_sMarkerFocusName = markerName;
 	    SCR_MapEntity.GetOnMapPanEnd().Insert(OnMarkerFocusPanComplete);
+		// PanSmooth can reject a request during map initialization without an end event.
+		GetGame().GetCallqueue().CallLater(Cancel, PAN_DURATION * 2000, false);
 	    mapEntity.PanSmooth(currentPanX, currentPanY, PAN_DURATION);
 	}
 
@@ -171,6 +194,7 @@ class GC_BriefingMapFocusController
 
 	void Cancel()
 	{
+		GetGame().GetCallqueue().Remove(Cancel);
 	    SCR_MapEntity.GetOnMapPanEnd().Remove(OnMarkerFocusPanComplete);
 	    m_MarkerFocusMap = null;
 	    m_vMarkerFocusWorld = vector.Zero;

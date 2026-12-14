@@ -5,23 +5,38 @@ enum GC_EJipMode
 	DISABLED
 }
 
-//! Mission-lifetime account record. Never keyed by a slot or a reusable player ID.
+//! Mission history belongs to one account and one slot. Connection IDs are delivery-only.
 class GC_JipPlayer
 {
-	bool m_bEligible;
-	bool m_bOffered;
+	int m_iSlot;
+	WorldTimestamp m_Deadline;
 	bool m_bConsumed;
 	bool m_bPending;
+	bool m_bSubmitted;
+	bool m_bAutoAttempted;
 	RplId m_Character = RplId.Invalid();
+	GC_EJipMode m_eOfferedMode;
+	int m_iOffer;
+
+	bool m_bExpiryQueued;
+
+	void Expire(GC_JipSystem system, int playerId)
+	{
+		m_bExpiryQueued = false;
+		if (system)
+			system.Refresh(playerId);
+	}
 }
 
-//! All policy, membership, destination selection and completion checks run on authority.
 class GC_JipSystem
 {
+	static const int WINDOW_SECONDS = 60;
+	static const int INITIAL_DEPLOYMENT_SECONDS = 120;
+	static const float MIN_TARGET_DISTANCE_SQ = 30 * 30;
 	protected GC_LobbyGameMode m_Mode;
-	protected ref map<string, ref GC_JipPlayer> m_mPlayers = new map<string, ref GC_JipPlayer>();
-	protected ref map<int, float> m_mConnections = new map<int, float>();
-	static const float MINIMUM_JOIN_SECONDS = 120;
+	protected ref map<string, ref GC_JipPlayer> m_mHistory = new map<string, ref GC_JipPlayer>();
+	protected ref map<int, GC_JipPlayer> m_mOffers = new map<int, GC_JipPlayer>();
+	protected int m_iNextOffer;
 
 	//------------------------------------------------------------------------------------------------
 	static bool IsValidMode(int mode)
@@ -33,13 +48,15 @@ class GC_JipSystem
 	void Start(GC_LobbyGameMode mode)
 	{
 		m_Mode = mode;
-		GetGame().GetCallqueue().CallLater(Tick, 1000, true);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	void Stop()
 	{
-		GetGame().GetCallqueue().Remove(Tick);
+		GetGame().GetCallqueue().Remove(WindowChanged);
+		foreach (int id, GC_JipPlayer offer : m_mOffers)
+			GetGame().GetCallqueue().Remove(offer.Expire);
+		m_mOffers.Clear();
 		m_Mode = null;
 	}
 
@@ -50,55 +67,99 @@ class GC_JipSystem
 	}
 
 	//------------------------------------------------------------------------------------------------
-	float Elapsed()
+	protected GC_JipPlayer History(string identity, int slotId)
 	{
-		if (!m_Mode || m_Mode.GetState() != SCR_EGameModeState.GAME)
-			return -1;
-		return m_Mode.GetElapsedTime();
+		string key = identity + ":" + slotId.ToString();
+		GC_JipPlayer record = m_mHistory.Get(key);
+		if (!record)
+		{
+			record = new GC_JipPlayer();
+			record.m_iSlot = slotId;
+			m_mHistory.Set(key, record);
+		}
+		return record;
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void Connected(int playerId)
+	//! Players deploying with their squad at match start are not late arrivals.
+	void BeginMatch(GC_LobbyManager manager)
 	{
-		if (IsActive() && !m_mConnections.Contains(playerId))
-			m_mConnections.Set(playerId, Elapsed());
+		if (!IsActive() || manager != GC_LobbyManager.GetManager())
+			return;
+		foreach (GC_Slot slot : manager.GetSlots())
+			MarkInitialDeployment(slot);
+		WindowChanged();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Record the claim before catch-up. Opening the window must not prompt early deployments.
+	void OnMatchClaim(GC_Slot slot)
+	{
+		if (!IsActive() || m_Mode.GetState() != SCR_EGameModeState.GAME)
+			return;
+		if (m_Mode.GetElapsedTime() < Math.Min(INITIAL_DEPLOYMENT_SECONDS, m_Mode.GetJipOpenSeconds()))
+			MarkInitialDeployment(slot);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void MarkInitialDeployment(GC_Slot slot)
+	{
+		if (!slot || slot.GetPlayerId() <= 0 || slot.GetUUID().IsEmpty())
+			return;
+		GC_JipPlayer record = History(slot.GetUUID(), slot.GetID());
+		record.m_bConsumed = true;
 	}
 
 	//------------------------------------------------------------------------------------------------
 	void Disconnected(int playerId)
 	{
-		m_mConnections.Remove(playerId);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	GC_JipPlayer Register(int playerId)
-	{
-		if (!IsActive())
-			return null;
-		string identity = SCR_PlayerIdentityUtils.GetPlayerIdentityId(playerId);
-		if (identity.IsEmpty())
-			return null;
-		GC_JipPlayer record = m_mPlayers.Get(identity);
+		GC_JipPlayer record = m_mOffers.Get(playerId);
 		if (record)
-			return record;
-		Connected(playerId);
-		record = new GC_JipPlayer();
-		record.m_bEligible = m_mConnections.Get(playerId) >= MINIMUM_JOIN_SECONDS && CanStillOpen();
-		m_mPlayers.Set(identity, record);
-		return record;
+			GetGame().GetCallqueue().Remove(record.Expire);
+		if (record && record.m_bPending)
+		{
+			// A submitted move cannot be replayed by disconnecting before confirmation.
+			record.m_bConsumed = record.m_bSubmitted;
+			if (!record.m_bSubmitted)
+				record.m_Deadline = OfferDeadline();
+			record.m_bPending = false;
+			Audit(playerId, record, "interrupted");
+		}
+		m_mOffers.Remove(playerId);
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected bool CanStillOpen()
+	protected bool WindowOpen()
 	{
 		return IsActive() && m_Mode.GetState() == SCR_EGameModeState.GAME
 			&& m_Mode.GetJipMode() != GC_EJipMode.DISABLED
-			&& (m_Mode.GetJipDenySeconds() <= 0 || Elapsed() < m_Mode.GetJipDenySeconds());
+			&& m_Mode.GetElapsedTime() >= m_Mode.GetJipOpenSeconds()
+			&& (m_Mode.GetJipDenySeconds() <= 0 || m_Mode.GetElapsedTime() < m_Mode.GetJipDenySeconds());
 	}
 
-	protected bool WindowOpen()
+	//------------------------------------------------------------------------------------------------
+	protected WorldTimestamp Now()
 	{
-		return CanStillOpen() && Elapsed() >= m_Mode.GetJipOpenSeconds();
+		ChimeraWorld world = GetGame().GetWorld();
+		return world.GetServerTimestamp();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected WorldTimestamp OfferDeadline()
+	{
+		float seconds = WINDOW_SECONDS;
+		if (m_Mode.GetJipDenySeconds() > 0)
+			seconds = Math.Clamp(m_Mode.GetJipDenySeconds() - m_Mode.GetElapsedTime(), 0, WINDOW_SECONDS);
+		return Now().PlusSeconds(seconds);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void Audit(int playerId, GC_JipPlayer record, string outcome, int targetId = 0)
+	{
+		int slotId = -1;
+		if (record)
+			slotId = record.m_iSlot;
+		GC_AdminActionLogger.Log(playerId, "jip", string.Format("slot=%1 mode=%2", slotId, typename.EnumToString(GC_EJipMode, m_Mode.GetJipMode())), outcome, targetId);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -117,107 +178,218 @@ class GC_JipSystem
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected bool FactionAllowed(int playerId)
+	protected GC_JipPlayer Current(int playerId, ChimeraCharacter character)
 	{
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
-		Faction faction;
-		if (manager)
-			faction = manager.GetPlayerFaction(playerId);
-		return faction && m_Mode.IsJipFactionAllowed(faction.GetFactionKey());
+		if (!manager || !character || !WindowOpen())
+			return null;
+		GC_Slot slot = manager.GetSlotByPlayerId(playerId);
+		if (!slot || slot.IsKIA() || slot.GetEntity() != character || !slot.GetGroup() || !slot.GetGroup().GetFaction()
+			|| !m_Mode.IsJipFactionAllowed(slot.GetGroup().GetFaction().GetFactionKey()))
+			return null;
+		string identity = SCR_PlayerIdentityUtils.GetPlayerIdentityId(playerId);
+		if (identity.IsEmpty() || identity != slot.GetUUID())
+			return null;
+		return History(identity, slot.GetID());
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void Tick()
+	protected void Offer(GC_LobbyPlayerController controller, GC_JipPlayer record, string message)
 	{
+		int playerId = controller.GetPlayerId();
+		if (!record.m_Deadline)
+			record.m_Deadline = OfferDeadline();
+		record.m_Character = Replication.FindItemId(controller.GetControlledEntity());
+		record.m_eOfferedMode = m_Mode.GetJipMode();
+		record.m_iOffer = ++m_iNextOffer;
+		m_mOffers.Set(playerId, record);
+		ScheduleExpiry(playerId, record);
+		bool automatic = record.m_eOfferedMode == GC_EJipMode.AUTO && !record.m_bAutoAttempted;
+		controller.GC_SendJipOffer(message, record.m_Character, automatic, record.m_Deadline, record.m_iOffer);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void ScheduleExpiry(int playerId, GC_JipPlayer record)
+	{
+		GetGame().GetCallqueue().Remove(record.Expire);
+		record.m_bExpiryQueued = true;
+		int delay = Math.Max(1, Math.Ceil(record.m_Deadline.DiffSeconds(Now()) * 1000));
+		GetGame().GetCallqueue().CallLater(record.Expire, delay, false, this, playerId);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Only window transitions and policy changes need to revisit other players.
+	void WindowChanged()
+	{
+		GetGame().GetCallqueue().Remove(WindowChanged);
 		if (!IsActive())
 			return;
-		array<int> players = {};
-		GetGame().GetPlayerManager().GetPlayers(players);
-		foreach (int playerId : players)
+		if (!WindowOpen())
 		{
-			GC_JipPlayer record = Register(playerId);
-			if (!record || !record.m_bEligible || record.m_bConsumed)
-				continue;
-			if (!CanStillOpen())
+			for (int i = m_mOffers.Count() - 1; i >= 0; i--)
 			{
-				record.m_bConsumed = true;
-				continue;
+				int id = m_mOffers.GetKey(i);
+				GC_LobbyPlayerController owner = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(id));
+				Disconnected(id);
+				if (owner)
+					owner.GC_SendJipMessage("");
 			}
-			if (Elapsed() < m_Mode.GetJipOpenSeconds())
-				continue;
-			ChimeraCharacter character = LivingCharacter(playerId);
-			if (record.m_bOffered)
+		}
+		if (m_Mode.GetState() != SCR_EGameModeState.GAME || m_Mode.GetJipMode() == GC_EJipMode.DISABLED)
+			return;
+		float elapsed = m_Mode.GetElapsedTime();
+		int deadline = m_Mode.GetJipDenySeconds();
+		if (deadline > 0 && elapsed >= deadline)
+			return;
+		if (elapsed < m_Mode.GetJipOpenSeconds())
+			deadline = m_Mode.GetJipOpenSeconds();
+		if (deadline > elapsed)
+			GetGame().GetCallqueue().CallLater(WindowChanged, Math.Max(1, Math.Ceil((deadline - elapsed) * 1000)));
+		if (!WindowOpen())
+			return;
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (manager)
+		{
+			foreach (GC_Slot slot : manager.GetSlots())
 			{
-				ChimeraCharacter current = ChimeraCharacter.Cast(GetGame().GetPlayerManager().GetPlayerControlledEntity(playerId));
-				if (!current || Replication.FindItemId(current) != record.m_Character || current.GetCharacterController().IsDead())
-					record.m_bConsumed = true;
-				continue;
+				if (slot && slot.GetPlayerId() > 0)
+					Refresh(slot.GetPlayerId());
 			}
-			if (!character)
-				continue;
-			GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
-			RplId characterId = Replication.FindItemId(character);
-			if (!controller || !characterId.IsValid())
-				continue;
-			record.m_bOffered = true;
-			record.m_Character = characterId;
-			if (!FactionAllowed(playerId))
-			{
-				record.m_bConsumed = true;
-				continue;
-			}
-			controller.GC_SendJipOffer(characterId, m_Mode.GetJipMode() == GC_EJipMode.AUTO);
 		}
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! No target, coordinates, account or player ID is accepted from the client.
-	void Request(GC_LobbyPlayerController controller)
+	void Refresh(int playerId)
+	{
+		if (!IsActive() || (!WindowOpen() && !m_mOffers.Contains(playerId)))
+			return;
+		PlayerManager players = GetGame().GetPlayerManager();
+		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(players.GetPlayerController(playerId));
+		if (!controller)
+			return;
+		GC_JipPlayer previous = m_mOffers.Get(playerId);
+		ChimeraCharacter character = LivingCharacter(playerId);
+		GC_JipPlayer record = Current(playerId, character);
+		if (previous && (previous != record || previous.m_Character != Replication.FindItemId(character)))
+		{
+			Disconnected(playerId);
+			controller.GC_SendJipMessage(string.Empty);
+			previous = null;
+		}
+		if (!record || record.m_bConsumed || record.m_bPending || !Replication.FindItemId(character).IsValid())
+			return;
+		if (record.m_Deadline && Now().GreaterEqual(record.m_Deadline))
+		{
+			record.m_bConsumed = true;
+			if (previous)
+			{
+				m_mOffers.Remove(playerId);
+				controller.GC_SendJipMessage("#GC-Jip_Expired");
+				Audit(playerId, record, "expired");
+			}
+			return;
+		}
+		if (!previous || previous.m_eOfferedMode != m_Mode.GetJipMode())
+			Offer(controller, record, "#GC-Jip_Offer");
+		else if (!record.m_bExpiryQueued)
+			ScheduleExpiry(playerId, record);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! The client can only echo the offer number. Re-query the slot, account and body on authority.
+	void Request(GC_LobbyPlayerController controller, int offer)
 	{
 		if (!IsActive() || !controller)
 			return;
 		int playerId = controller.GetPlayerId();
 		if (GetGame().GetPlayerManager().GetPlayerController(playerId) != controller)
 			return;
-		string identity = SCR_PlayerIdentityUtils.GetPlayerIdentityId(playerId);
-		GC_JipPlayer record = m_mPlayers.Get(identity);
+		GC_JipPlayer record = m_mOffers.Get(playerId);
 		ChimeraCharacter character = LivingCharacter(playerId);
-		if (identity.IsEmpty() || !WindowOpen() || !record || !record.m_bEligible || !record.m_bOffered || record.m_bConsumed
-			|| !character || Replication.FindItemId(character) != record.m_Character || !FactionAllowed(playerId))
+		if (!record || record.m_iOffer != offer || record.m_bConsumed || record != Current(playerId, character)
+			|| record.m_Character != Replication.FindItemId(character) || record.m_eOfferedMode != m_Mode.GetJipMode()
+			|| (!record.m_bPending && Now().GreaterEqual(record.m_Deadline)))
 		{
-			controller.GC_SendJipMessage("#GC-Jip_Unavailable");
+			Audit(playerId, record, "rejected");
+			if (!record || record.m_iOffer == offer)
+				controller.GC_SendJipMessage("#GC-Jip_Unavailable");
 			return;
 		}
 		if (record.m_bPending)
 		{
-			controller.GC_SendJipMessage("#GC-Jip_Pending");
+			Audit(playerId, record, "already-pending");
 			return;
 		}
+
+		GetGame().GetCallqueue().Remove(record.Expire);
+		record.m_bPending = true;
+		record.m_bSubmitted = false;
+		record.m_bAutoAttempted = true;
 		if (character.GetRootParent() != character || CompartmentAccessComponent.GetVehicleIn(character))
 		{
-			controller.GC_SendJipMessage("#GC-Jip_LeaveVehicle");
+			CompleteMove(controller, record.m_Character, "#GC-Jip_LeaveVehicle");
 			return;
 		}
-		ChimeraCharacter target = ResolveTarget(playerId);
-		if (!target)
+		SCR_AIGroup group = PlayerSquad(playerId);
+		if (!group)
 		{
-			controller.GC_SendJipMessage("#GC-Jip_NoTarget");
+			CompleteMove(controller, record.m_Character, "#GC-Jip_NoTarget");
 			return;
 		}
-		IEntity vehicle = CompartmentAccessComponent.GetVehicleIn(target);
-		if (vehicle)
+
+		// Keep the native roster intact. Give the leader first refusal, then use squad order.
+		array<int> candidates = {};
+		int leader = group.GetLeaderID();
+		if (leader > 0 && leader != playerId && group.GetPlayerIDs().Contains(leader))
+			candidates.Insert(leader);
+		foreach (int member : group.GetPlayerIDs())
 		{
-			controller.GC_BeginJipVehicle(character, target, vehicle);
-			return;
+			if (member > 0 && member != playerId && member != leader)
+				candidates.Insert(member);
 		}
-		vector destination;
-		if (!FindBehindDestination(character, target, destination))
+
+		string failure = "#GC-Jip_NoTarget";
+		set<IEntity> checkedVehicles = new set<IEntity>();
+		foreach (int candidate : candidates)
 		{
-			controller.GC_SendJipMessage("#GC-Jip_NoLanding");
+			ChimeraCharacter target = LivingCharacter(candidate);
+			if (!target)
+				continue;
+			if (!IsDistant(character, target))
+			{
+				if (failure == "#GC-Jip_NoTarget")
+					failure = "#GC-Jip_TooClose";
+				continue;
+			}
+
+			IEntity vehicle = CompartmentAccessComponent.GetVehicleIn(target);
+			if (vehicle)
+			{
+				if (checkedVehicles.Contains(vehicle))
+					continue;
+				checkedVehicles.Insert(vehicle);
+				string error = controller.GC_BeginJipVehicle(character, target, vehicle);
+				if (!error.IsEmpty())
+				{
+					failure = error;
+					continue;
+				}
+				Audit(playerId, record, "vehicle-requested", candidate);
+				return;
+			}
+
+			vector destination;
+			if (!FindBehindDestination(character, target, destination))
+			{
+				failure = "#GC-Jip_NoLanding";
+				continue;
+			}
+			Audit(playerId, record, "on-foot-requested", candidate);
+			record.m_bSubmitted = true;
+			controller.GC_DispatchJip(record.m_Character, destination, target.GetCharacterController().GetStance());
 			return;
 		}
-		record.m_bPending = true;
-		controller.GC_DispatchJip(record.m_Character, destination, target.GetCharacterController().GetStance());
+		CompleteMove(controller, record.m_Character, failure);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -252,31 +424,21 @@ class GC_JipSystem
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected ChimeraCharacter ResolveTarget(int playerId)
+	protected SCR_AIGroup PlayerSquad(int playerId)
 	{
 		SCR_GroupsManagerComponent groups = SCR_GroupsManagerComponent.GetInstance();
-		SCR_AIGroup group;
-		if (groups)
-			group = groups.GetPlayerGroup(playerId);
-		ChimeraCharacter target;
-		if (group && group.GetPlayerIDs().Contains(playerId))
-		{
-			int leader = group.GetLeaderID();
-			if (leader != playerId && group.GetPlayerIDs().Contains(leader))
-				target = LivingCharacter(leader);
-			if (!target)
-			{
-				foreach (int member : group.GetPlayerIDs())
-				{
-					if (member == playerId)
-						continue;
-					target = LivingCharacter(member);
-					if (target)
-						break;
-				}
-			}
-		}
-		return target;
+		if (!groups)
+			return null;
+		SCR_AIGroup group = groups.GetPlayerGroup(playerId);
+		if (!group || !group.GetPlayerIDs().Contains(playerId))
+			return null;
+		return group;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected bool IsDistant(IEntity character, IEntity target)
+	{
+		return vector.DistanceSq(character.GetOrigin(), target.GetOrigin()) > MIN_TARGET_DISTANCE_SQ;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -285,37 +447,53 @@ class GC_JipSystem
 		if (!IsActive() || !WindowOpen() || !controller || !character || !target || !vehicle)
 			return false;
 		int playerId = controller.GetPlayerId();
-		GC_JipPlayer record = m_mPlayers.Get(SCR_PlayerIdentityUtils.GetPlayerIdentityId(playerId));
-		return record && record.m_bEligible && record.m_bOffered && !record.m_bConsumed
+		GC_JipPlayer record = m_mOffers.Get(playerId);
+		// Revalidate the chosen passenger after streaming, even if a different leader is now available.
+		SCR_AIGroup group = PlayerSquad(playerId);
+		int targetId = GetGame().GetPlayerManager().GetPlayerIdFromControlledEntity(target);
+		return group && targetId > 0 && targetId != playerId && group.GetPlayerIDs().Contains(targetId)
+			&& LivingCharacter(targetId) == target && IsDistant(character, target)
+			&& record && record.m_bPending && record == Current(playerId, LivingCharacter(playerId))
 			&& GetGame().GetPlayerManager().GetPlayerController(playerId) == controller
-			&& LivingCharacter(playerId) == character && record.m_Character == Replication.FindItemId(character)
-			&& FactionAllowed(playerId) && ResolveTarget(playerId) == target
+			&& controller.GetControlledEntity() == character && record.m_Character == Replication.FindItemId(character)
 			&& character.GetRootParent() == character
 			&& !CompartmentAccessComponent.GetVehicleIn(character)
 			&& CompartmentAccessComponent.GetVehicleIn(target) == vehicle;
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void SetMovePending(GC_LobbyPlayerController controller, RplId character)
+	void SeatSubmitted(GC_LobbyPlayerController controller)
 	{
-		if (!IsActive())
-			return;
-		GC_JipPlayer record = m_mPlayers.Get(SCR_PlayerIdentityUtils.GetPlayerIdentityId(controller.GetPlayerId()));
-		if (record && record.m_Character == character)
-			record.m_bPending = true;
+		GC_JipPlayer record = m_mOffers.Get(controller.GetPlayerId());
+		if (record && record.m_bPending)
+			record.m_bSubmitted = true;
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Failure means no movement was submitted. Unknown outcomes remain pending.
-	void CompleteMove(GC_LobbyPlayerController controller, RplId character, bool success)
+	void CompleteMove(GC_LobbyPlayerController controller, RplId character, string message)
 	{
-		if (!IsActive())
+		if (!IsActive() || !controller)
 			return;
-		GC_JipPlayer record = m_mPlayers.Get(SCR_PlayerIdentityUtils.GetPlayerIdentityId(controller.GetPlayerId()));
-		if (!record || record.m_Character != character)
+		int playerId = controller.GetPlayerId();
+		GC_JipPlayer record = m_mOffers.Get(playerId);
+		if (!record || !record.m_bPending || record.m_Character != character
+			|| GetGame().GetPlayerManager().GetPlayerController(playerId) != controller)
 			return;
 		record.m_bPending = false;
-		if (success)
+		string outcome = message;
+		outcome.Replace("#GC-Jip_", "");
+		Audit(playerId, record, outcome);
+		if (message == "#GC-Jip_Arrived" || message == "#GC-Jip_Unverified")
 			record.m_bConsumed = true;
+		else
+			record.m_Deadline = OfferDeadline();
+
+		m_mOffers.Remove(playerId);
+		if (record != Current(playerId, LivingCharacter(playerId)))
+			return;
+		if (record.m_bConsumed)
+			controller.GC_SendJipMessage(message);
+		else
+			Offer(controller, record, message);
 	}
 }

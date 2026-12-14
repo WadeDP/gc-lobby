@@ -10,6 +10,8 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 	protected SCR_ComboBoxComponent m_Mod;
 	protected Widget m_DestinationRoot;
 	protected SCR_ComboBoxComponent m_Destination;
+	protected GC_AdminPlayerPicker m_GearPlayers;
+	protected float m_fGearWait;
 	protected Widget m_InventoryContent;
 	protected Widget m_VehiclePanel;
 	protected ItemPreviewWidget m_VehiclePreview;
@@ -107,6 +109,8 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 			m_Destination.AddItem("#GC-Gear_Inventory");
 			m_Destination.AddItem("#GC-Gear_Crate");
 			m_Destination.AddItem("#GC-Vehicle_Browser");
+			m_GearPlayers = GC_AdminPlayerPicker.Cast(m_DestinationRoot.FindAnyWidget("GearPlayers").FindHandler(GC_AdminPlayerPicker));
+			m_GearPlayers.m_OnChanged.Insert(OnGearPlayer);
 			m_VehiclePanel = m_DestinationRoot.FindAnyWidget("VehiclePanel");
 			m_VehiclePreview = ItemPreviewWidget.Cast(m_VehiclePanel.FindAnyWidget("VehiclePreview"));
 			m_VehiclePreview.SetClearColor(false, 0);
@@ -151,7 +155,12 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 			m_QuantityDialog.Close();
 			m_QuantityDialog = null;
 		}
-		if (m_bVehicleView)
+		if (m_GearPlayers)
+		{
+			m_GearPlayers.m_OnChanged.Remove(OnGearPlayer);
+			m_GearPlayers.CloseRoster();
+		}
+		if (m_bVehicleView || m_fGearWait > 0)
 		{
 			m_InventoryContent.SetVisible(m_bInventoryContentVisible);
 			m_PlayerWeight.SetVisible(m_bPlayerWeightVisible);
@@ -208,6 +217,9 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 		{
 			GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
 			bool ready = controller && !controller.GC_IsGearPending();
+			m_GearPlayers.GetRootWidget().SetEnabled(ready);
+			if (controller && controller.GC_GetGearView() != 0)
+				UpdateGearPlayer(controller, timeSlice);
 			m_Destination.GetRootWidget().SetEnabled(ready);
 			if (m_bVehicleView)
 			{
@@ -773,6 +785,69 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 	}
 
 	//------------------------------------------------------------------------------------------------
+	protected void OnGearPlayer()
+	{
+		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		if (!controller || !GC_GearSession.IsAdmin(controller.GetControlledEntity()))
+			return;
+		m_GearPlayers.CloseRoster();
+		GC_GearSession.s_bCrate = false;
+		SetCrateView(false);
+		SetVehicleView(false);
+		m_Destination.SetCurrentItem(0, false, false, false);
+		array<int> players;
+		array<string> identities;
+		if (!m_GearPlayers.GetSelection(players, identities))
+		{
+			ResetGearPlayer(controller);
+			return;
+		}
+		m_fGearWait = 0;
+		m_InventoryContent.SetVisible(false);
+		m_PlayerWeight.SetVisible(false);
+		controller.GC_ViewPlayerGear(players[0], identities[0]);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void UpdateGearPlayer(GC_LobbyPlayerController controller, float timeSlice)
+	{
+		ChimeraCharacter body = controller.GC_GetViewedCharacter();
+		SCR_InventoryMenuUI menu = SCR_InventoryMenuUI.GetInventoryMenu();
+		if (body && menu && menu.GC_ShowGearCharacter(body))
+		{
+			m_fGearWait = 0;
+			if (!m_InventoryContent.IsVisible() && m_bInventoryContentVisible)
+			{
+				m_InventoryContent.SetVisible(true);
+				m_PlayerWeight.SetVisible(m_bPlayerWeightVisible);
+			}
+			return;
+		}
+		m_fGearWait += timeSlice;
+		if (controller.GC_GetGearView() < 0 || m_fGearWait > 8)
+		{
+			ResetGearPlayer(controller);
+			GearMessage("Player inventory unavailable.");
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void ResetGearPlayer(GC_LobbyPlayerController controller)
+	{
+		m_GearPlayers.CloseRoster();
+		m_GearPlayers.SetContextPlayers({});
+		m_fGearWait = 0;
+		if (controller.GC_GetGearView() == 0)
+			return;
+		controller.GC_ViewPlayerGear(0, "");
+		SCR_InventoryMenuUI menu = SCR_InventoryMenuUI.GetInventoryMenu();
+		if (menu)
+			menu.GC_RestoreGearCharacter();
+		m_InventoryContent.SetVisible(m_bInventoryContentVisible);
+		m_PlayerWeight.SetVisible(m_bPlayerWeightVisible);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void OnDestination(SCR_ComboBoxComponent combo, int index)
 	{
 		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
@@ -788,6 +863,7 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 			combo.SetCurrentItem(current, false, false, false);
 			return;
 		}
+		ResetGearPlayer(controller);
 		SetVehicleView(index == 2);
 		if (index != 1)
 			GC_GearSession.s_bCrate = false;
@@ -1006,7 +1082,7 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
 		if (button != 0 || !entry || !controller || !GC_GearSession.IsAdmin(controller.GetControlledEntity()))
 			return false;
-		if (m_QuantityDialog || controller.GC_IsGearPending() || SCR_ConfigurableDialogUi.GetCurrentDialog())
+		if (m_QuantityDialog || controller.GC_GetGearView() < 0 || controller.GC_IsGearPending() || SCR_ConfigurableDialogUi.GetCurrentDialog())
 			return true;
 		SCR_InventoryMenuUI.GetInventoryMenu().GC_PrepareCatalogueRefresh();
 		GC_CatalogueTooltip.HideCurrent();

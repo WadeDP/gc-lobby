@@ -27,14 +27,17 @@ FrameWidgetClass {
    Texture "{B98FB2CD75200E57}UI/Textures/MainMenu/MenuBackgroundBlank_UI.edds"
    Size 1920 1080
   }
+  FrameWidgetClass "{6A145B248928ECED}" : "{A27941092D1EA761}UI/layouts/Lobby_MenuBar.layout" {
+   Name "MenuBar"
+  }
   VerticalLayoutWidgetClass "{6A16119E533F666C}" {
    Name "VerticalLayout"
    Slot FrameWidgetSlot "{6A16119E533F667E}" {
     Anchor 0 0 1 1
     PositionX 0
     OffsetLeft 0
-    PositionY 0
-    OffsetTop 0
+    PositionY 70
+    OffsetTop 70
     SizeX 0
     OffsetRight 0
     SizeY 0
@@ -42,11 +45,6 @@ FrameWidgetClass {
    }
    Clipping False
    {
-    FrameWidgetClass "{6A145B248928ECED}" : "{A27941092D1EA761}UI/layouts/Lobby_MenuBar.layout" {
-     Name "MenuBar"
-     Slot LayoutSlot "{6A16118EE53D83D2}" {
-     }
-    }
     OverlayWidgetClass "{6A1D000100000007}" {
      Name "BodyLayer"
      Slot LayoutSlot "{6A1A4D1F32A87031}" {
@@ -264,12 +262,143 @@ FrameWidgetClass {
   OverlayWidgetClass : "{758F21AA62DC832A}UI/layouts/Voice/Lobby_VoiceHints.layout" {
    Name "VoiceHints"
   }
+  FrameWidgetClass {
+   Name "GuideShade"
+   "Z Order" 2
+   Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetRight 0 OffsetTop 0 OffsetBottom 0 }
+   "Is Visible" 0
+   "Ignore Cursor" 1
+   {
+    PanelWidgetClass {
+     Name "GuideRoleOutline"
+     Slot FrameWidgetSlot { Anchor 0 0 0 0 }
+     Color 0.99 0.73 0.28 1
+     style outline_4px
+     "Is Visible" 0
+     "Ignore Cursor" 1
+    }
+    PanelWidgetClass {
+     Name "ShadeTop"
+     Slot FrameWidgetSlot { Anchor 0 0 0 0 }
+     Color 0 0 0 0.86
+     style full
+     "Ignore Cursor" 1
+    }
+    PanelWidgetClass {
+     Name "ShadeBottom"
+     Slot FrameWidgetSlot { Anchor 0 0 0 0 }
+     Color 0 0 0 0.86
+     style full
+     "Ignore Cursor" 1
+    }
+    PanelWidgetClass {
+     Name "ShadeLeft"
+     Slot FrameWidgetSlot { Anchor 0 0 0 0 }
+     Color 0 0 0 0.86
+     style full
+     "Ignore Cursor" 1
+    }
+    PanelWidgetClass {
+     Name "ShadeRight"
+     Slot FrameWidgetSlot { Anchor 0 0 0 0 }
+     Color 0 0 0 0.86
+     style full
+     "Ignore Cursor" 1
+    }
+   }
+  }
+  ButtonWidgetClass : "{7C41F8A018B24C10}UI/layouts/Admin/Lobby_AdminToolButton.layout" {
+   Name "GuideDismiss"
+   Slot FrameWidgetSlot { Anchor 1 1 1 1 OffsetLeft -252 OffsetTop -80 OffsetRight 28 OffsetBottom 28 }
+   "Z Order" 4
+   "Is Visible" 0
+   components {
+    SCR_ButtonTextComponent "{7C41F8A018B24C00}" {
+     m_bCanBeToggled 0
+     m_sText "#GC-Guide_Dismiss"
+     m_BackgroundDefault 1 1 1 0.08
+    }
+   }
+   {
+    SizeLayoutWidgetClass "{7C41F8A018B24C01}" {
+     Prefab "{7C41F8A018B24C01}"
+     {
+      OverlayWidgetClass "{7C41F8A018B24C02}" {
+       Prefab "{7C41F8A018B24C02}"
+       {
+        TextWidgetClass "{7C41F8A018B24C05}" {
+         Prefab "{7C41F8A018B24C05}"
+         "Horizontal Alignment" Center
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+  FrameWidgetClass {
+   Name "FirstVisitGuide"
+   "Z Order" 3
+   Clipping False
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetRight -332 OffsetBottom -128 }
+   "Is Visible" 0
+   "Ignore Cursor" 1
+   {
+    ImageWidgetClass {
+     Name "GuidePointer"
+     Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetRight -28 OffsetBottom -28 }
+     Color 0.99 0.73 0.28 1
+     "Ignore Cursor" 1
+    }
+    PanelWidgetClass {
+     Name "GuideBackground"
+     Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetRight 0 OffsetTop 0 OffsetBottom 0 }
+     Color 0.99 0.73 0.28 1
+     style full
+     "Ignore Cursor" 1
+    }
+    TextWidgetClass {
+     Name "GuideStep"
+     Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 0 OffsetRight 0 OffsetTop 4 OffsetBottom -42 }
+     "Font Size" 29
+     FontProperties FontProperties { Font "UI/Fonts/Roboto/Roboto_Bold.fnt" }
+     "Horizontal Alignment" Center
+     "Vertical Alignment" Center
+     Color 0.02 0.025 0.03 1
+     "Ignore Cursor" 1
+    }
+    PanelWidgetClass {
+     Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 3 OffsetRight 3 OffsetTop 48 OffsetBottom 3 }
+     Color 0.025 0.033 0.038 1
+     style full
+     "Ignore Cursor" 1
+    }
+    TextWidgetClass {
+     Name "GuideDetail"
+     Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 4 OffsetRight 4 OffsetTop 50 OffsetBottom -88 }
+     "Font Size" 24
+     "Horizontal Alignment" Center
+     "Vertical Alignment" Center
+     "Ignore Cursor" 1
+    }
+    RichTextWidgetClass {
+     Name "GuideHelp"
+     Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 4 OffsetRight 4 OffsetTop 86 OffsetBottom 3 }
+     "Font Size" 21
+     "Horizontal Alignment" Center
+     "Vertical Alignment" Center
+     Text "#GC-Guide_Help"
+     "Ignore Cursor" 1
+    }
+   }
+  }
   FrameWidgetClass "{6A1F001886A5B812}" : "{D89BBA18F99053D6}UI/layouts/HUD/Chat/ChatHud.layout" {
    Name "Chat"
+   "Z Order" 4
    Slot FrameWidgetSlot "{5D4881250D202DF3}" {
     Anchor 0 0 1 1
     OffsetLeft 8
-    OffsetTop 0
+    OffsetTop 70
     OffsetRight 8
     OffsetBottom 0
    }

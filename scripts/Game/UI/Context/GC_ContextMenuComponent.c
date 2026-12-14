@@ -1,3 +1,10 @@
+enum GC_EContextPicker
+{
+	NONE,
+	TEAM,
+	COMMANDER
+}
+
 class GC_ContextMenuActionButtonComponent : SCR_ButtonBaseComponent
 {
 	// Radio choices are built per popup; keep their action alive until detach.
@@ -42,7 +49,11 @@ class GC_ContextMenuActionButtonComponent : SCR_ButtonBaseComponent
 
 		GC_SlotTeamAction team = GC_SlotTeamAction.Cast(m_Action);
 		if (team && team.OpensPicker())
-			return GC_ContextMenuComponent.Open(m_Context, m_wRoot, true);
+			return GC_ContextMenuComponent.Open(m_Context, m_wRoot, GC_EContextPicker.TEAM);
+
+		GC_AdminCommanderAction commander = GC_AdminCommanderAction.Cast(m_Action);
+		if (commander && commander.OpensPicker(m_Context))
+			return GC_ContextMenuComponent.Open(m_Context, m_wRoot, GC_EContextPicker.COMMANDER);
 
 		m_Action.Execute(m_Context);
 		GC_ContextMenuComponent.Close();
@@ -78,7 +89,7 @@ class GC_ContextMenuComponent : SCR_ScriptedWidgetComponent
 	protected InputManager m_InputManager;
 	protected float m_fMenuHeight;
 	protected float m_fMenuWidth = MENU_WIDTH;
-	protected bool m_bTeamPicker;
+	protected bool m_bPicker;
 
 	override void HandlerAttached(Widget w)
 	{
@@ -141,7 +152,7 @@ class GC_ContextMenuComponent : SCR_ScriptedWidgetComponent
 		super.HandlerDeattached(w);
 	}
 
-	static bool Open(GC_ContextMenuContext context, Widget sourceWidget, bool teamPicker = false)
+	static bool Open(GC_ContextMenuContext context, Widget sourceWidget, GC_EContextPicker picker = GC_EContextPicker.NONE)
 	{
 		if (!context || !sourceWidget || !GC_LobbyManager.GetManager())
 			return false;
@@ -179,7 +190,7 @@ class GC_ContextMenuComponent : SCR_ScriptedWidgetComponent
 			return false;
 
 		GC_ContextMenuComponent component = GC_ContextMenuComponent.Cast(s_wActiveMenu.FindHandler(GC_ContextMenuComponent));
-		if (!component || !component.Build(context, teamPicker))
+		if (!component || !component.Build(context, picker))
 		{
 			Close();
 			return false;
@@ -200,14 +211,16 @@ class GC_ContextMenuComponent : SCR_ScriptedWidgetComponent
 		menu.RemoveFromHierarchy();
 	}
 
-	protected bool Build(GC_ContextMenuContext context, bool teamPicker)
+	protected bool Build(GC_ContextMenuContext context, GC_EContextPicker picker)
 	{
 		if (!context || !m_wActions || !m_wHeader)
 			return false;
 
 		m_Context = context;
-		m_bTeamPicker = teamPicker;
-		if (teamPicker)
+		m_bPicker = picker != GC_EContextPicker.NONE;
+		if (picker == GC_EContextPicker.COMMANDER)
+			m_wHeader.SetTextFormat("MAKE CO  /  %1", context.GetTargetLabel());
+		else if (picker == GC_EContextPicker.TEAM)
 			m_wHeader.SetTextFormat("TEAM COLOR  /  %1", context.GetTargetLabel());
 		else
 		{
@@ -216,13 +229,15 @@ class GC_ContextMenuComponent : SCR_ScriptedWidgetComponent
 		}
 
 		array<ref GC_ContextMenuAction> actions = {};
-		if (teamPicker)
+		if (picker == GC_EContextPicker.COMMANDER)
+			GC_AdminCommanderAction.CollectChoices(actions);
+		else if (picker == GC_EContextPicker.TEAM)
 			GC_SlotTeamAction.CollectChoices(actions);
 		else
 			GC_ContextMenuActionRegistry.CollectVisible(context, actions);
 
-		// Keep the full CSI palette inside short windowed clients.
-		if (teamPicker && actions.Count() > 10)
+		// Keep long pickers inside short windowed clients.
+		if (m_bPicker && actions.Count() > 10)
 		{
 			Widget second = m_wRoot.FindAnyWidget("ContextMoreColors");
 			if (!second)
@@ -333,7 +348,7 @@ class GC_ContextMenuComponent : SCR_ScriptedWidgetComponent
 			return;
 		}
 
-		if (!m_bTeamPicker && m_Context.GetLabelPlayerId() == playerId)
+		if (!m_bPicker && m_Context.GetLabelPlayerId() == playerId)
 			GC_PlayerNamePresentation.Apply(m_wHeader, playerId);
 	}
 

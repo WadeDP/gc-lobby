@@ -112,7 +112,7 @@ class GC_CatalogueTransfer
 	{
 		if (!entry || !weapon || !GC_GearSession.IsActive(owner))
 			return false;
-		SCR_InventoryStorageManagerComponent manager = SCR_InventoryStorageManagerComponent.Cast(owner.FindComponent(SCR_InventoryStorageManagerComponent));
+		SCR_InventoryStorageManagerComponent manager = menu.GetInventoryStorageManager();
 		if (!manager || manager.IsInventoryLocked() || !manager.Contains(weapon))
 			return false;
 		array<BaseInventoryStorageComponent> ownedStorages = {};

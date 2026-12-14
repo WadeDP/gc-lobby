@@ -17,7 +17,7 @@ enum GC_EVoiceAssignmentFlags
 	DEAFENED = 1,
 	MUTED = 2,
 	PRIORITY = 4,
-	COMMANDER_PRIORITY_DISABLED = 8
+	AUTOMATIC_PRIORITY_DISABLED = 8
 }
 
 //! One server-authoritative active voice channel for one connected player.
@@ -35,7 +35,7 @@ class GC_VoiceChannelAssignment
 	protected bool m_bDeafened;
 	protected bool m_bAdminMuted;
 	protected bool m_bManualPriority;
-	protected bool m_bCommanderPriorityDisabled;
+	protected bool m_bAutomaticPriorityDisabled;
 
 
 	//------------------------------------------------------------------------------------------------
@@ -69,17 +69,17 @@ class GC_VoiceChannelAssignment
 	}
 
 	//------------------------------------------------------------------------------------------------
-	bool IsCommanderPriorityDisabled()
+	bool IsAutomaticPriorityDisabled()
 	{
-		return m_bCommanderPriorityDisabled;
+		return m_bAutomaticPriorityDisabled;
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Restoring a CO returns to the role default without granting group priority.
-	void SetPrioritySpeaker(bool enabled, bool commander)
+	//! Restoring automatic priority must not leave a manual grant after logout or a role change.
+	void SetPrioritySpeaker(bool enabled, bool automatic)
 	{
-		m_bManualPriority = enabled && !commander;
-		m_bCommanderPriorityDisabled = !enabled && commander;
+		m_bManualPriority = enabled && !automatic;
+		m_bAutomaticPriorityDisabled = !enabled && automatic;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -161,8 +161,8 @@ class GC_VoiceChannelAssignment
 			flags |= GC_EVoiceAssignmentFlags.MUTED;
 		if (m_bManualPriority)
 			flags |= GC_EVoiceAssignmentFlags.PRIORITY;
-		if (m_bCommanderPriorityDisabled)
-			flags |= GC_EVoiceAssignmentFlags.COMMANDER_PRIORITY_DISABLED;
+		if (m_bAutomaticPriorityDisabled)
+			flags |= GC_EVoiceAssignmentFlags.AUTOMATIC_PRIORITY_DISABLED;
 		return flags;
 	}
 
@@ -171,7 +171,7 @@ class GC_VoiceChannelAssignment
 		m_bDeafened = (flags & GC_EVoiceAssignmentFlags.DEAFENED) != 0;
 		m_bAdminMuted = (flags & GC_EVoiceAssignmentFlags.MUTED) != 0;
 		m_bManualPriority = (flags & GC_EVoiceAssignmentFlags.PRIORITY) != 0;
-		m_bCommanderPriorityDisabled = (flags & GC_EVoiceAssignmentFlags.COMMANDER_PRIORITY_DISABLED) != 0;
+		m_bAutomaticPriorityDisabled = (flags & GC_EVoiceAssignmentFlags.AUTOMATIC_PRIORITY_DISABLED) != 0;
 	}
 
 	bool RplSave(ScriptBitWriter writer)
@@ -187,7 +187,7 @@ class GC_VoiceChannelAssignment
 		writer.WriteBool(m_bDeafened);
 		writer.WriteBool(m_bAdminMuted);
 		writer.WriteBool(m_bManualPriority);
-		writer.WriteBool(m_bCommanderPriorityDisabled);
+		writer.WriteBool(m_bAutomaticPriorityDisabled);
 
 		return true;
 	}
@@ -216,7 +216,7 @@ class GC_VoiceChannelAssignment
 			return false;
 		if (!reader.ReadBool(m_bManualPriority))
 			return false;
-		if (!reader.ReadBool(m_bCommanderPriorityDisabled))
+		if (!reader.ReadBool(m_bAutomaticPriorityDisabled))
 			return false;
 
 		return true;

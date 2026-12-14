@@ -25,7 +25,7 @@ class GC_PlayerListComponent : SCR_ScriptedWidgetComponent
 
 		m_LobbyManager.m_OnRegistryReset.Insert(OnRegistryReset);
 		m_LobbyManager.m_OnPlayerConnected.Insert(OnPlayerConnected);
-		m_LobbyManager.m_OnPlayerDisconnected.Insert(OnPlayerDisconnected);
+		m_LobbyManager.m_OnRosterPlayerRemoved.Insert(OnPlayerDisconnected);
 		m_LobbyManager.m_OnPlayerAffiliationChanged.Insert(OnPlayerAffiliationChanged);
 		m_LobbyManager.m_OnSlotPresentationChanged.Insert(OnSlotPresentationChanged);
 		m_LobbyManager.m_OnVoiceAssignmentChanged.Insert(OnVoiceAssignmentChanged);
@@ -39,7 +39,7 @@ class GC_PlayerListComponent : SCR_ScriptedWidgetComponent
 		{
 			m_LobbyManager.m_OnRegistryReset.Remove(OnRegistryReset);
 			m_LobbyManager.m_OnPlayerConnected.Remove(OnPlayerConnected);
-			m_LobbyManager.m_OnPlayerDisconnected.Remove(OnPlayerDisconnected);
+			m_LobbyManager.m_OnRosterPlayerRemoved.Remove(OnPlayerDisconnected);
 			m_LobbyManager.m_OnPlayerAffiliationChanged.Remove(OnPlayerAffiliationChanged);
 			m_LobbyManager.m_OnSlotPresentationChanged.Remove(OnSlotPresentationChanged);
 			m_LobbyManager.m_OnVoiceAssignmentChanged.Remove(OnVoiceAssignmentChanged);

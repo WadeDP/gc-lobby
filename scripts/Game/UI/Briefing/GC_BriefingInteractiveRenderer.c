@@ -50,7 +50,6 @@ class GC_BriefingInteractiveRenderer
 	protected ref array<SCR_ButtonBaseComponent> m_aInlineButtons = {};
 	protected ref array<string> m_aInlineActionIds = {};
 	protected ref array<string> m_aInlineMarkerNames = {};
-	protected ref array<string> m_aInlineLinkUrls = {};
 
 	void Initialize(Widget markerFlow, RichTextWidget before, Widget inlineFlow, RichTextWidget after)
 	{
@@ -208,9 +207,6 @@ class GC_BriefingInteractiveRenderer
 	        if (tagValue.IsEmpty() || tagValue.Length() > maxValueLength)
 	            return false;
 
-	        if (tagType == INLINE_TAG_LINK && !GC_BriefingActionHandler.IsValidExternalUrl(tagValue))
-	            return false;
-
 	        labelStart = valueStart + attributeEnd + TAG_ATTRIBUTE_CLOSE.Length();
 	    }
 	    else
@@ -223,10 +219,10 @@ class GC_BriefingInteractiveRenderer
 	        return false;
 
 	    string label = content.Substring(labelStart, labelEnd - labelStart);
-	    if (label.IsEmpty())
+	    if (label.IsEmpty() && tagType != INLINE_TAG_LINK)
 	        label = tagValue;
 
-	    bool underline = tagType == INLINE_TAG_UNDERLINE || tagType == INLINE_TAG_LINK;
+	    bool underline = tagType == INLINE_TAG_UNDERLINE;
 	    bool strike = tagType == INLINE_TAG_STRIKE;
 	    float fontScale = 1.0;
 	    if (tagType == INLINE_TAG_SIZE)
@@ -242,13 +238,10 @@ class GC_BriefingInteractiveRenderer
 
 	    afterTag = labelEnd + tagClose.Length();
 	    if (tagType == INLINE_TAG_ACTION)
-	        return AddInlineAction(cleanLabel, tagValue, string.Empty, string.Empty, underline, strike, fontScale);
+	        return AddInlineAction(cleanLabel, tagValue, string.Empty, underline, strike, fontScale);
 
 	    if (tagType == INLINE_TAG_MARKER)
-	        return AddInlineAction(cleanLabel, string.Empty, tagValue, string.Empty, underline, strike, fontScale);
-
-	    if (tagType == INLINE_TAG_LINK)
-	        return AddInlineAction(cleanLabel, string.Empty, string.Empty, tagValue, underline, strike, fontScale);
+	        return AddInlineAction(cleanLabel, string.Empty, tagValue, underline, strike, fontScale);
 
 	    return AddInlineDecoration(cleanLabel, underline, strike, fontScale);
 	}
@@ -409,7 +402,7 @@ class GC_BriefingInteractiveRenderer
 	    }
 	}
 
-	protected bool AddInlineAction(string label, string actionId, string markerName, string linkUrl, bool underline, bool strike, float fontScale)
+	protected bool AddInlineAction(string label, string actionId, string markerName, bool underline, bool strike, float fontScale)
 	{
 	    Widget actionRoot = GetGame().GetWorkspace().CreateWidgets(INLINE_ACTION_LAYOUT, m_wActionInlineFlow);
 	    if (!actionRoot)
@@ -422,7 +415,9 @@ class GC_BriefingInteractiveRenderer
 
 	    actionLabel.SetText(label);
 	    actionLabel.SetExactFontSize(INLINE_BASE_FONT_SIZE * fontScale);
-	    SetInlineDecorationVisibility(actionRoot, underline, strike);
+		bool isMarker = !markerName.IsEmpty();
+		actionRoot.FindAnyWidget("BriefingMarkerIcon").SetVisible(isMarker);
+		SetInlineDecorationVisibility(actionRoot, underline || isMarker, strike);
 
 	    SCR_ButtonBaseComponent actionButtonComponent = SCR_ButtonBaseComponent.Cast(actionButton.FindHandler(SCR_ButtonBaseComponent));
 	    if (!actionButtonComponent)
@@ -431,7 +426,6 @@ class GC_BriefingInteractiveRenderer
 	    m_aInlineButtons.Insert(actionButtonComponent);
 	    m_aInlineActionIds.Insert(actionId);
 	    m_aInlineMarkerNames.Insert(markerName);
-	    m_aInlineLinkUrls.Insert(linkUrl);
 	    actionButtonComponent.m_OnClicked.Insert(OnInlineActionClicked);
 	    return true;
 	}
@@ -483,7 +477,6 @@ class GC_BriefingInteractiveRenderer
 	    m_aInlineButtons.Clear();
 	    m_aInlineActionIds.Clear();
 	    m_aInlineMarkerNames.Clear();
-	    m_aInlineLinkUrls.Clear();
 
 	    if (m_wActionInlineFlow)
 	    {
@@ -513,13 +506,6 @@ class GC_BriefingInteractiveRenderer
 	    int buttonIndex = m_aInlineButtons.Find(button);
 	    if (buttonIndex < 0)
 	        return;
-
-	    string linkUrl = m_aInlineLinkUrls[buttonIndex];
-	    if (!linkUrl.IsEmpty())
-	    {
-	        GC_BriefingActionHandler.OpenExternalLink(linkUrl);
-	        return;
-	    }
 
 	    string markerName = m_aInlineMarkerNames[buttonIndex];
 	    if (!markerName.IsEmpty())

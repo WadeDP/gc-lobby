@@ -1,0 +1,216 @@
+FrameWidgetClass {
+ Name "FirstVisitWelcome"
+ Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 }
+ "Z Order" 19000
+ "Ignore Cursor" 1
+ {
+  PanelWidgetClass {
+   Name "WelcomeShade"
+   Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 }
+   Color 0 0 0 0.86
+   style full
+   "Ignore Cursor" 1
+  }
+  FrameWidgetClass {
+   Name "GuideWelcome"
+   "Z Order" 3
+   Slot FrameWidgetSlot { Anchor 0.5 0.5 0.5 0.5 Alignment 0.5 0.5 OffsetLeft 0 OffsetTop 0 OffsetRight -720 OffsetBottom -406 }
+   {
+    PanelWidgetClass {
+     Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetRight 0 OffsetTop 0 OffsetBottom 0 }
+     Color 0.018 0.018 0.018 0.96
+     style full
+     "Ignore Cursor" 1
+    }
+    PanelWidgetClass {
+     Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 40 OffsetRight 40 OffsetTop 134 OffsetBottom -135 }
+     Color 1 1 1 0.10
+     style full
+     "Ignore Cursor" 1
+    }
+    PanelWidgetClass {
+     Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 40 OffsetRight 40 OffsetTop 296 OffsetBottom -297 }
+     Color 1 1 1 0.10
+     style full
+     "Ignore Cursor" 1
+    }
+    TextWidgetClass {
+     Name "WelcomeTitle"
+     Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 60 OffsetRight 60 OffsetTop 24 OffsetBottom -80 }
+     "Horizontal Alignment" Center
+     Text "#GC-Welcome_Title"
+     "Font Size" 42
+     "Vertical Alignment" Center
+     FontProperties FontProperties { Font "UI/Fonts/Roboto/Roboto_Bold.fnt" }
+     "Ignore Cursor" 1
+    }
+    TextWidgetClass {
+     Name "WelcomeRule"
+     Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 40 OffsetRight 40 OffsetTop 78 OffsetBottom -114 }
+     "Horizontal Alignment" Center
+     Text "#GC-Welcome_Rule"
+     "Font Size" 28
+     "Vertical Alignment" Center
+     Color 0.72 0.72 0.72 1
+     "Ignore Cursor" 1
+    }
+    TextWidgetClass {
+     Name "WelcomeHelp"
+     Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 40 OffsetRight 40 OffsetTop 154 OffsetBottom -196 }
+     Text "#GC-Welcome_Help"
+     "Font Size" 30
+     "Vertical Alignment" Center
+     FontProperties FontProperties { Font "UI/Fonts/Roboto/Roboto_Bold.fnt" }
+     "Ignore Cursor" 1
+    }
+    RichTextWidgetClass {
+     Name "WelcomeKeys"
+     Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 40 OffsetRight 40 OffsetTop 198 OffsetBottom -238 }
+     Text "#GC-Welcome_Keys"
+     "Font Size" 25
+     "Vertical Alignment" Center
+     Color 0.94 0.94 0.94 1
+     "Ignore Cursor" 1
+    }
+    TextWidgetClass {
+     Name "WelcomeAdmins"
+     Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 40 OffsetRight 40 OffsetTop 238 OffsetBottom -276 }
+     Text "#GC-Welcome_Admins"
+     "Font Size" 25
+     "Vertical Alignment" Center
+     Color 0.72 0.72 0.72 1
+     "Ignore Cursor" 1
+    }
+    ButtonWidgetClass : "{7C41F8A018B24C10}UI/layouts/Admin/Lobby_AdminToolButton.layout" {
+     Name "WelcomeDiscord"
+     Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 40 OffsetRight -376 OffsetTop 316 OffsetBottom -384 }
+     components {
+      SCR_ButtonTextComponent "{7C41F8A018B24C00}" {
+       m_bCanBeToggled 0
+       m_sText "#GC-Welcome_Discord"
+       m_BackgroundDefault 1 1 1 0.085
+       m_BackgroundHovered 1 1 1 0.18
+      }
+     }
+     {
+      SizeLayoutWidgetClass "{7C41F8A018B24C01}" {
+       Prefab "{7C41F8A018B24C01}"
+       HeightOverride 68
+       {
+        OverlayWidgetClass "{7C41F8A018B24C02}" {
+         Prefab "{7C41F8A018B24C02}"
+         {
+          ImageWidgetClass {
+           Name "DiscordIcon"
+           Slot OverlayWidgetSlot { HorizontalAlign 0 VerticalAlign 1 Padding 14 0 0 0 }
+           Texture "{7DE52C14A13D1069}UI/Textures/MainMenu/Icons/Discord_textured_144_UI.edds"
+           Size 40 40
+           "Ignore Cursor" 1
+          }
+          TextWidgetClass "{7C41F8A018B24C05}" {
+           Prefab "{7C41F8A018B24C05}"
+           Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 Padding 66 0 12 28 }
+           FontProperties FontProperties { Font "UI/Fonts/Roboto/Roboto_Bold.fnt" }
+          }
+          TextWidgetClass {
+           Name "DiscordAddress"
+           Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 Padding 66 30 12 0 }
+           "Vertical Alignment" Center
+           "Font Size" 22
+           Color 0.72 0.72 0.72 1
+           "Ignore Cursor" 1
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+    ButtonWidgetClass : "{7C41F8A018B24C10}UI/layouts/Admin/Lobby_AdminToolButton.layout" {
+     Name "WelcomeSkip"
+     Slot FrameWidgetSlot { Anchor 1 0 1 0 OffsetLeft -56 OffsetRight 8 OffsetTop 8 OffsetBottom -56 }
+     "Z Order" 4
+     components {
+      SCR_ButtonTextComponent "{7C41F8A018B24C00}" {
+       m_bCanBeToggled 0
+       m_sText "×"
+       m_TextDefault 0.42 0.47 0.5 1
+       m_BackgroundDefault 0 0 0 0
+      }
+     }
+     {
+      SizeLayoutWidgetClass "{7C41F8A018B24C01}" {
+       Prefab "{7C41F8A018B24C01}"
+       {
+        OverlayWidgetClass "{7C41F8A018B24C02}" {
+         Prefab "{7C41F8A018B24C02}"
+         {
+          TextWidgetClass "{7C41F8A018B24C05}" {
+           Prefab "{7C41F8A018B24C05}"
+           Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 Padding 0 0 0 0 }
+           "Horizontal Alignment" Center
+           "Font Size" 30
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+    ButtonWidgetClass : "{7C41F8A018B24C10}UI/layouts/Admin/Lobby_AdminToolButton.layout" {
+     Name "WelcomeStart"
+     Slot FrameWidgetSlot { Anchor 1 0 1 0 OffsetLeft -240 OffsetRight 40 OffsetTop 326 OffsetBottom -374 }
+     components {
+      SCR_ButtonTextComponent "{7C41F8A018B24C00}" {
+       m_bCanBeToggled 0
+       m_BackgroundDefault 0.9 0.68 0.27 0.45
+       m_BackgroundHovered 0.9 0.68 0.27 0.60
+       m_BackgroundClicked 0.9 0.68 0.27 0.75
+       m_bUseTextColorization 0
+      }
+     }
+     {
+      SizeLayoutWidgetClass "{7C41F8A018B24C01}" {
+       Prefab "{7C41F8A018B24C01}"
+       {
+        OverlayWidgetClass "{7C41F8A018B24C02}" {
+         Prefab "{7C41F8A018B24C02}"
+         {
+          TextWidgetClass "{7C41F8A018B24C05}" {
+           Prefab "{7C41F8A018B24C05}"
+           "Horizontal Alignment" Center
+           Color 0.02 0.025 0.03 1
+           FontProperties FontProperties { Font "UI/Fonts/Roboto/Roboto_Bold.fnt" }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+  FrameWidgetClass {
+   Name "WelcomeWaiting"
+   Slot FrameWidgetSlot { Anchor 0.5 0 0.5 0 OffsetLeft 0 OffsetTop 94 OffsetRight -650 OffsetBottom -154 Alignment 0.5 0 }
+   "Ignore Cursor" 1
+   "Is Visible" 0
+   {
+    PanelWidgetClass {
+     Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 }
+     Color 0 0 0 0.86
+     style full
+     "Ignore Cursor" 1
+    }
+    TextWidgetClass {
+     Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 8 OffsetTop 0 OffsetRight 8 OffsetBottom 0 }
+     Text "#GC-Welcome_Waiting"
+     "Font Size" 24
+     "Vertical Alignment" Center
+     "Horizontal Alignment" Center
+     "Ignore Cursor" 1
+    }
+   }
+  }
+ }
+}

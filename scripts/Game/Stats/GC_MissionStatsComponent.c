@@ -18,9 +18,8 @@ class GC_MissionStatsComponent : SCR_BaseGameModeComponent
 	protected ref array<EntityID> m_aProjectileOrder = {};
 	protected int m_iProjectileCursor;
 	protected GC_LobbyManager m_Manager;
-	protected float m_fLastSample;
+	protected ref set<GC_StatsCharacterTracker> m_Moving = new set<GC_StatsCharacterTracker>();
 	protected float m_fStarted;
-	protected float m_fLastFlush;
 	protected int m_iDeathSequence;
 	protected bool m_bCollecting;
 	protected bool m_bFlushEmptyPopulation;
@@ -54,7 +53,7 @@ class GC_MissionStatsComponent : SCR_BaseGameModeComponent
 	{
 		if (!m_Batch)
 			return 0;
-		if (IsCollecting())
+		if (m_bCollecting)
 			return GetGame().GetWorld().GetWorldTime() * 0.001 - m_fStarted;
 		return m_Batch.m_fDuration;
 	}
@@ -85,17 +84,62 @@ class GC_MissionStatsComponent : SCR_BaseGameModeComponent
 	//------------------------------------------------------------------------------------------------
 	void OnPlayerCharacterChanged(int playerId, IEntity character)
 	{
+		if (!IsCollecting() || !GetGame().GetPlayerManager().IsPlayerConnected(playerId))
+			return;
 		GC_StatsPlayer record = GetPlayer(playerId);
 		if (!record || !m_Manager)
 			return;
 		GC_StatsCharacterTracker tracker = m_mTrackers.Get(record.m_sIdentity);
+		// A listen host can register under a provisional identity before audit completes.
+		if (!tracker || tracker.GetPlayerId() != playerId)
+		{
+			for (int i = m_mTrackers.Count() - 1; i >= 0; i--)
+			{
+				GC_StatsCharacterTracker previous = m_mTrackers.GetElement(i);
+				if (previous.GetPlayerId() == playerId && previous != tracker)
+				{
+					StopMovement(previous);
+					previous.Disconnect(GetDuration());
+					previous.Detach();
+					m_mTrackers.Remove(m_mTrackers.GetKey(i));
+				}
+			}
+		}
 		if (!tracker)
 		{
 			tracker = new GC_StatsCharacterTracker();
 			m_mTrackers.Set(record.m_sIdentity, tracker);
 		}
 		tracker.Start(this, playerId, record);
-		tracker.Sample(character, 0, m_Manager);
+		tracker.UpdateRole(m_Manager);
+		tracker.BindCharacter(character);
+		RefreshMovement(playerId);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void RefreshMovement(int playerId)
+	{
+		if (!IsCollecting())
+			return;
+		GC_StatsCharacterTracker tracker = m_mTrackers.Get(SCR_PlayerIdentityUtils.GetPlayerIdentityId(playerId));
+		if (!tracker || tracker.GetPlayerId() != playerId)
+			return;
+		if (tracker.SampleMovement(GetDuration()))
+		{
+			if (m_Moving.IsEmpty())
+				GetGame().GetCallqueue().CallLater(SampleMovement, 1000, true);
+			m_Moving.Insert(tracker);
+		}
+		else
+			StopMovement(tracker);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void StopMovement(GC_StatsCharacterTracker tracker)
+	{
+		m_Moving.RemoveItem(tracker);
+		if (m_Moving.IsEmpty())
+			GetGame().GetCallqueue().Remove(SampleMovement);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -185,12 +229,20 @@ class GC_MissionStatsComponent : SCR_BaseGameModeComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void UpdateAssignment(int playerId, GC_StatsPlayer player)
+	//! Counter events can arrive before this frame's affiliation changes have been delivered.
+	void EnsureAssignment(int playerId, GC_StatsPlayer player)
+	{
+		if (m_Manager && player && (!player.m_ActiveAssignment || m_Manager.HasPendingAffiliation(playerId)))
+			UpdateAssignment(playerId, player);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	GC_Slot UpdateAssignment(int playerId, GC_StatsPlayer player)
 	{
 		if (!IsCollecting() || !m_Manager || !player || playerId <= 0
 			|| !GetGame().GetPlayerManager().IsPlayerConnected(playerId)
 			|| SCR_PlayerIdentityUtils.GetPlayerIdentityId(playerId) != player.m_sIdentity)
-			return;
+			return null;
 		float now = GetGame().GetWorld().GetWorldTime() * 0.001 - m_fStarted;
 		GC_Slot slot = m_Manager.GetSlotByPlayerId(playerId);
 		SCR_AIGroup group = m_Manager.GetPlayerGroup(playerId);
@@ -219,12 +271,12 @@ class GC_MissionStatsComponent : SCR_BaseGameModeComponent
 		GC_StatsAssignment current = player.m_ActiveAssignment;
 		if (current && current.m_sFaction == factionKey && current.m_sGroup == groupId
 			&& current.m_sLeader == leader && current.m_sRole == role && current.m_iSlotId == slotId)
-			return;
+			return slot;
 		player.m_ActiveAssignment = null;
 		if (player.m_aAssignments.Count() >= 256 || m_iAssignmentCount >= 4096)
 		{
 			MarkIncomplete();
-			return;
+			return slot;
 		}
 		GC_StatsAssignment assignment = new GC_StatsAssignment();
 		m_iAssignmentCount++;
@@ -240,6 +292,7 @@ class GC_MissionStatsComponent : SCR_BaseGameModeComponent
 		assignment.m_Start.Add(player);
 		player.m_aAssignments.Insert(assignment);
 		player.m_ActiveAssignment = assignment;
+		return slot;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -357,91 +410,91 @@ class GC_MissionStatsComponent : SCR_BaseGameModeComponent
 		m_Batch.m_sWorld = GetGame().GetWorldFile();
 		m_Batch.m_iStartedAt = System.GetUnixTime();
 		m_fStarted = GetGame().GetWorld().GetWorldTime() * 0.001;
-		m_fLastSample = m_fStarted;
-		m_fLastFlush = m_fStarted;
 		m_bCollecting = true;
-		m_Manager.m_OnSlotPresentationChanged.Insert(OnSlotChanged);
-		Sample();
-		GetGame().GetCallqueue().CallLater(Sample, 1000, true, true);
-		PrintFormat("GC | Stats | started mission=%1", m_Batch.m_sMissionId);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void OnSlotChanged(GC_Slot slot)
-	{
-		if (!IsCollecting() || !slot)
-			return;
-		GC_StatsCharacterTracker tracker = m_mTrackers.Get(SCR_PlayerIdentityUtils.GetPlayerIdentityId(slot.GetPlayerId()));
-		if (tracker)
-			tracker.UpdateRole(m_Manager);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void Sample(bool allowPeriodicFlush = true)
-	{
-		if (!m_bCollecting || !Replication.IsServer() || GetInstance() != this)
-			return;
-		float now = GetGame().GetWorld().GetWorldTime() * 0.001;
-		float elapsed = Math.Max(0, now - m_fLastSample);
-		m_fLastSample = now;
-		m_Batch.m_fDuration = now - m_fStarted;
+		m_Manager.m_OnPlayerAffiliationChanged.Insert(RefreshAssignment);
+		SCR_AIGroup.GetOnPlayerLeaderChanged().Insert(OnLeaderChanged);
 		array<int> connected = {};
 		PlayerManager players = GetGame().GetPlayerManager();
 		players.GetPlayers(connected);
 		RecordPopulation(connected.Count());
 		foreach (int playerId : connected)
+			OnPlayerCharacterChanged(playerId, players.GetPlayerControlledEntity(playerId));
+		PrintFormat("GC | Stats | started mission=%1", m_Batch.m_sMissionId);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void RefreshAssignment(int playerId)
+	{
+		if (!IsCollecting() || !GetGame().GetPlayerManager().IsPlayerConnected(playerId))
+			return;
+		GC_StatsCharacterTracker tracker = m_mTrackers.Get(SCR_PlayerIdentityUtils.GetPlayerIdentityId(playerId));
+		if (tracker && tracker.GetPlayerId() == playerId)
+			tracker.UpdateRole(m_Manager);
+		else
+			OnPlayerCharacterChanged(playerId, GetGame().GetPlayerManager().GetPlayerControlledEntity(playerId));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnLeaderChanged(int groupId, int leaderId)
+	{
+		SCR_GroupsManagerComponent groups = SCR_GroupsManagerComponent.GetInstance();
+		if (!IsCollecting() || !groups)
+			return;
+		SCR_AIGroup group = groups.FindGroup(groupId);
+		if (group)
 		{
-			GC_StatsPlayer player = GetPlayer(playerId);
-			if (!player)
-				continue;
-			GC_StatsCharacterTracker tracker = m_mTrackers.Get(player.m_sIdentity);
-			if (!tracker)
-			{
-				tracker = new GC_StatsCharacterTracker();
-				tracker.Start(this, playerId, player);
-				m_mTrackers.Set(player.m_sIdentity, tracker);
-				tracker.Sample(players.GetPlayerControlledEntity(playerId), 0, m_Manager);
-				continue;
-			}
-			if (tracker.GetPlayerId() != playerId)
-			{
-				tracker.Start(this, playerId, player);
-				tracker.Sample(players.GetPlayerControlledEntity(playerId), 0, m_Manager);
-				continue;
-			}
-			tracker.Sample(players.GetPlayerControlledEntity(playerId), elapsed, m_Manager);
-		}
-		for (int i = m_mTrackers.Count() - 1; i >= 0; i--)
-		{
-			GC_StatsCharacterTracker tracked = m_mTrackers.GetElement(i);
-			int id = tracked.GetPlayerId();
-			if (id > 0 && (!connected.Contains(id) || SCR_PlayerIdentityUtils.GetPlayerIdentityId(id) != m_mTrackers.GetKey(i)))
-				tracked.Disconnect(GetDuration());
-		}
-		if (m_bFlushEmptyPopulation)
-		{
-			// An older immutable revision must drain before writing the departure.
-			if (!m_sPendingPayload.IsEmpty() && !Flush())
-				return;
-			m_bFlushEmptyPopulation = !Flush();
-			m_fLastFlush = now;
-		}
-		else if (allowPeriodicFlush && !connected.IsEmpty() && now - m_fLastFlush >= 30)
-		{
-			m_fLastFlush = now;
-			Flush(true);
+			foreach (int member : group.GetPlayerIDs())
+				RefreshAssignment(member);
 		}
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Store only changes, not one row per tick. Bounds protect the cumulative outbox.
+	protected void SampleMovement()
+	{
+		if (!m_bCollecting || !Replication.IsServer() || GetInstance() != this)
+			return;
+		float now = GetDuration();
+		for (int i = m_Moving.Count() - 1; i >= 0; i--)
+		{
+			GC_StatsCharacterTracker tracker = m_Moving[i];
+			if (!tracker || !tracker.SampleMovement(now))
+				m_Moving.Remove(i);
+		}
+		if (m_Moving.IsEmpty())
+			GetGame().GetCallqueue().Remove(SampleMovement);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Durability is independent of character motion. Stop after the empty-server snapshot.
+	protected void Checkpoint()
+	{
+		if (!m_bCollecting || !Replication.IsServer() || GetInstance() != this)
+			return;
+		if (m_bFlushEmptyPopulation)
+		{
+			if (m_sPendingPayload.IsEmpty() || Flush())
+				m_bFlushEmptyPopulation = !Flush();
+		}
+		else if (m_iLastPopulation > 0)
+			Flush(true);
+		if (m_iLastPopulation > 0 || m_bFlushEmptyPopulation)
+			GetGame().GetCallqueue().CallLater(Checkpoint, 30000);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void RecordPopulation(int count)
 	{
 		int size = m_Batch.m_aPopulation.Count();
 		if (m_iLastPopulation == count)
 			return;
 		if (count == 0 && m_iLastPopulation > 0)
+		{
 			m_bFlushEmptyPopulation = true;
+			GetGame().GetCallqueue().Remove(Checkpoint);
+			GetGame().GetCallqueue().CallLater(Checkpoint, 0);
+		}
+		else if (count > 0 && m_iLastPopulation <= 0 && !m_bFlushEmptyPopulation)
+			GetGame().GetCallqueue().CallLater(Checkpoint, 30000);
 		m_iLastPopulation = count;
 		if (size >= 4096)
 		{
@@ -484,7 +537,10 @@ class GC_MissionStatsComponent : SCR_BaseGameModeComponent
 		foreach (string identity, GC_StatsCharacterTracker tracker : m_mTrackers)
 		{
 			if (tracker.GetPlayerId() == playerId)
+			{
+				StopMovement(tracker);
 				tracker.Disconnect(GetDuration());
+			}
 		}
 		if (m_bCollecting && Replication.IsServer() && GetInstance() == this)
 		{
@@ -759,6 +815,7 @@ class GC_MissionStatsComponent : SCR_BaseGameModeComponent
 				GC_StatsCharacterTracker tracker = m_mTrackers.GetElement(i);
 				if (tracker.TracksLife(entity))
 				{
+					StopMovement(tracker);
 					tracker.Detach();
 					// Connected membership outlives a body, including deletion before disconnect.
 					if (tracker.GetPlayerId() <= 0)
@@ -836,7 +893,9 @@ class GC_MissionStatsComponent : SCR_BaseGameModeComponent
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
 		if (manager)
 			m_sEndMessage = manager.GetEndMessage();
-		Sample();
+		SampleMovement();
+		m_Batch.m_fDuration = GetDuration();
+		SyncAssignments();
 		Stop();
 		m_bAwaitingFinal = true;
 		// Give owners a bounded window to submit their last radio sample; gameplay counters are frozen.
@@ -872,6 +931,8 @@ class GC_MissionStatsComponent : SCR_BaseGameModeComponent
 	//------------------------------------------------------------------------------------------------
 	protected void SyncAssignments()
 	{
+		foreach (string identity, GC_StatsCharacterTracker tracker : m_mTrackers)
+			tracker.SyncRole(m_Batch.m_fDuration);
 		foreach (GC_StatsPlayer player : m_Batch.m_aPlayers)
 			player.SyncAssignment(m_Batch.m_fDuration);
 	}
@@ -884,9 +945,16 @@ class GC_MissionStatsComponent : SCR_BaseGameModeComponent
 		if (logs)
 			logs.ClearDamageCredit();
 		if (GetGame())
-			GetGame().GetCallqueue().Remove(Sample);
+		{
+			GetGame().GetCallqueue().Remove(SampleMovement);
+			GetGame().GetCallqueue().Remove(Checkpoint);
+		}
+		m_Moving.Clear();
 		if (m_Manager)
-			m_Manager.m_OnSlotPresentationChanged.Remove(OnSlotChanged);
+		{
+			m_Manager.m_OnPlayerAffiliationChanged.Remove(RefreshAssignment);
+			SCR_AIGroup.GetOnPlayerLeaderChanged().Remove(OnLeaderChanged);
+		}
 		foreach (string identity, GC_StatsCharacterTracker tracker : m_mTrackers)
 			tracker.Detach();
 		m_mTrackers.Clear();
@@ -900,7 +968,7 @@ class GC_MissionStatsComponent : SCR_BaseGameModeComponent
 	override void OnGameEnd()
 	{
 		if (m_bCollecting)
-			Sample(false);
+			SampleMovement();
 		if (m_bAwaitingFinal)
 			Finalize();
 		else if (IsCollecting())

@@ -13,6 +13,7 @@ class GC_MissionCatalog
 	protected int m_iPages;
 	protected int m_iBytes;
 	protected int m_iRetries;
+	ref ScriptInvoker m_OnSettled = new ScriptInvoker();
 	protected bool m_bReady;
 	protected bool m_bLoading;
 	protected float m_fLegacyWindow;
@@ -84,6 +85,7 @@ class GC_MissionCatalog
 		m_Callback = null;
 		PrintFormat("GC | Mission catalog | snapshot unavailable at offset=%1 (%2), using legacy reads", m_Rows.Count(), reason, level: LogLevel.WARNING);
 		Clear();
+		m_OnSettled.Invoke();
 	}
 
 	protected void OnError(RestCallback callback)
@@ -128,11 +130,16 @@ class GC_MissionCatalog
 		string id, name, tags;
 		int minimum, maximum;
 		if (!json.LoadFromString(row) || !json.ReadValue("id", id) || !GC_MissionServerConnection.IsRequestId(id)
-			|| !json.ReadValue("name", name) || !Matches(detail, id) || ballot.Length() > 3800
+			|| !json.ReadValue("name", name) || ballot.Length() > 3800
 			|| (!ballot.IsEmpty() && !Matches(ballot, id)))
 			return false;
+		JsonLoadContext info = new JsonLoadContext(false);
+		if (!info.LoadFromString(detail))
+			return false;
+		string cleanDetail = GC_MissionClientPayload.Mission(info, "detail", id);
+		string cleanRow = GC_MissionClientPayload.Mission(json, "query");
 		id.ToLower();
-		if (m_Details.Contains(id))
+		if (cleanRow.IsEmpty() || cleanDetail.IsEmpty() || m_Details.Contains(id))
 			return false;
 		json.ReadValue("tags", tags);
 		json.ReadValue("maxPlayers", maximum);
@@ -145,8 +152,8 @@ class GC_MissionCatalog
 			search += " " + minimum;
 		search.ToLower();
 		m_Search.Insert(search);
-		m_Rows.Insert(row);
-		m_Details.Insert(id, detail);
+		m_Rows.Insert(cleanRow);
+		m_Details.Insert(id, cleanDetail);
 		if (!ballot.IsEmpty())
 			m_Ballots.Insert(ballot);
 		return true;
@@ -194,6 +201,7 @@ class GC_MissionCatalog
 		}
 		m_bLoading = false;
 		m_bReady = true;
+		m_OnSettled.Invoke();
 		GetGame().GetCallqueue().Remove(ExpireWarmup);
 		PrintFormat("GC | Mission catalog | ready missions=%1 eligible=%2 pages=%3 bytes=%4", m_Rows.Count(), m_Ballots.Count(), m_iPages, m_iBytes);
 	}
@@ -264,6 +272,7 @@ class GC_MissionCatalog
 
 	void Stop()
 	{
+		m_OnSettled.Clear();
 		m_bLoading = false;
 		m_bReady = false;
 		GetGame().GetCallqueue().Remove(Fetch);

@@ -151,6 +151,9 @@ class GC_MissionInteractionComponent : ScriptComponent
 	override void OnDelete(IEntity owner)
 	{
 		GC_LobbyManager.GetMissionStateChanged().Remove(RefreshAvailability);
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (manager && Replication.IsServer())
+			manager.QueueInteractionRemoval();
 		super.OnDelete(owner);
 	}
 }

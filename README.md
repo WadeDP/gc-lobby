@@ -12,6 +12,47 @@ ID/mount is `GlobalConflictsLobbyDev`; its addon GUID remains `6A115D5DFF7ED870`
 Existing resource GUIDs, profile paths, database schema, `Lobby2` tool argument
 keys and the `LOBBY2` compatibility define retain their existing contracts.
 
+## Join in progress
+
+Set **Join in progress** on the GC Lobby game mode. **Manual** is the default.
+By default, JIP opens two minutes into the match. Players who deploy at the
+start or take a role during those first two minutes receive no offer for that
+role, even when the window opens. An earlier mission opening time shortens
+this initial deployment period. Zero opens immediately for late arrivals.
+A later opening time delays offers for players joining after two minutes.
+
+Every eligible player sees **Join squad** with the bound key and a 60-second
+countdown. Double-tap **J** by default (rebind under **Global Conflicts**).
+**Automatic** tries once as soon as eligible. **Off** disables teleporting
+without blocking joins. The mission's faction list and cutoff still apply.
+
+JIP checks the squad leader first, then the other members in squad order.
+It skips anyone within 30 meters, dead or unconscious, and anyone without
+a safe landing spot or an accessible vehicle seat. A failed attempt gives
+the player a reason and a fresh 60 seconds to retry manually. A move whose
+outcome cannot be verified is closed to prevent duplicate teleports.
+
+The server tracks each account and slot together for the mission. Returning
+to a slot preserves its original deadline or used status. A different player
+or a different slot gets a separate opportunity. Session logs record JIP under slot
+events with the slot ID, mode and outcome.
+
+## Mission images
+
+Use a **1920 × 1080 (16:9)** landscape image. In World Editor, open **GC → Create Mission Data**
+and select the imported `.edds` under **Mission Image**. This sets both the loading screen and
+the voting preview. For an existing header, edit `m_sPreviewImage` in Resource Manager to
+change only the voting image.
+
+Voting cards stay **16:9** on every display. The full 1920 × 1080 image fills the card.
+Other image shapes are center-cropped to fill it without stretching or adding black bars.
+Keep the main subject in the central **1152 × 360** pixels to leave room above for the mission
+name and votes and below for tags and play history. Avoid baking labels into the image.
+
+Open [Voting image preview](external/source/docs/voting-preview.html) locally in a browser.
+Choose your PNG, JPEG or WebP before importing it into Workbench. Check the sample labels
+and turn off **Guides** to see just the card. The file stays on your computer.
+
 ## Player-aware capture
 
 With collection enabled, a dedicated server writes mission lifecycle history and the observed connected-player count. A new player count or phase produces a history snapshot. An empty mission skips periodic performance and statistics snapshots. Player statistics start with a connected player and retain cumulative counters across disconnects. The final departure and the actual mission end are saved.
@@ -159,6 +200,8 @@ send linked-admin requests to `https://community.example/lobby/members/{id}/admi
 | voteLaunch | POST | `api/v1/catalog/voting/launch` | |
 | voteStatus | GET | `api/v1/catalog/voting/launch/{id}` | Voting round |
 | admin | GET | `api/v1/players/steam/{id}/game-admin` | Steam account |
+| adminChanges | POST | `api/v1/players/game-admin/changes` | |
+| firstVisit | POST | `api/v1/players/{id}/first-visit` | Reforger identity UUID |
 | briefing | GET | `api/game/launch/{id}/briefing` | Launch |
 
 Paths are relative to the base URL. Use letters, digits, slash, dot,
@@ -168,6 +211,84 @@ are invalid. Lobby adds pagination parameters. The request timeout defaults
 to 15 seconds and accepts 1–120 seconds. These settings cover game-server
 requests only. Bearer authentication, JSON schemas, retry policies and the
 external launch worker's own API remain unchanged.
+
+## Tutorial playtime
+
+The game server checks each authenticated connection with the website using
+the existing game-control key. It sends a fresh `visitId` UUID and the capture
+`missionId` when available. One transient retry reuses the same visit ID.
+Only HTTP 200 with `firstVisit: true` and the matching `visitId` triggers an
+empty notification to that player's client. Clients never make this request
+or receive the key, URL, visit record or response.
+
+The website's `045_tutorial_playtime.sql` release uses `firstVisit` to mean
+the player has less than 15 minutes of recorded playtime on the configured
+`Ingest:ServerId`. It counts retained mission stats for that Reforger identity,
+including the latest available stats from the current mission. Deleted sessions
+are excluded. Upload delays can cause an extra prompt. Skipping or leaving
+doesn't prevent the welcome from appearing again on the next connection.
+At 900 seconds or more the welcome stops. The website needs a completed,
+fully captured mission with players as a baseline. Missing configuration,
+unknown history or an unavailable website leaves slot selection unchanged.
+
+The welcome explains one-life play and Admin chat. Its Discord button opens
+the public invite from GC Core's pause menu only when the player selects it.
+The welcome can appear over any screen, including Preview. It waits for
+**Get started** or the **×** in the upper right, which skips the tutorial.
+In Preview, the normal pointer replaces the map crosshair while the welcome is open.
+Starting in Preview shows a waiting note until the lobby opens and the faction
+and role tips begin. Those tips have a **Skip tutorial** button.
+Moving the pointer or clicking elsewhere does not cancel the guide.
+Opening menu chat during the welcome or tutorial selects Admin. After skipping
+or completing the guide, menu chat opens on Global when available. Players
+can still switch channels. The guide opens a faction with a joinable role,
+scrolls to the suggestion once and outlines the row. It prefers a rifleman
+within that faction. Leadership roles are a last resort across all eligible
+factions, with the faction commander last. Clicking any faction, including
+the highlighted one, keeps that choice. If another faction has a better
+opening, the guide points to its counter. Only a player action claims a slot.
+The spotlight stays on while reading or using chat. Players can go straight to
+a role. Once the server confirms a lobby role, the guide highlights it and
+shows **Role confirmed** until **Done** or leaving the lobby. Releasing the
+role resumes role selection. Late joins still enter briefing or play immediately.
+Skipping has no effect on JIP eligibility.
+
+## Private messages in Admin chat
+
+Logged-in admins can select **Admin** chat and type `/pm Player message`.
+Press Tab to complete the player name. Names with spaces use quotes, as in
+`/pm "First Last" Ready to join?`.
+
+Only the sender and recipient see the message. It appears in the top left
+with the admin's name, even when the recipient has chat closed. Private
+messages stay out of Discord and do not open the Admin chat reply window.
+
+## Discord Admin chat
+
+Dedicated servers use the same authenticated website connection as Global
+chat. In **Admin Pen → #admin-game-chat**, Developers, Admins and Arma GMs
+can respond to players. A normal post goes to logged-in game admins and
+everyone who used Admin chat in the last three minutes. Use **Reply** on
+a relayed player post to send the existing in-game admin popup only to
+that player. The reply remains visible to Discord staff.
+
+To send a popup without replying, start a new post with a Discord user
+mention followed by the message. The bot checks the user's linked Steam
+account against connected players. To address an in-game name instead,
+type `@Player Please join the briefing.` without selecting a Discord
+suggestion. Use quotes for names with spaces, as in
+`@"First Last" Please join the briefing.` Name matching ignores case.
+
+Only the matched player gets the popup. The Discord post is still visible
+to staff. If the account is unlinked, nobody matches or the target is
+ambiguous, the bot tries to DM the sender and sends nothing to game chat.
+Allow server DMs to receive this feedback.
+
+The first message from a player mentions Arma GM. Consecutive messages
+from that player stay quiet until another player or a staff post intervenes.
+Reply targets expire when the player disconnects, the game session changes,
+the website restarts or the post leaves the last 512 player messages.
+An expired reply never goes to the whole channel in game.
 
 ## Server settings
 
@@ -204,7 +325,24 @@ the revision after the first page and makes the catalog available only after
 the final page validates. Admin searches, detail views and the postgame
 ballot then use that world's data. Refresh repeats the local search. New
 website edits appear on the next world load. Launches, launch status and
-admin eligibility still use live checks.
+admin eligibility use live requests when needed.
+
+After the engine authenticates a Steam connection, Lobby requests the linked
+role and name color once (`?watch=1`). It processes one lookup at a time and
+backs off across the server on transport errors, 429 and 5xx responses.
+The website returns an opaque watch ID. A single asynchronous POST for the
+whole server waits up to 35 seconds for changes, using a separate 50-second
+transport timeout. Proxies must allow chunked JSON requests and held responses.
+Idle waits renew without rechecking players. A new join during a wait is
+included on the next wait, and changes in the meantime stay pending.
+
+A Discord role or Steam link change invalidates the affected watch. A website
+restart or Discord reconnect can invalidate all watches. Only a fresh lookup
+can grant or withdraw a linked role. Verified roles and colors have no timer.
+During an outage, a previously granted admin can retain access until the server
+receives the change, they log out, disconnect, or the mode ends. Native logout
+prevents automatic re-grant until reconnect. Older endpoints without watch IDs
+support join-time decisions only. Update the website first for live changes.
 
 The server retries transient failures twice across the download and starts
 over if the revision expires. An older website, invalid page or exceeded
@@ -314,8 +452,38 @@ The standalone Workbench DLL installer and tools live in `external/source`:
 
 Test projects, captures and historical development notes are not release inputs.
 `resourceDatabase.rdb` is Workbench-generated local state, not authored content.
-Publish through Workbench and inspect the produced package before release;
-source-tree cleanup alone does not validate a Workshop package.
+### Workshop release checks
+
+Use Python 3.10+ and commit the intended changes first. Stage a fresh release
+outside the development checkout and outside auto-mounted addon directories.
+
+```powershell
+python external/source/workshop_release.py --stage D:\GCRelease\Lobby
+```
+
+The command exports only the game inputs from Git HEAD. It excludes external
+tools, Workbench plugins, local profiles and untracked files. It rejects an
+existing destination. Open the staged addon in an isolated Workbench setup
+with no other copy of its GUID loaded. Build from that directory. Publishing
+directly from the development checkout bypasses staging.
+
+Check the resulting Lobby archive before distribution. A nonzero exit blocks
+release. The checker reads PAC1 v3 and fails on unsupported formats.
+
+```powershell
+python external/source/workshop_release.py --check D:\GCRelease\packed\data.pak
+```
+
+### Website boundary
+
+Only a dedicated server may read website credentials from its private profile
+and contact the site over HTTPS. Keep profile files outside addon roots.
+Clients, including logged-in admins, use game RPCs. New website features must
+use the shared server connection, check permissions at execution and return
+only typed UI fields. Never put credentials in display text, URLs, logs,
+replicated fields or RPCs. Treat all display content as public. The package
+scan catches common mistakes and cannot recognize every possible secret.
+Legacy briefing links display their labels without opening a browser.
 
 ## Development content ownership
 

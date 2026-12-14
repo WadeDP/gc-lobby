@@ -397,12 +397,14 @@ class GC_ContextMenuActionRegistry
 		s_aActions.Insert(new GC_JoinGroupVoiceAction());
 		s_aActions.Insert(new GC_CommanderVoicePullAction(true));
 		s_aActions.Insert(new GC_CommanderVoicePullAction(false));
+		s_aActions.Insert(new GC_CommanderPlayerPullAction());
 		s_aActions.Insert(new GC_AdminCopyPlayerDetailsAction());
 		s_aActions.Insert(new GC_AdminRemoveBanAction());
 		s_aActions.Insert(new GC_AdminMakePlayableAction());
 		s_aActions.Insert(new GC_AdminOpenToolsAction());
 		s_aActions.Insert(new GC_AdminSendMessageAction());
 		s_aActions.Insert(new GC_AdminMoveSelectedAction());
+		s_aActions.Insert(new GC_AdminCommanderAction());
 		s_aActions.Insert(new GC_AdminRemoveFactionLockAction());
 		s_aActions.Insert(new GC_AdminVoiceAction(true));
 		s_aActions.Insert(new GC_AdminVoiceAction(false));

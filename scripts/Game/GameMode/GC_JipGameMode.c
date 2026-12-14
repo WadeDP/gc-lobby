@@ -1,6 +1,6 @@
 modded class GC_LobbyGameMode
 {
-	[Attribute("0", UIWidgets.ComboBox, "Join-in-progress teleport policy.", enums: ParamEnumArray.FromEnum(GC_EJipMode), category: "Join in progress")]
+	[Attribute("0", UIWidgets.ComboBox, "Late arrivals may join their squad once per player and slot. Manual gives 60 seconds. Automatic tries immediately. Off disables teleporting.", enums: {ParamEnum("Manual", "0"), ParamEnum("Automatic", "1"), ParamEnum("Off", "2")}, category: "Join in progress")]
 	protected GC_EJipMode m_eJipMode;
 
 	[Attribute(uiwidget: UIWidgets.Auto, desc: "Faction keys allowed to use JIP. Empty means all factions.", category: "Join in progress")]
@@ -9,7 +9,7 @@ modded class GC_LobbyGameMode
 	[Attribute("0", UIWidgets.EditBox, "Seconds after mission start when JIP closes for everyone. Zero disables the cutoff.", category: "Join in progress", params: "0 inf 1")]
 	protected int m_iJipDenySeconds;
 
-	[Attribute("0", UIWidgets.EditBox, "Seconds after Match starts before eligible players can use JIP. Zero opens the window immediately.", category: "Join in progress", params: "0 inf 1")]
+	[Attribute("120", UIWidgets.EditBox, "Seconds after match start before JIP opens. Roles taken during the first two minutes before opening are part of initial deployment. Zero opens immediately.", category: "Join in progress", params: "0 inf 1")]
 	protected int m_iJipOpenSeconds;
 
 	protected ref GC_JipSystem m_Jip;
@@ -32,7 +32,11 @@ modded class GC_LobbyGameMode
 	{
 		if (!Replication.IsServer() || GC_LobbyGameMode.GetGameMode() != this || !GC_JipSystem.IsValidMode(mode))
 			return false;
+		if (m_eJipMode == mode)
+			return true;
 		m_eJipMode = mode;
+		if (m_Jip)
+			m_Jip.WindowChanged();
 		return true;
 	}
 
@@ -61,6 +65,14 @@ modded class GC_LobbyGameMode
 			return;
 		m_Jip = new GC_JipSystem();
 		m_Jip.Start(this);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override protected void OnGameStateChanged()
+	{
+		super.OnGameStateChanged();
+		if (m_Jip && GetState() != SCR_EGameModeState.GAME)
+			m_Jip.WindowChanged();
 	}
 
 	//------------------------------------------------------------------------------------------------

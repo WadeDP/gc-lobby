@@ -33,7 +33,7 @@ ButtonWidgetClass : "{4913D5BED796721F}UI/layouts/WidgetLibrary/Buttons/WLib_But
        Name "LineHighlight"
        Slot OverlayWidgetSlot "{5DB8C57A14F7A8AF}" {
        }
-       "Z Order" 2
+       "Z Order" -1
        Opacity 0
        Mask "{099C73E0F66A5F28}UI/Textures/Common/gradientTexture_Dither_down_512.edds"
        Progress 0.6

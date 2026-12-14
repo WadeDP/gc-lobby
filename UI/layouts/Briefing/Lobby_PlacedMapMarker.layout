@@ -1,3 +1,37 @@
 FrameWidgetClass : "{DD15734EB89D74E2}UI/layouts/Map/MapMarkerBase.layout" {
  "Is Visible" 0
+ {
+  VerticalLayoutWidgetClass "{5D56BA46E7717DBF}" {
+   Prefab "{5D56BA46E7717DBF}"
+   Slot FrameWidgetSlot "{5D56BA46E7717D6A}" {
+    PositionY 20
+    OffsetTop 20
+    OffsetBottom -50
+   }
+   {
+    TextWidgetClass "{5D269372DA54B302}" {
+     Prefab "{5D269372DA54B302}"
+     Slot LayoutSlot "{5D8AED759625D73D}" {
+      HorizontalAlign 0
+      Padding 64 -38 -400 -5
+     }
+     "Horizontal Alignment" Left
+    }
+    HorizontalLayoutWidgetClass "{627C693E4DB046B0}" {
+     Prefab "{627C693E4DB046B0}"
+     Slot LayoutSlot "{627C693E4DB0469B}" {
+      Padding -150 2 -150 0
+     }
+     {
+      TextWidgetClass "{5D56BA46CC7AEBEB}" {
+       Prefab "{5D56BA46CC7AEBEB}"
+       Slot LayoutSlot "{5D56BA46CC7AE802}" {
+        Padding 0 14 0 -14
+       }
+      }
+     }
+    }
+   }
+  }
+ }
 }

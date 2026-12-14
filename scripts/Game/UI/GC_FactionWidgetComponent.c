@@ -1,5 +1,13 @@
 class GC_FactionWidgetComponent : SCR_ScriptedWidgetComponent
 {
+	static string GetLobbyFactionName(Faction faction)
+	{
+		UIInfo info = faction.GetUIInfo();
+		if (info)
+			return WidgetManager.Translate(info.GetName());
+		return WidgetManager.Translate(faction.GetFactionName());
+	}
+
 	protected FactionKey m_FactionKey;
 	protected GC_LobbyManager m_LobbyManager;
 
@@ -16,6 +24,8 @@ class GC_FactionWidgetComponent : SCR_ScriptedWidgetComponent
 			return;
 
 		m_LobbyManager.m_OnFactionRulesChanged.Insert(OnBalanceChanged);
+		m_LobbyManager.m_OnFactionReadinessChanged.Insert(OnBalanceChanged);
+		m_LobbyManager.m_OnLobbyPhaseChanged.Insert(OnPhaseChanged);
 		m_LobbyManager.m_OnPlayerConnected.Insert(OnBalanceChanged);
 		m_LobbyManager.m_OnPlayerDisconnected.Insert(OnBalanceChanged);
 		m_LobbyManager.m_OnRegistryReset.Insert(OnBalanceChanged);
@@ -30,6 +40,8 @@ class GC_FactionWidgetComponent : SCR_ScriptedWidgetComponent
 		if (m_LobbyManager)
 		{
 			m_LobbyManager.m_OnFactionRulesChanged.Remove(OnBalanceChanged);
+			m_LobbyManager.m_OnFactionReadinessChanged.Remove(OnBalanceChanged);
+			m_LobbyManager.m_OnLobbyPhaseChanged.Remove(OnPhaseChanged);
 			m_LobbyManager.m_OnPlayerConnected.Remove(OnBalanceChanged);
 			m_LobbyManager.m_OnPlayerDisconnected.Remove(OnBalanceChanged);
 			m_LobbyManager.m_OnRegistryReset.Remove(OnBalanceChanged);
@@ -66,6 +78,12 @@ class GC_FactionWidgetComponent : SCR_ScriptedWidgetComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	protected void OnPhaseChanged(SCR_EGameModeState phase)
+	{
+		Refresh();
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void OnBalanceChanged(int value)
 	{
 		// Native disconnect cleanup can finish after its event is dispatched.
@@ -83,6 +101,8 @@ class GC_FactionWidgetComponent : SCR_ScriptedWidgetComponent
 		TextWidget counter = TextWidget.Cast(m_wRoot.FindAnyWidget("Counter"));
 		ImageWidget flag = ImageWidget.Cast(m_wRoot.FindAnyWidget("Flag"));
 		Faction faction = m_LobbyManager.GetRegisteredFaction(m_FactionKey);
+		m_wRoot.FindAnyWidget("SlotReadyOverlay").SetVisible(faction && m_LobbyManager.GetLobbyPhase() == SCR_EGameModeState.SLOTTING
+			&& m_LobbyManager.IsFactionReady(m_FactionKey));
 		if (!faction)
 		{
 			if (text)
@@ -99,24 +119,15 @@ class GC_FactionWidgetComponent : SCR_ScriptedWidgetComponent
 
 		UIInfo factionUIInfo = faction.GetUIInfo();
 		if (text)
-		{
-			if (factionUIInfo)
-				text.SetText(WidgetManager.Translate(factionUIInfo.GetName()));
-			else
-				text.SetText(WidgetManager.Translate(faction.GetFactionName()));
-		}
+			text.SetText(GetLobbyFactionName(faction));
 
 		if (counter)
 		{
-			int currentCount = m_LobbyManager.GetFactionPlayerCount(m_FactionKey);
-			int availableCount = m_LobbyManager.GetFactionSlotCount(m_FactionKey, false);
-			int quota = m_LobbyManager.GetFactionBalanceQuota(m_FactionKey);
-			if (availableCount == 0)
+			int currentCount, limit;
+			if (!GetDisplayCounts(m_LobbyManager, m_FactionKey, currentCount, limit))
 				counter.SetText("Locked");
-			else if (quota >= 0)
-				counter.SetTextFormat("%1 / %2", currentCount, quota);
 			else
-				counter.SetTextFormat("%1 / %2", currentCount, availableCount);
+				counter.SetTextFormat("%1 / %2", currentCount, limit);
 		}
 
 		if (flag)
@@ -142,5 +153,17 @@ class GC_FactionWidgetComponent : SCR_ScriptedWidgetComponent
 
 			color.SetColor(factionColor);
 		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! The card and its walkthrough share the mission's displayed capacity.
+	static bool GetDisplayCounts(GC_LobbyManager manager, FactionKey key, out int players, out int limit)
+	{
+		players = manager.GetFactionPlayerCount(key);
+		int unlocked = manager.GetFactionSlotCount(key, false);
+		limit = manager.GetFactionBalanceQuota(key);
+		if (limit < 0)
+			limit = unlocked;
+		return unlocked > 0;
 	}
 }

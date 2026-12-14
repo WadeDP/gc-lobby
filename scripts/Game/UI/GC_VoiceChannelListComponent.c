@@ -1,5 +1,4 @@
 //! Builds the voice-channel cards from the authoritative lobby registry.
-//! This is the UI bridge only; actual voice routing remains a later slice.
 class GC_VoiceChannelListComponent : SCR_ScriptedWidgetComponent
 {
 	protected static const ResourceName CHANNEL_LAYOUT = "{6A34000000000001}UI/layouts/Voice/Lobby_Voice_Channel.layout";
@@ -25,7 +24,7 @@ class GC_VoiceChannelListComponent : SCR_ScriptedWidgetComponent
 
 		m_LobbyManager.m_OnRegistryReset.Insert(OnRegistryReset);
 		m_LobbyManager.m_OnPlayerConnected.Insert(OnPlayerConnected);
-		m_LobbyManager.m_OnPlayerDisconnected.Insert(OnPlayerDisconnected);
+		m_LobbyManager.m_OnRosterPlayerRemoved.Insert(OnPlayerDisconnected);
 		m_LobbyManager.m_OnPlayerAffiliationChanged.Insert(OnPlayerAffiliationChanged);
 		m_LobbyManager.m_OnFactionTopologyChanged.Insert(OnFactionTopologyChanged);
 		m_LobbyManager.m_OnFactionPresentationChanged.Insert(OnFactionPresentationChanged);
@@ -34,16 +33,18 @@ class GC_VoiceChannelListComponent : SCR_ScriptedWidgetComponent
 		m_LobbyManager.m_OnSlotPresentationChanged.Insert(OnSlotPresentationChanged);
 		m_LobbyManager.m_OnPlayerRoleChanged.Insert(OnPlayerRoleChanged);
 		m_LobbyManager.m_OnLobbyPhaseChanged.Insert(OnLobbyPhaseChanged);
+		SCR_AIGroup.GetOnPlayerLeaderChanged().Insert(OnPlayerLeaderChanged);
 		Refresh();
 	}
 
 	override void HandlerDeattached(Widget w)
 	{
+		SCR_AIGroup.GetOnPlayerLeaderChanged().Remove(OnPlayerLeaderChanged);
 		if (m_LobbyManager)
 		{
 			m_LobbyManager.m_OnRegistryReset.Remove(OnRegistryReset);
 			m_LobbyManager.m_OnPlayerConnected.Remove(OnPlayerConnected);
-			m_LobbyManager.m_OnPlayerDisconnected.Remove(OnPlayerDisconnected);
+			m_LobbyManager.m_OnRosterPlayerRemoved.Remove(OnPlayerDisconnected);
 			m_LobbyManager.m_OnPlayerAffiliationChanged.Remove(OnPlayerAffiliationChanged);
 			m_LobbyManager.m_OnFactionTopologyChanged.Remove(OnFactionTopologyChanged);
 			m_LobbyManager.m_OnFactionPresentationChanged.Remove(OnFactionPresentationChanged);
@@ -100,43 +101,44 @@ class GC_VoiceChannelListComponent : SCR_ScriptedWidgetComponent
 		array<string> desiredKeys = {};
 		bool changed;
 		int localPlayerId = GetLocalPlayerId();
-		Faction localFaction = GetLocalPlayerFaction();
+		Faction localFaction = m_LobbyManager.GetPlayerFaction(localPlayerId);
+		SCR_EGameModeState phase = m_LobbyManager.GetLobbyPhase();
+		bool afterBriefing = GC_LobbyPhase.IsAtOrAfter(phase, SCR_EGameModeState.GAME);
 		bool admin = SCR_Global.IsAdmin(localPlayerId);
 		GC_VoiceChannelAssignment assigned = m_LobbyManager.GetPlayerVoiceAssignment(localPlayerId);
 
-		// An admin may assign the player a room outside their usual visible faction.
-		foreach (Faction faction : m_LobbyManager.GetRegisteredFactions())
-		{
-			if (!faction)
-				continue;
+		// Reopening a lobby view during play or debrief must not restore team rooms, even for admins.
+		if (!afterBriefing)
+			changed = EnsureTeamChannels(desiredKeys, localFaction, admin, assigned);
 
-			FactionKey key = faction.GetFactionKey();
-			bool showFaction = admin || localFaction == faction;
-			if (!showFaction && (!assigned || assigned.GetFactionKey() != key))
-				continue;
-
-			if (showFaction || assigned.GetChannelType() == GC_VoiceChannelType.FACTION)
-				changed = EnsureChannel(desiredKeys, GC_VoiceChannelType.FACTION, faction) || changed;
-
-			foreach (SCR_AIGroup group : m_LobbyManager.GetGroupsForFaction(key))
-			{
-				if (showFaction || (assigned.GetChannelType() == GC_VoiceChannelType.GROUP && assigned.GetGroupRplId() == Replication.FindItemId(group)))
-					changed = EnsureChannel(desiredKeys, GC_VoiceChannelType.GROUP, faction, group) || changed;
-			}
-		}
-
-		if (admin || m_LobbyManager.GetLobbyPhase() != SCR_EGameModeState.BRIEFING || !localFaction || (assigned && assigned.GetChannelType() == GC_VoiceChannelType.GLOBAL))
+		if (admin || phase != SCR_EGameModeState.BRIEFING || !localFaction || (assigned && assigned.GetChannelType() == GC_VoiceChannelType.GLOBAL))
 			changed = EnsureChannel(desiredKeys, GC_VoiceChannelType.GLOBAL) || changed;
 
 		array<int> connectedPlayers = {};
 		GetGame().GetPlayerManager().GetPlayers(connectedPlayers);
+		set<UUID> occupiedRooms;
+		if (afterBriefing)
+		{
+			occupiedRooms = new set<UUID>();
+			foreach (int memberId : connectedPlayers)
+			{
+				if (memberId == excludedPlayerId)
+					continue;
+				GC_VoiceChannelAssignment member = m_LobbyManager.GetPlayerVoiceAssignment(memberId);
+				if (member && member.GetChannelType() == GC_VoiceChannelType.PERSONAL)
+					occupiedRooms.Insert(member.GetPersonalOwnerIdentity());
+			}
+		}
+
 		foreach (int ownerPlayerId : connectedPlayers)
 		{
-			if (ownerPlayerId == excludedPlayerId)
+			if (ownerPlayerId == excludedPlayerId || ownerPlayerId == localPlayerId)
 				continue;
 			UUID ownerIdentity = m_LobbyManager.GetPlayerVoiceIdentity(ownerPlayerId);
+			if (ownerIdentity.IsEmpty() || (afterBriefing && !occupiedRooms.Contains(ownerIdentity)))
+				continue;
 			bool assignedPersonal = assigned && assigned.GetChannelType() == GC_VoiceChannelType.PERSONAL && assigned.GetPersonalOwnerIdentity() == ownerIdentity;
-			if (ownerPlayerId != localPlayerId && (admin || assignedPersonal || m_LobbyManager.CanAccessPersonalVoiceChannel(localPlayerId, ownerIdentity)))
+			if (admin || assignedPersonal || m_LobbyManager.CanAccessPersonalVoiceChannel(localPlayerId, ownerIdentity))
 				changed = EnsureChannel(desiredKeys, GC_VoiceChannelType.PERSONAL, m_LobbyManager.GetPersonalVoiceChannelFaction(ownerIdentity), null, ownerIdentity, ownerPlayerId) || changed;
 		}
 
@@ -166,18 +168,34 @@ class GC_VoiceChannelListComponent : SCR_ScriptedWidgetComponent
 		return changed;
 	}
 
-	protected Faction GetLocalPlayerFaction()
+	//------------------------------------------------------------------------------------------------
+	protected bool EnsureTeamChannels(array<string> desiredKeys, Faction localFaction, bool admin, GC_VoiceChannelAssignment assigned)
 	{
-		if (!m_LobbyManager)
-			return null;
+		bool changed;
+		// An admin may assign the player a room outside their usual visible faction.
+		foreach (Faction faction : m_LobbyManager.GetRegisteredFactions())
+		{
+			if (!faction)
+				continue;
 
-		SCR_PlayerController playerController = SCR_PlayerController.Cast(GetGame().GetPlayerController());
-		if (!playerController)
-			return null;
+			FactionKey key = faction.GetFactionKey();
+			bool showFaction = admin || localFaction == faction;
+			if (!showFaction && (!assigned || assigned.GetFactionKey() != key))
+				continue;
 
-		return m_LobbyManager.GetPlayerFaction(playerController.GetPlayerId());
+			if (showFaction || assigned.GetChannelType() == GC_VoiceChannelType.FACTION)
+				changed = EnsureChannel(desiredKeys, GC_VoiceChannelType.FACTION, faction) || changed;
+
+			foreach (SCR_AIGroup group : m_LobbyManager.GetGroupsForFaction(key))
+			{
+				if (showFaction || (assigned.GetChannelType() == GC_VoiceChannelType.GROUP && assigned.GetGroupRplId() == Replication.FindItemId(group)))
+					changed = EnsureChannel(desiredKeys, GC_VoiceChannelType.GROUP, faction, group) || changed;
+			}
+		}
+		return changed;
 	}
 
+	//------------------------------------------------------------------------------------------------
 	protected int GetLocalPlayerId()
 	{
 		SCR_PlayerController playerController = SCR_PlayerController.Cast(GetGame().GetPlayerController());
@@ -225,20 +243,37 @@ class GC_VoiceChannelListComponent : SCR_ScriptedWidgetComponent
 	{
 		if (ReconcileChannels())
 			RefreshPlayers();
+		else
+			QueuePlayerOrder();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnPlayerLeaderChanged(int groupId, int playerId)
+	{
+		if (m_LobbyManager && GC_LobbyPhase.IsAtOrAfter(m_LobbyManager.GetLobbyPhase(), SCR_EGameModeState.GAME))
+			QueuePlayerOrder();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! A squad can be split across HQ, personal and other squads' rooms.
+	protected void QueuePlayerOrder(Faction refreshFaction = null)
+	{
+		foreach (string key, Widget card : m_mChannelWidgets)
+		{
+			if (!card)
+				continue;
+			GC_VoiceChannelWidgetComponent channel = GC_VoiceChannelWidgetComponent.Cast(card.FindHandler(GC_VoiceChannelWidgetComponent));
+			if (!channel)
+				continue;
+			channel.QueuePlayerOrder();
+			if (refreshFaction && channel.GetFaction() == refreshFaction)
+				channel.RefreshPresentation();
+		}
 	}
 
 	protected void OnFactionPresentationChanged(Faction faction)
 	{
-		if (!faction)
-			return;
-		foreach (string channelKey, Widget channelWidget : m_mChannelWidgets)
-		{
-			GC_VoiceChannelWidgetComponent channel;
-			if (channelWidget)
-				channel = GC_VoiceChannelWidgetComponent.Cast(channelWidget.FindHandler(GC_VoiceChannelWidgetComponent));
-			if (channel && channel.GetFaction() == faction)
-				channel.RefreshPresentation();
-		}
+		QueuePlayerOrder(faction);
 	}
 
 	protected void OnVoiceAssignmentChanged(int playerId)
@@ -265,6 +300,8 @@ class GC_VoiceChannelListComponent : SCR_ScriptedWidgetComponent
 	{
 		if (ReconcileChannels())
 			RefreshPlayers();
+		else
+			QueuePlayerOrder();
 	}
 
 	//! Global contains every connected player. Faction and group membership are

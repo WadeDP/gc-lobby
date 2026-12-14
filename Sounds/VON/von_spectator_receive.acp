@@ -1,5 +1,27 @@
 AudioClass {
  signals {
+  SignalClass "91001" {
+   id 91001
+   name "Faction voice"
+   tl -512 -352
+   res "{D392A10030000025}Sounds/VON/GC_FactionVoice.sig"
+   inputsport {
+    1
+   }
+   outputsport {
+    3
+   }
+   inputvalues {
+    0
+   }
+   inputvaluesmin {
+    0
+   }
+   inputvaluesmax {
+    2
+   }
+   path "{D392A10030000025}Sounds/VON/GC_FactionVoice.sig"
+  }
   SignalClass "66573" {
    id 66573
    name "Signal Occlusion"
@@ -163,8 +185,8 @@ AudioClass {
     ConnectionsClass "con:64" {
      id 64
      links {
-      ConnectionClass "52231:65" {
-       id 52231
+      ConnectionClass "91002:65" {
+       id 91002
        port 65
       }
      }
@@ -215,6 +237,38 @@ AudioClass {
   }
  }
  buses {
+  BusClass "91002" {
+   id 91002
+   name "Faction voice gain"
+   version 7
+   tl -128 -256
+   ins {
+    ConnectionsClass "con:0" {
+     id 0
+     links {
+      ConnectionClass "91001:3" {
+       id 91001
+       port 3
+      }
+     }
+    }
+    ConnectionsClass "con:64" {
+     id 64
+     links {
+      ConnectionClass "52231:65" {
+       id 52231
+       port 65
+      }
+     }
+    }
+   }
+   pi {
+    1 0
+   }
+   pu {
+    1 0
+   }
+  }
   BusClass "52231" {
    id 52231
    name "Bus Direct Processing"

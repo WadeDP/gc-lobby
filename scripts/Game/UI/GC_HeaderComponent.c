@@ -1,3 +1,37 @@
+//! Keep the wrapped text below the bar, outside the clipped title frame.
+class GC_HeaderTextComponent : SCR_ScriptedWidgetComponent
+{
+	protected Widget m_wTip;
+
+	override bool OnMouseEnter(Widget w, int x, int y)
+	{
+		TextWidget line = TextWidget.Cast(w);
+		float width, height, textWidth, textHeight;
+		line.GetScreenSize(width, height);
+		line.GetTextSize(textWidth, textHeight);
+		if (textWidth > GetGame().GetWorkspace().DPIUnscale(width) + 1)
+		{
+			Widget container = w.GetParent();
+			if (container.GetName() == "TitleRow")
+				container = container.GetParent();
+			m_wTip = container.GetParent().FindAnyWidget("MissionTooltip");
+			TextWidget.Cast(m_wTip.FindAnyWidget("Message")).SetText(line.GetText());
+			m_wTip.SetVisible(true);
+		}
+		return super.OnMouseEnter(w, x, y);
+	}
+
+	override bool OnMouseLeave(Widget w, Widget enterW, int x, int y)
+	{
+		if (m_wTip)
+		{
+			m_wTip.SetVisible(false);
+			m_wTip = null;
+		}
+		return super.OnMouseLeave(w, enterW, x, y);
+	}
+}
+
 class GC_HeaderComponent : SCR_ScriptedWidgetComponent
 {
     ref ScriptInvoker<GC_HeaderComponent> m_OnStateChanged = new ScriptInvoker<GC_HeaderComponent>();
@@ -12,6 +46,7 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
     protected GC_LobbyManager m_LobbyManager;
     protected int m_iActiveState = -1;
     protected bool m_bInitialized;
+	protected bool m_bVotingClock;
     protected int m_iManagerCheckAttempts;
 
     override void HandlerAttached(Widget w)
@@ -28,15 +63,14 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
     {
         GetGame().GetCallqueue().Remove(InitializeHeader);
         GetGame().GetCallqueue().Remove(AttachLobbyManager);
-		GetGame().GetCallqueue().Remove(RefreshPlayerCount);
 		GetGame().GetCallqueue().Remove(RefreshPhaseClock);
 
         if (m_LobbyManager)
         {
             m_LobbyManager.m_OnLobbyPhaseChanged.Remove(OnLobbyPhaseChanged);
 			m_LobbyManager.m_OnPlayerRoleChanged.Remove(OnPlayerRoleChanged);
-			m_LobbyManager.m_OnPlayerConnected.Remove(OnPlayerCountChanged);
-			m_LobbyManager.m_OnPlayerDisconnected.Remove(OnPlayerCountChanged);
+			m_LobbyManager.m_OnPlayerConnected.Remove(OnPlayerRegistered);
+			m_LobbyManager.m_OnRosterPlayerRemoved.Remove(OnRosterPlayerRemoved);
 		}
 
         foreach (GC_HeaderButtonComponent button : m_aButtons)
@@ -48,6 +82,7 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
         m_aButtons.Clear();
         m_LobbyManager = null;
         m_bInitialized = false;
+		m_bVotingClock = false;
         super.HandlerDeattached(w);
     }
 
@@ -87,8 +122,8 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
         m_iManagerCheckAttempts = 0;
         m_LobbyManager.m_OnLobbyPhaseChanged.Insert(OnLobbyPhaseChanged);
 		m_LobbyManager.m_OnPlayerRoleChanged.Insert(OnPlayerRoleChanged);
-		m_LobbyManager.m_OnPlayerConnected.Insert(OnPlayerCountChanged);
-		m_LobbyManager.m_OnPlayerDisconnected.Insert(OnPlayerCountChanged);
+		m_LobbyManager.m_OnPlayerConnected.Insert(OnPlayerRegistered);
+		m_LobbyManager.m_OnRosterPlayerRemoved.Insert(OnRosterPlayerRemoved);
 		RefreshPlayerCount();
 		UpdatePhaseClockSchedule();
 
@@ -106,9 +141,13 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
 		TextWidget description = TextWidget.Cast(m_wRoot.FindAnyWidget("Description"));
 		string missionName;
 		string missionDescription;
+		string author;
 		if (mission)
 		{
 			missionName = mission.m_sName;
+			missionName.TrimInPlace();
+			author = mission.m_sAuthor;
+			author.TrimInPlace();
 			if (!mission.m_sDescription.IsEmpty())
 				missionDescription = WidgetManager.Translate(mission.m_sDescription);
 		}
@@ -119,6 +158,8 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
 				title.SetText("Mission information unavailable");
 			else
 				title.SetText(missionName);
+
+			UpdateAuthorCredit(title, author);
 		}
 		if (description)
 		{
@@ -128,9 +169,55 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	protected void UpdateAuthorCredit(TextWidget title, string author)
+	{
+		TextWidget credit = TextWidget.Cast(m_wRoot.FindAnyWidget("MissionAuthor"));
+		credit.SetVisible(!author.IsEmpty());
+		if (author.IsEmpty())
+		{
+			LayoutSlot.SetSizeMode(title, LayoutSizeMode.Fill);
+			return;
+		}
+
+		credit.SetText(" by " + author);
+		LayoutSlot.SetSizeMode(title, LayoutSizeMode.Auto);
+		LayoutSlot.SetSizeMode(credit, LayoutSizeMode.Auto);
+		m_wRoot.Update();
+		float width, height, titleWidth, authorWidth;
+		title.GetParent().GetScreenSize(width, height);
+		title.GetScreenSize(titleWidth, height);
+		credit.GetScreenSize(authorWidth, height);
+		if (width <= 0 || titleWidth + authorWidth <= width)
+			return;
+
+		// Only constrain overflowing rows. Keep short titles at their natural width.
+		float reserved = Math.Min(authorWidth, width * 0.4);
+		LayoutSlot.SetSizeMode(credit, LayoutSizeMode.Fill);
+		if (titleWidth <= width - reserved)
+			return;
+
+		LayoutSlot.SetSizeMode(title, LayoutSizeMode.Fill);
+		LayoutSlot.SetFillWeight(title, width - reserved);
+		LayoutSlot.SetFillWeight(credit, reserved);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void UseVotingClock()
+	{
+		m_bVotingClock = true;
+		GetGame().GetCallqueue().Remove(RefreshPhaseClock);
+		Widget clock = m_wRoot.FindAnyWidget("PhaseElapsed");
+		FrameSlot.SetAnchorMin(clock, 0.5, 0);
+		FrameSlot.SetOffsets(clock, 464, 0, 142, -70);
+		clock.SetVisible(true);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void UpdatePhaseClockSchedule()
 	{
 		GetGame().GetCallqueue().Remove(RefreshPhaseClock);
+		if (m_bVotingClock)
+			return;
 		RefreshPhaseClock();
 		if (m_LobbyManager)
 			GetGame().GetCallqueue().CallLater(RefreshPhaseClock, 1000, true);
@@ -155,15 +242,19 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void OnPlayerCountChanged(int playerId)
+	protected void OnPlayerRegistered(int playerId)
 	{
-		// Disconnect notification precedes native player-list cleanup.
-		GetGame().GetCallqueue().Remove(RefreshPlayerCount);
-		GetGame().GetCallqueue().CallLater(RefreshPlayerCount, 0);
+		RefreshPlayerCount();
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void RefreshPlayerCount()
+	protected void OnRosterPlayerRemoved(int playerId)
+	{
+		RefreshPlayerCount(playerId);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void RefreshPlayerCount(int departingId = -1)
 	{
 		TextWidget count = TextWidget.Cast(m_wRoot.FindAnyWidget("PlayerCountText"));
 		PlayerManager players = GetGame().GetPlayerManager();
@@ -176,6 +267,9 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
 		}
 		array<int> connected = {};
 		players.GetPlayers(connected);
+		// The native list may still include the player during disconnect dispatch.
+		if (departingId > 0)
+			connected.RemoveItem(departingId);
 		count.SetTextFormat("%1", connected.Count());
 	}
 
@@ -225,14 +319,19 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
 
     protected void RefreshButtonStates()
     {
+		int phaseView = -1;
+		if (m_LobbyManager)
+			phaseView = GetPhaseView(m_LobbyManager.GetLobbyPhase());
+
         foreach (GC_HeaderButtonComponent button : m_aButtons)
         {
             if (!button)
                 continue;
 
-            bool selected = button.GetHeaderState() == m_iActiveState;
-            bool interactive = IsButtonInteractive(button.GetHeaderState(), selected);
-            button.SetHeaderSelected(selected);
+			int view = button.GetHeaderState();
+			bool selected = view == m_iActiveState;
+			bool interactive = IsButtonInteractive(view, selected);
+			button.SetHeaderSelection(selected, view == phaseView);
             button.SetHeaderLocked(selected);
             button.SetHeaderEnabled(interactive);
 
@@ -389,10 +488,9 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
     {
 		UpdatePhaseClockSchedule();
 		PrintFormat("GC | Phase UI | replicated phase update: phase=%1 activeView=%2", GC_LobbyManager.GetPhaseName(phase), m_iActiveState);
-		// GC_LobbyGameMode owns authoritative phase presentation so transitions
-		// still apply when no header exists yet, including JIP. The header only
-		// reflects that phase and handles local navigation within it.
-		SetActiveState(GetPhaseView(phase));
+		// The game mode can keep the roster open during briefing. Each menu
+		// sets its own active view when it opens.
+		RefreshButtonStates();
     }
 
     protected void SwitchToPreviewMenu()

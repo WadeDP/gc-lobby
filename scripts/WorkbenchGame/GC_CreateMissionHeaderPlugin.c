@@ -35,8 +35,8 @@ class GC_CreateMissionHeaderPlugin : WorkbenchPlugin
 			Workbench.Dialog("Create Mission Data", "Select a mission world in a local addon.");
 			return;
 		}
-		string configs = world.Substring(0, mountEnd + 1) + "Configs";
-		string missions = configs + "/Missions";
+		string mount = world.Substring(0, mountEnd + 1);
+		string missions = mount + GC_MissionMetadataConfig.HEADER_FOLDER;
 		ResourceManager manager = Workbench.GetModule(ResourceManager);
 		MetaFile worldMeta;
 		if (manager)
@@ -51,7 +51,8 @@ class GC_CreateMissionHeaderPlugin : WorkbenchPlugin
 		if (!form)
 			return;
 		string authorDir = missions + "/" + form.m_sAuthor;
-		string output = authorDir + "/" + HeaderFilename(form.m_sName);
+		string filename = HeaderFilename(form.m_sName);
+		string output = authorDir + "/" + filename;
 		string absoluteOutput;
 		string foundPath;
 		Resource resource;
@@ -60,12 +61,14 @@ class GC_CreateMissionHeaderPlugin : WorkbenchPlugin
 		GC_MissionMetadataConfig metadata = new GC_MissionMetadataConfig();
 		if (!form.m_bMetadataOnly)
 		{
-			if (Workbench.GetAbsolutePath(output, foundPath) || Workbench.GetAbsolutePath(output + ".meta", foundPath))
+			string legacy = mount + GC_MissionMetadataConfig.LEGACY_HEADER_FOLDER + "/" + form.m_sAuthor + "/" + filename;
+			if (Workbench.GetAbsolutePath(output, foundPath) || Workbench.GetAbsolutePath(output + ".meta", foundPath)
+				|| Workbench.GetAbsolutePath(legacy, foundPath))
 			{
-				Workbench.Dialog("Create Mission Data", "This header already exists. Edit it in Resource Manager or choose Refresh metadata only.\n" + output);
+				Workbench.Dialog("Create Mission Data", "This header already exists. Edit it in Resource Manager or choose Refresh metadata only.\n" + foundPath);
 				return;
 			}
-			if (!EnsureDirectory(configs) || !EnsureDirectory(missions) || !EnsureDirectory(authorDir) || !Workbench.GetAbsolutePath(output, absoluteOutput, false))
+			if (!EnsureDirectory(missions) || !EnsureDirectory(authorDir) || !Workbench.GetAbsolutePath(output, absoluteOutput, false))
 			{
 				Workbench.Dialog("Create Mission Data", "Could not prepare the header folder.\n" + authorDir);
 				return;
@@ -122,7 +125,6 @@ class GC_CreateMissionHeaderPlugin : WorkbenchPlugin
 				return;
 			}
 		}
-		string mount = world.Substring(0, mountEnd + 1);
 		if (form.m_bMetadataOnly && !Workbench.GetAbsolutePath(mount + existingHeader.GetPath(), absoluteOutput))
 		{
 			Workbench.Dialog("Create Mission Data", "Could not locate the saved header.");
@@ -245,7 +247,7 @@ class GC_CreateMissionHeaderPlugin : WorkbenchPlugin
 		GC_MissionHeaderForm form = new GC_MissionHeaderForm();
 		form.m_sName = FilePath.StripExtension(FilePath.StripPath(absoluteWorld));
 		form.m_sName.Replace("_", " ");
-		string description = "World: " + FilePath.StripPath(absoluteWorld) + "\nHeader: Configs/Missions/<Author>/<Name>.conf";
+		string description = "World: " + FilePath.StripPath(absoluteWorld) + "\nHeader: " + GC_MissionMetadataConfig.HEADER_FOLDER + "/<Author>/<Name>.conf";
 		while (Workbench.ScriptDialog("Create Mission Data", description, form))
 		{
 			if (form.m_bMetadataOnly)
@@ -289,7 +291,7 @@ class GC_MissionHeaderForm
 	int m_iObjectives;
 	[Attribute("0", UIWidgets.Flags, enums: CompositionFlags())]
 	int m_iForceComposition;
-	[Attribute("", UIWidgets.ResourcePickerThumbnail, "Used for both the loading screen and mission preview. Recommended: 1920 x 1080 pixels (16:9 landscape).", "edds")]
+	[Attribute("", UIWidgets.ResourcePickerThumbnail, "Loading screen and voting preview. Use a 1920 x 1080 (16:9) EDDS for the full image on every display. Other ratios are center-cropped. Keep the subject clear of the title and tags.", "edds")]
 	ResourceName m_sMissionImage;
 	bool m_bMetadataOnly;
 

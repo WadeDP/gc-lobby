@@ -4,6 +4,11 @@ FrameWidgetClass {
  "Z Order" 100
  "Ignore Cursor" 1
  {
+  PanelWidgetClass { Name "GearPickerSurface" Slot FrameWidgetSlot { Anchor .5 0 1 0 OffsetLeft 154 OffsetTop 12 OffsetRight 376 OffsetBottom -76 } Color 0 0 0 .72 style full "Ignore Cursor" 1 }
+  FrameWidgetClass : "{7C41F8A018B24B01}UI/layouts/Admin/Lobby_AdminPlayerPicker.layout" {
+   Name "GearPlayers" Slot FrameWidgetSlot { Anchor .5 0 1 0 OffsetLeft 154 OffsetTop 12 OffsetRight 376 OffsetBottom -76 }
+  }
+
   SizeLayoutWidgetClass : "{DC391DA320AE4001}UI/layouts/Inventory/GC_CatalogueSelector.layout" {
    Name "GearDestination"
    Slot FrameWidgetSlot { Anchor 1 0 1 0 OffsetLeft -352 OffsetTop 24 OffsetRight 72 OffsetBottom -60 }

@@ -66,7 +66,12 @@ class GC_LobbyGlobalChatChannel : BaseChatChannel
 			return false;
 
 		if (isAuthority && Replication.IsServer())
-			GC_LobbyManager.GetManager().GC_QueueGlobalChat(GC_LobbyChatMembership.GetPlayer(sender), message);
+		{
+			// Keep this lookup separate. Nesting GetPlayer in the chained call faults in the dedicated VM.
+			GC_LobbyManager manager = GC_LobbyManager.GetManager();
+			if (manager)
+				manager.GC_QueueChat(sender, message, false);
+		}
 
 		return true;
 	}
@@ -106,6 +111,9 @@ class GC_LobbyAdminChatChannel : BaseChatChannel
 
 		// Sending is public; only the server grants the three-minute reply window.
 		player.RenewAdminChatReceiveWindow();
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (manager)
+			manager.GC_QueueChat(sender, message, true);
 		GC_AdminActionLogger.Log(playerId, "chat-send", target, "accepted-native-chat");
 		return true;
 	}

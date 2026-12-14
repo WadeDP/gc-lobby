@@ -23,6 +23,7 @@ class GC_VoicePlayerRowComponent : SCR_ScriptedWidgetComponent
 			m_SelectionManager.m_OnVoiceAssignmentChanged.Remove(OnVoiceAssignmentChanged);
 			m_SelectionManager.m_OnPriorityVoiceChanged.Remove(UpdateVoiceVisuals);
 			m_SelectionManager.m_OnSlotPresentationChanged.Remove(OnTeamSlotChanged);
+			m_SelectionManager.m_OnPlayerAffiliationChanged.Remove(OnTeamViewerChanged);
 		}
 		m_SelectionManager = null;
         super.HandlerDeattached(w);
@@ -84,6 +85,7 @@ class GC_VoicePlayerRowComponent : SCR_ScriptedWidgetComponent
 				m_SelectionManager.m_OnVoiceAssignmentChanged.Remove(OnVoiceAssignmentChanged);
 				m_SelectionManager.m_OnPriorityVoiceChanged.Remove(UpdateVoiceVisuals);
 				m_SelectionManager.m_OnSlotPresentationChanged.Remove(OnTeamSlotChanged);
+				m_SelectionManager.m_OnPlayerAffiliationChanged.Remove(OnTeamViewerChanged);
 			}
 			m_SelectionManager = manager;
 			if (manager)
@@ -92,6 +94,7 @@ class GC_VoicePlayerRowComponent : SCR_ScriptedWidgetComponent
 				manager.m_OnVoiceAssignmentChanged.Insert(OnVoiceAssignmentChanged);
 				manager.m_OnPriorityVoiceChanged.Insert(UpdateVoiceVisuals);
 				manager.m_OnSlotPresentationChanged.Insert(OnTeamSlotChanged);
+				manager.m_OnPlayerAffiliationChanged.Insert(OnTeamViewerChanged);
 			}
 		}
         m_iPlayerId = playerId;
@@ -200,7 +203,7 @@ class GC_VoicePlayerRowComponent : SCR_ScriptedWidgetComponent
 
 		bool adminMuted = assignment && assignment.IsAdminMuted();
 		bool transmitting = assignment && lobbyManager.IsPriorityTransmitting(m_iPlayerId);
-		bool prioritySpeaker = assignment && assignment.HasManualPriority();
+		bool prioritySpeaker = assignment && lobbyManager.IsPrioritySpeaker(m_iPlayerId);
 		bool priorityBlocked;
 		if (assignment && !adminMuted && !transmitting && !lobbyManager.CanTransmitLobbyVoice(m_iPlayerId))
 		{
@@ -243,6 +246,13 @@ class GC_VoicePlayerRowComponent : SCR_ScriptedWidgetComponent
 		disabledIcon.SetVisible(visibleIcon == disabledIcon);
 	}
 
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnTeamViewerChanged(int playerId)
+	{
+		if (m_VoiceController && m_VoiceController.GetPlayerId() == playerId)
+			UpdateSelectionVisuals();
+	}
 
 	//------------------------------------------------------------------------------------------------
 	protected void OnTeamSlotChanged(GC_Slot changed)

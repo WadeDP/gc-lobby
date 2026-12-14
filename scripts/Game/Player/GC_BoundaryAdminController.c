@@ -95,8 +95,10 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	void GC_SetBoundaryMap(bool visible)
 	{
-		if (Replication.IsServer())
-			m_bGC_BoundaryMap = visible && SCR_Global.IsAdmin(GetPlayerId());
+		if (!Replication.IsServer())
+			return;
+		m_bGC_BoundaryMap = visible && SCR_Global.IsAdmin(GetPlayerId());
+		GC_LobbyPlayerController.Cast(this).GC_PublishMapChanges();
 	}
 
 	//------------------------------------------------------------------------------------------------

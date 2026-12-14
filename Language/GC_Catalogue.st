@@ -1,11 +1,34 @@
 StringTable {
  ItemClassName "CustomStringTableItem"
  Items {
+  CustomStringTableItem "{6BFA000100000018}" { Id "GC-Welcome_Waiting" Target_en_us "Tutorial ready. Waiting for the lobby to open." }
+  CustomStringTableItem "{6BFA000100000010}" { Id "GC-Welcome_Title" Target_en_us "Welcome to Global Conflicts" }
+  CustomStringTableItem "{6BFA000100000011}" { Id "GC-Welcome_Rule" Target_en_us "This is a one-life milsim server." }
+  CustomStringTableItem "{6BFA000100000012}" { Id "GC-Welcome_Help" Target_en_us "Questions? Ask in Admin chat." }
+  CustomStringTableItem "{6BFA000100000013}" { Id "GC-Welcome_Keys" Target_en_us "Press <action name=\"ChatToggle\"/> to open Admin chat during the tutorial." }
+  CustomStringTableItem "{6BFA000100000014}" { Id "GC-Welcome_Admins" Target_en_us "Online admins can see your message and help." }
+  CustomStringTableItem "{6BFA000100000015}" { Id "GC-Welcome_Discord" Target_en_us "Join our Discord" }
+  CustomStringTableItem "{6BFA000100000016}" { Id "GC-Welcome_Start" Target_en_us "Get started" }
+  CustomStringTableItem "{6BFA000100000019}" { Id "GC-Guide_Confirmed" Target_en_us "Role confirmed" }
+  CustomStringTableItem "{6BFA00010000001A}" { Id "GC-Guide_Briefing" Target_en_us "Wait for briefing" }
+  CustomStringTableItem "{6BFA00010000001B}" { Id "GC-Guide_Done" Target_en_us "Done" }
+  CustomStringTableItem "{6BFA000100000007}" { Id "GC-Guide_Count" Target_en_us "%1 of %2 filled" }
+  CustomStringTableItem "{6BFA000100000008}" { Id "GC-Guide_Empty" Target_en_us "Skip filled slots with player names and skulls" }
+  CustomStringTableItem "{6BFA000100000009}" { Id "GC-Guide_Scroll" Target_en_us "Scroll for openings" }
+  CustomStringTableItem "{6BFA00010000000A}" { Id "GC-Guide_Browse" Target_en_us "Browse the squads" }
+  CustomStringTableItem "{6BFA00010000000B}" { Id "GC-Guide_Wait" Target_en_us "No open slots" }
+  CustomStringTableItem "{6BFA000100000001}" { Id "GC-Guide_Faction" Target_en_us "Pick an open faction" }
+  CustomStringTableItem "{6BFA000100000002}" { Id "GC-Guide_Role" Target_en_us "Pick an empty slot" }
+  CustomStringTableItem "{6BFA000100000003}" { Id "GC-Guide_Unavailable" Target_en_us "Ask an admin" }
+  CustomStringTableItem "{6BFA000100000004}" { Id "GC-Guide_Help" Target_en_us "Help? <action name=\"ChatToggle\"/> Admin chat" }
+  CustomStringTableItem "{6BFA000100000005}" { Id "GC-Guide_Dismiss" Target_en_us "Skip tutorial" }
+  CustomStringTableItem "{6BFA000100000006}" { Id "GC-Guide_Jip" Target_en_us "Join squad     Double-tap %1     ·     %2 s" }
   CustomStringTableItem "{C280DBEE535259AF}" { Id "GC-Voice_MenuBindings" Target_en_us "<action name=\"VONDirect\"/> Channel    <action name=\"VONChannel\"/> Faction" }
   CustomStringTableItem "{C280DBEE535259B0}" { Id "GC-Voice_PreviewBindings" Target_en_us "<action name=\"VONDirect\"/> Channel" }
   CustomStringTableItem "{AC9473F3C824A101}" { Id "GC-Voice_Command" Target_en_us "COMMAND" }
   CustomStringTableItem "{AC9473F3C824A102}" { Id "GC-Voice_PullLeaders" Target_en_us "Pull leadership" }
   CustomStringTableItem "{AC9473F3C824A103}" { Id "GC-Voice_PullFaction" Target_en_us "Pull faction" }
+  CustomStringTableItem "{AC9473F3C824A105}" { Id "GC-Voice_PullPlayer" Target_en_us "Move to channel" }
   CustomStringTableItem "{AC9473F3C824A104}" { Id "GC-Voice_PullUnavailable" Target_en_us "This channel move is no longer available." }
   CustomStringTableItem "{618DBD5BF860DA01}" { Id "GC-Gear_Inventory" Target_en_us "Inventory" }
   CustomStringTableItem "{8A00323DE2000000}" { Id "GC-Vehicle_Browser" Target_en_us "Vehicles" }
@@ -217,17 +240,21 @@ StringTable {
    Id "GC-Loadout_AllTeams"
    Target_en_us "Choose branch"
   }
-  CustomStringTableItem "{6B02000100000001}" { Id "GC-Jip_Title" Target_en_us "JOIN IN PROGRESS" }
-  CustomStringTableItem "{6B02000100000002}" { Id "GC-Jip_Offer" Target_en_us "Double-press J to join your group. Available once this mission." }
-  CustomStringTableItem "{6B02000100000003}" { Id "GC-Jip_Unavailable" Target_en_us "Join in progress is unavailable." }
-  CustomStringTableItem "{6B02000100000004}" { Id "GC-Jip_LeaveVehicle" Target_en_us "Leave your vehicle, then double-press J to join your group." }
-  CustomStringTableItem "{6B02000100000005}" { Id "GC-Jip_NoTarget" Target_en_us "No living group member is available. Double-press J to try again." }
-  CustomStringTableItem "{6B02000100000006}" { Id "GC-Jip_NoLanding" Target_en_us "No safe landing near your group. Double-press J to try again later." }
-  CustomStringTableItem "{6B02000100000007}" { Id "GC-Jip_Arrived" Target_en_us "Joined your group." }
-  CustomStringTableItem "{6B02000100000008}" { Id "GC-Jip_Unverified" Target_en_us "The move could not be confirmed. JIP remains pending." }
-  CustomStringTableItem "{6B02000100000009}" { Id "GC-Jip_Pending" Target_en_us "Your JIP move is already pending." }
-  CustomStringTableItem "{6B0200010000000A}" { Id "GC-Jip_VehicleFull" Target_en_us "Your group's vehicle has no available seat. Double-press J to try again in a little while." }
-  CustomStringTableItem "{6B0200010000000B}" { Id "GC-Jip_Retry" Target_en_us "Unable to board your group's vehicle. Double-press J to try again." }
+  CustomStringTableItem "{6B02000100000001}" { Id "GC-Jip_Title" Target_en_us "JIP" }
+  CustomStringTableItem "{6B02000100000002}" { Id "GC-Jip_Offer" Target_en_us "Join your squad on foot or in their vehicle." }
+  CustomStringTableItem "{6B02000100000003}" { Id "GC-Jip_Unavailable" Target_en_us "JIP is unavailable." }
+  CustomStringTableItem "{6B02000100000004}" { Id "GC-Jip_LeaveVehicle" Target_en_us "Exit your vehicle to join your squad." }
+  CustomStringTableItem "{6B02000100000005}" { Id "GC-Jip_NoTarget" Target_en_us "No squadmate is available yet." }
+  CustomStringTableItem "{6B02000100000006}" { Id "GC-Jip_NoLanding" Target_en_us "No safe landing near your squad." }
+  CustomStringTableItem "{6B02000100000007}" { Id "GC-Jip_Arrived" Target_en_us "Joined your squad." }
+  CustomStringTableItem "{6B02000100000008}" { Id "GC-Jip_Unverified" Target_en_us "JIP could not be confirmed." }
+  CustomStringTableItem "{6B02000100000009}" { Id "GC-Jip_Pending" Target_en_us "JIP in progress." }
+  CustomStringTableItem "{6B0200010000000A}" { Id "GC-Jip_VehicleFull" Target_en_us "Your squad’s vehicle is full." }
+  CustomStringTableItem "{6B0200010000000B}" { Id "GC-Jip_Retry" Target_en_us "Couldn’t board your squad’s vehicle." }
+  CustomStringTableItem "{6B0200010000000C}" { Id "GC-Jip_Prompt" Target_en_us "JIP     Double-tap %1     ·     %2 s" }
+  CustomStringTableItem "{6B0200010000000D}" { Id "GC-Jip_Expired" Target_en_us "JIP time expired." }
+  CustomStringTableItem "{6B0200010000000E}" { Id "GC-Jip_MoveFailed" Target_en_us "Couldn’t reach your squad. Try again." }
+  CustomStringTableItem "{6B0200010000000F}" { Id "GC-Jip_TooClose" Target_en_us "No squadmate is more than 30 m away." }
   CustomStringTableItem "{E37A21004D951000}" { Id "GC-Vote_NotConfigured" Target_en_us "Mission website settings are missing" }
   CustomStringTableItem "{E37A21004D951001}" { Id "GC-Vote_InvalidConfig" Target_en_us "Mission website settings are invalid" }
   CustomStringTableItem "{E37A21004D951002}" { Id "GC-Vote_Loading" Target_en_us "Loading mission choices…" }
@@ -238,7 +265,7 @@ StringTable {
   CustomStringTableItem "{E37A21004D951004}" { Id "GC-Vote_InvalidResponse" Target_en_us "Mission catalog response is invalid" }
   CustomStringTableItem "{E37A21004D951005}" { Id "GC-Vote_Limit" Target_en_us "Mission catalog exceeds voting limit" }
   CustomStringTableItem "{E37A21004D951006}" { Id "GC-Vote_Choose" Target_en_us "Choose the next mission" }
-  CustomStringTableItem "{E37A21004D951007}" { Id "GC-Vote_Empty" Target_en_us "No installed missions are available for voting" }
+  CustomStringTableItem "{E37A21004D951007}" { Id "GC-Vote_Empty" Target_en_us "No matching missions" }
   CustomStringTableItem "{E37A21004D951008}" { Id "GC-Vote_EndedEmpty" Target_en_us "Voting ended without a winner" }
   CustomStringTableItem "{E37A21004D951009}" { Id "GC-Vote_LoadingWinner" Target_en_us "Requesting mission launch…" }
   CustomStringTableItem "{E37A21004D95100A}" { Id "GC-Vote_LoadFailed" Target_en_us "Mission launch failed" }
@@ -250,13 +277,14 @@ StringTable {
   CustomStringTableItem "{E37A21004D95100D}" { Id "GC-Vote_Rules" Target_en_us "Most votes wins. Ties are decided randomly. You can change your vote." }
   CustomStringTableItem "{E37A21004D95100E}" { Id "GC-Vote_Selected" Target_en_us "Your vote" }
   CustomStringTableItem "{E37A21004D95100F}" { Id "GC-Vote_Winner" Target_en_us "Winner" }
-  CustomStringTableItem "{E37A21004D951010}" { Id "GC-Vote_Title" Target_en_us "Next mission" }
-  CustomStringTableItem "{E37A21004D951011}" { Id "GC-Vote_NoPreview" Target_en_us "Preview unavailable" }
   CustomStringTableItem "{E37A21004D951012}" { Id "GC-Vote_Clock" Target_en_us "Voting closes in %1:%2" }
   CustomStringTableItem "{E37A21004D951013}" { Id "GC-Vote_Votes" Target_en_us "%1 votes" }
   CustomStringTableItem "{E37A21004D951014}" { Id "GC-Vote_OneVote" Target_en_us "1 vote" }
   CustomStringTableItem "{E37A21004D951015}" { Id "GC-Vote_History" Target_en_us "%1 plays" }
   CustomStringTableItem "{E37A21004D951016}" { Id "GC-Vote_Never" Target_en_us "Never played" }
+  CustomStringTableItem "{E37A21004D951017}" { Id "GC-Vote_Details" Target_en_us "Details" }
+  CustomStringTableItem "{E37A21004D951018}" { Id "GC-Vote_Preview" Target_en_us "Preview" }
+  CustomStringTableItem "{E37A21004D951019}" { Id "GC-Vote_Author" Target_en_us "By %1" }
   CustomStringTableItem "{7E161126B1000001}" { Id "GC-Loadout_RequiredMods" Target_en_us "Required mods" }
   CustomStringTableItem "{7E161126B1000003}" { Id "GC-Loadout_DependenciesUnsaved" Target_en_us "Unsaved gear" }
   CustomStringTableItem "{7E161126B1000004}" { Id "GC-Loadout_DependenciesPending" Target_en_us "Unsaved variants" }

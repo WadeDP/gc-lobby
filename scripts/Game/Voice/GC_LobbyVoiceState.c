@@ -102,9 +102,67 @@ class GC_LobbyVoiceState
 	}
 
 	//------------------------------------------------------------------------------------------------
-	bool HasActivePriority()
+	//! T priority is local to the listener's selected channel. A faction call
+	//! competes there only if the T speaker also receives that faction.
+	bool ShouldLowerVoice(int playerId, int listenerId, int slot, GC_LobbyRoster roster)
 	{
-		return !m_mPriorityRooms.IsEmpty();
+		if (m_mPriorityRooms.IsEmpty() || m_mPriorityRooms.Contains(playerId))
+			return false;
+		GC_VoiceChannelAssignment listener = Get(listenerId);
+		if (!listener)
+			return false;
+
+		string chat = listener.GetRoomKey();
+		Faction faction;
+		string factionRoom;
+		if (slot == GC_LobbyRadio.FACTION)
+		{
+			faction = roster.GetPlayerFaction(listenerId);
+			if (!faction || roster.GetPlayerFaction(playerId) != faction)
+				return false;
+			factionRoom = "faction:" + faction.GetFactionKey();
+		}
+		else if (slot == GC_LobbyRadio.CHAT)
+		{
+			GC_VoiceChannelAssignment sender = Get(playerId);
+			if (!sender || sender.GetRoomKey() != chat)
+				return false;
+		}
+		else
+			return false;
+
+		foreach (int speakerId, string activeRoom : m_mPriorityRooms)
+		{
+			if (faction && activeRoom == factionRoom)
+				return true;
+			if (activeRoom != chat || (faction && roster.GetPlayerFaction(speakerId) != faction))
+				continue;
+
+			// Global and admin-assigned rooms can mix factions. Only admin and
+			// manually granted priority can lower voices across faction lines.
+			GC_VoiceChannelAssignment priority = Get(speakerId);
+			if (!priority)
+				continue;
+			if (priority.HasManualPriority() || SCR_Global.IsAdmin(speakerId))
+				return true;
+
+			Faction commandFaction = roster.GetPlayerFaction(speakerId);
+			if (commandFaction && roster.GetPlayerFaction(listenerId) == commandFaction && roster.GetPlayerFaction(playerId) == commandFaction)
+				return true;
+		}
+		return false;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Only the first active G broadcast owns the lobby microphone.
+	bool CanTransmit(int playerId, int slot)
+	{
+		foreach (int speakerId, string room : m_mPriorityRooms)
+		{
+			if (room == ADMIN_BROADCAST)
+				return speakerId == playerId && slot == GC_LobbyRadio.ADMIN;
+		}
+		return true;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -114,25 +172,6 @@ class GC_LobbyVoiceState
 			m_mPriorityRooms.Remove(playerId);
 		else
 			m_mPriorityRooms.Set(playerId, room);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	//! Admins can speak over priority without taking priority on ordinary channels.
-	bool CanTransmit(string room, bool priority, bool admin, string factionRoom = "")
-	{
-		if (room.IsEmpty())
-			return false;
-		if (admin)
-			return true;
-		if (room == ADMIN_BROADCAST)
-			return false;
-		foreach (int playerId, string activeRoom : m_mPriorityRooms)
-		{
-			// Players hear their faction broadcast even while tuned to a separate chat room.
-			if (activeRoom == ADMIN_BROADCAST || (!priority && (activeRoom == room || activeRoom == factionRoom)))
-				return false;
-		}
-		return true;
 	}
 
 	bool SetDeafened(int playerId, bool deafened, out GC_VoiceChannelAssignment changed)

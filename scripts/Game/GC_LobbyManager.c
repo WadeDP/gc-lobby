@@ -53,7 +53,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	protected const int JIP_REFERENCE_RETRY_MS = 1000;
 	protected const int PLAYER_CATCHUP_RETRY_MS = 250;
 	protected const int PLAYER_CATCHUP_MAX_RETRIES = 8;
-	protected const int BRIEFING_SPAWN_BATCH_SIZE = 4;
+	protected const int PLAYER_CATCHUP_BATCH_SIZE = 4;
 	protected const int ROLE_PRESENTATION_RETRY_MS = 100;
 	protected const int ROLE_PRESENTATION_MAX_RETRIES = 20;
 
@@ -86,11 +86,12 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	protected ref GC_MissionRuleEngine m_MissionRuleEngine;
 	protected ref GC_MissionCasualtyTracker m_MissionCasualties;
 	protected float m_fMissionRulesStartedAt;
+	protected float m_fMissionWake = -1;
 	protected bool m_bMissionRulesStarted;
 
 	//! Authority-only policy for slots added after an all-slot action; -1 uses authoring.
 	protected int m_iNewSlotLockOverride = -1;
-	protected bool m_bPublishingSlotLocks;
+	protected bool m_bPublishingSlotBatch;
 
 	protected ref map<string, ref GC_FactionReadiness> m_mFactionReadiness = new map<string, ref GC_FactionReadiness>();
 	protected int m_iFactionReadinessRevision;
@@ -119,6 +120,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
     ref ScriptInvoker<int> m_OnRegistryReset = new ScriptInvoker<int>();
     ref ScriptInvoker<int> m_OnPlayerConnected = new ScriptInvoker<int>();
     ref ScriptInvoker<int> m_OnPlayerDisconnected = new ScriptInvoker<int>();
+	//! Idempotent UI removal. Native disconnect and replicated cleanup can arrive in either order.
+	ref ScriptInvoker<int> m_OnRosterPlayerRemoved = new ScriptInvoker<int>();
     ref ScriptInvoker<int> m_OnPlayerAffiliationChanged = new ScriptInvoker<int>();
     ref ScriptInvoker<Faction> m_OnFactionTopologyChanged = new ScriptInvoker<Faction>();
     ref ScriptInvoker<Faction> m_OnFactionPresentationChanged = new ScriptInvoker<Faction>();
@@ -136,6 +139,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	protected ref GC_PlayerFormationCatalog m_FormationCatalog = new GC_PlayerFormationCatalog();
 	protected ref array<ref GC_PlayerGroupSpawnTransform> m_aGroupSpawnTransforms = {};
 	protected bool m_bShutdown;
+	static const int STATUS_FPS_CAPACITY = 60;
+	protected ref array<int> m_aStatusFPS = {};
+	protected int m_iStatusFPSRevision;
 	protected bool m_bFormationDefaultLogged;
 	protected bool m_bFormationFallbackLogged;
 	protected ref map<int, IEntity> m_mLobbySpectators = new map<int, IEntity>();
@@ -156,6 +162,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	protected bool m_bCatchUpQueued;
 	protected bool m_bStartGamePending;
 	protected static const int READY_COUNTDOWN_SECONDS = 10;
+	protected static const int MAX_READY_TRANSIT_MS = 250;
 	protected float m_fReadyDeadline;
 	protected WorldTimestamp m_EndingDeadline;
 	protected string m_sEndingTitle;
@@ -184,6 +191,21 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	{
 		return HasMissionRuleAuthority() && m_bMissionEventsEnabled && GetLobbyPhase() == SCR_EGameModeState.GAME
 			&& m_MissionRuleEngine && m_MissionRuleEngine.IsRunning();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void QueueInteractionRemoval()
+	{
+		if (!AreMissionInteractionsActive())
+			return;
+		GetGame().GetCallqueue().Remove(RefreshRemovedInteraction);
+		GetGame().GetCallqueue().CallLater(RefreshRemovedInteraction, 0);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void RefreshRemovedInteraction()
+	{
+		NotifyMissionInteraction("");
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -293,8 +315,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			casualties = m_MissionCasualties.GetSnapshot();
 		m_MissionRuleEngine.Start(runtimeRules, m_aMissionFlags, GetLobbyPhase(), eventNames, casualties, GetGame().GetWorld(), this,
 			m_aAreaFlagObservers, m_aDerivedMissionFlags);
-		if (m_MissionRuleEngine.IsRunning())
-			GetGame().GetCallqueue().CallLater(TickMissionRules, 100, true);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -320,8 +340,32 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	float MissionRuleTime(GC_MissionRuleEngine engine)
+	{
+		if (engine != m_MissionRuleEngine || !HasMissionRuleAuthority())
+			return -1;
+		return (GetGame().GetWorld().GetWorldTime() - m_fMissionRulesStartedAt) * 0.001;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void ScheduleMissionRules(GC_MissionRuleEngine engine)
+	{
+		float now = MissionRuleTime(engine);
+		if (now < 0 || !m_bMissionEventsEnabled)
+			return;
+		float next = engine.NextWake();
+		if (next == m_fMissionWake)
+			return;
+		GetGame().GetCallqueue().Remove(TickMissionRules);
+		m_fMissionWake = next;
+		if (next >= 0)
+			GetGame().GetCallqueue().CallLater(TickMissionRules, Math.Max(1, Math.Ceil((next - now) * 1000)));
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void TickMissionRules()
 	{
+		m_fMissionWake = -1;
 		if (!HasMissionRuleAuthority() || !m_bMissionEventsEnabled || !m_MissionRuleEngine || !m_MissionRuleEngine.IsRunning())
 		{
 			StopMissionRules();
@@ -333,6 +377,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	//------------------------------------------------------------------------------------------------
 	protected void StopMissionRules()
 	{
+		m_fMissionWake = -1;
+		if (GetGame())
+			GetGame().GetCallqueue().Remove(RefreshRemovedInteraction);
 		if (GetGame())
 			GetGame().GetCallqueue().Remove(TickMissionRules);
 		if (m_MissionRuleEngine)
@@ -368,12 +415,37 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		if (Replication.IsServer() && !SCR_Global.IsEditMode())
 		{
 			StartPhaseClock(GetLobbyPhase());
+			RecordStatusFPS();
+			GetGame().GetCallqueue().CallLater(RecordStatusFPS, 5000, true);
 			SCR_VoNComponent.GetOnVoNUsed().Insert(ObserveLobbyVoiceTransmission);
 			StartMissionRules();
 			GC_LobbyManager.Cast(this).GC_StartGameMasterAudit();
 		}
 	}
 
+	//------------------------------------------------------------------------------------------------
+	protected void RecordStatusFPS()
+	{
+		if (!Replication.IsServer() || GetManager() != this)
+			return;
+
+		if (m_aStatusFPS.Count() >= STATUS_FPS_CAPACITY)
+			m_aStatusFPS.RemoveOrdered(0);
+		m_aStatusFPS.Insert(Math.Round(System.GetFPS()));
+		m_iStatusFPSRevision++;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	int GetStatusFPSHistory(int knownRevision, out array<int> samples)
+	{
+		samples = {};
+		if (knownRevision != m_iStatusFPSRevision)
+			samples.Copy(m_aStatusFPS);
+
+		return m_iStatusFPSRevision;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected bool EnsureParameterCatalog()
 	{
 		if (!m_ParameterCatalog)
@@ -458,10 +530,15 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	//! SCR_BaseGameMode.
 	override void OnGameStateChanged(SCR_EGameModeState state)
 	{
+		// Slotting and briefing have independent approvals, even for the same CO.
+		if (Replication.IsServer() && state != m_ClockPhase)
+		{
+			CancelReadyCountdown();
+			ReconcileFactionReadiness(true);
+		}
+
 		if (state != SCR_EGameModeState.BRIEFING)
 		{
-			if (Replication.IsServer())
-				CancelReadyCountdown();
 			m_bStartGamePending = false;
 			m_bBriefingSpawnQueued = false;
 			m_aPendingBriefingSpawns.Clear();
@@ -491,6 +568,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 		if (Replication.IsServer() && state == SCR_EGameModeState.BRIEFING)
 		{
+			QueueBriefingSlotSpawns();
 			ReconcileBriefingVoiceAssignments();
 			QueueCatchUpConnectedPlayers();
 		}
@@ -505,7 +583,12 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		}
 
 		if (state == SCR_EGameModeState.GAME && Replication.IsServer())
+		{
+			GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
+			if (mode && mode.GetJip())
+				mode.GetJip().BeginMatch(this);
 			QueueCatchUpConnectedPlayers();
+		}
 
 		ReconcileFactionReadiness();
 		GetAdminSelectedPlayer();
@@ -586,8 +669,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 		if (requestedPhase == SCR_EGameModeState.SLOTTING || requestedPhase == SCR_EGameModeState.BRIEFING)
 		{
-			GC_LobbySetupGateComponent setup = GC_LobbySetupGateComponent.Cast(gameMode.FindComponent(GC_LobbySetupGateComponent));
-			if (setup && !setup.IsLobbySetupReady())
+			if (!IsLobbySetupComplete(gameMode))
 			{
 				GC_AdminActionLogger.Log(playerId, "advance-phase", requestedPhaseName, "rejected-mission-setup-pending");
 				return false;
@@ -620,8 +702,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			return false;
 		}
 
-		if (requestedPhase == SCR_EGameModeState.BRIEFING)
-			QueueBriefingSlotSpawns();
 		GC_AdminActionLogger.Log(playerId, "advance-phase", requestedPhaseName, "succeeded");
 		return true;
 	}
@@ -647,18 +727,14 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			m_sStartRequesterIdentity = SCR_PlayerIdentityUtils.GetPlayerIdentityId(requesterId);
 		m_bStartRequiresReadiness = requireReadiness;
 		QueueBriefingSlotSpawns();
-		if (!m_bBriefingSpawnQueued)
-		{
-			m_bBriefingSpawnQueued = true;
-			GetGame().GetCallqueue().CallLater(ProcessBriefingSlotSpawns, 1);
-		}
 		return true;
 	}
 
 	//! The existing briefing phase remains active until all staged attempts finish.
 	protected void CompleteLobbyGameStart()
 	{
-		if (!m_bStartGamePending)
+		// A last-moment selection can enqueue another spawn before this callback.
+		if (!m_bStartGamePending || m_bBriefingSpawnQueued)
 			return;
 		m_bStartGamePending = false;
 		GC_LobbyGameMode gameMode = GC_LobbyGameMode.GetGameMode();
@@ -675,7 +751,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			if (!AuthorizeAdminAction(m_iStartRequester, "advance-phase", "GAME"))
 				return;
 		}
-		if (m_bStartRequiresReadiness && !AreBriefingCommandersReady())
+		if (m_bStartRequiresReadiness && !AreCommandersReady())
 			return;
 		// A failed prefab does not block the mission; the affected player remains
 		// a spectator and the existing spawn handler logs the failure.
@@ -777,12 +853,12 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
         GC_LobbyManager.Cast(this).GC_ObserveAdminLogin(playerId);
         GC_LobbyManager.Cast(this).GC_CheckLinkedAdmin(playerId);
         GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
-        if (mode && mode.GetJip())
-            mode.GetJip().Register(playerId);
         PrintFormat("GC | OnPlayerAuditSuccess: %1, connected!", playerId);
 
 		if (Replication.IsServer())
 		{
+			GC_LobbyManager.Cast(this).GC_CheckFirstVisit(playerId);
+			QueueAffiliationPresentation(playerId, null);
 			RecordAdminSessionEvent(playerId, true, 0);
 			if (mode && mode.GetMapPlans())
 				mode.GetMapPlans().UpdatePlayerMarkerOwnership(playerId, true);
@@ -791,24 +867,20 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
     }
 
-    override void OnPlayerConnected(int playerId)
-    {
-        GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
-        if (mode && mode.GetJip())
-            mode.GetJip().Connected(playerId);
-        super.OnPlayerConnected(playerId);
-    }
-
     override void OnPlayerRegistered(int playerId)
     {
 		m_OnPlayerConnected.Invoke(playerId);
+		if (Replication.IsServer())
+			QueueAffiliationPresentation(playerId, null);
         super.OnPlayerRegistered(playerId);
     }
 
     override void OnPlayerDisconnected(int playerId, KickCauseCode cause, int timeout)
     {
 		GC_LobbyManager.Cast(this).GC_ForgetAdminLogin(playerId);
+		GC_LobbyManager.Cast(this).GC_ForgetFrozenPlayer(playerId);
 		GC_LobbyManager.Cast(this).GC_StopLinkedAdmin(playerId);
+		GC_LobbyManager.Cast(this).GC_EndVisit(playerId);
 		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
 		if (mode && mode.GetJip())
 			mode.GetJip().Disconnected(playerId);
@@ -831,8 +903,18 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 				SelectAdminPlayer(-1);
 			m_OnPlayerDisconnected.Invoke(playerId);
 		}
+
+		NotifyRosterPlayerRemoved(playerId);
         super.OnPlayerDisconnected(playerId, cause, timeout);
     }
+
+	//------------------------------------------------------------------------------------------------
+	//! Presentation only. Never replay disconnect side effects when the second notification arrives.
+	void NotifyRosterPlayerRemoved(int playerId)
+	{
+		if (playerId > 0 && GetManager() == this && !m_bShutdown)
+			m_OnRosterPlayerRemoved.Invoke(playerId);
+	}
     
 	//------------------------------------------------------------------------------------------------
 	//! Only inspect registered spectator bodies, including those held for reconnect.
@@ -880,8 +962,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
         {
 			PrintFormat("GC | Lifecycle | spectator requested: player=%1", playerId);
 			SCR_EGameModeState phase = GetLobbyPhase();
-			bool activateCamera = phase == SCR_EGameModeState.GAME
-				|| (phase == SCR_EGameModeState.BRIEFING && !m_Roster.GetSlotByPlayerId(playerId));
+			bool activateCamera = phase == SCR_EGameModeState.GAME;
 
 			IEntity existingSpectator = m_mLobbySpectators.Get(playerId);
 			if (!existingSpectator)
@@ -1072,8 +1153,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 		if (phase == SCR_EGameModeState.PREGAME || phase == SCR_EGameModeState.SLOTTING || phase == SCR_EGameModeState.BRIEFING)
 		{
-			if (phase == SCR_EGameModeState.BRIEFING && !m_aPendingBriefingSpawns.Contains(slot))
-				SpawnSlotEntity(slot, false);
+			if (phase == SCR_EGameModeState.BRIEFING)
+				QueueBriefingSlotSpawns(slot);
 			SetSpectator(playerId, true);
 			return;
 		}
@@ -1121,7 +1202,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 		PrintFormat("GC | Lifecycle | processing catch-up queue: count=%1", m_aPendingPlayerCatchUps.Count());
 		int started = System.GetTickCount();
-		for (int processed; processed < BRIEFING_SPAWN_BATCH_SIZE && !m_aPendingPlayerCatchUps.IsEmpty() && (processed == 0 || System.GetTickCount(started) < 2); processed++)
+		for (int processed; processed < PLAYER_CATCHUP_BATCH_SIZE && !m_aPendingPlayerCatchUps.IsEmpty() && (processed == 0 || System.GetTickCount(started) < 2); processed++)
 		{
 			int playerId = m_aPendingPlayerCatchUps[0];
 			m_aPendingPlayerCatchUps.RemoveOrdered(0);
@@ -1143,7 +1224,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			}
 
 			m_mPlayerCatchUpAttempts.Remove(playerId);
-			CatchUpPlayer(playerId);
+			if (!TryEnterStagedSlot(playerId, controller))
+				CatchUpPlayer(playerId);
 		}
 
 		int delay = 1;
@@ -1158,6 +1240,25 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		{
 			GetGame().GetCallqueue().CallLater(ProcessPlayerCatchUps, delay);
 		}
+	}
+
+	//! Players already present for briefing have a live group, voice registration
+	//! and character. Leave reconnect and membership repair to the catch-up path.
+	protected bool TryEnterStagedSlot(int playerId, GC_LobbyPlayerController controller)
+	{
+		if (GetLobbyPhase() != SCR_EGameModeState.GAME || !controller.GetControlledEntity()
+			|| controller.GetControlledEntity() != m_mLobbySpectators.Get(playerId))
+			return false;
+
+		GC_Slot slot = m_Roster.GetSlotByPlayerId(playerId);
+		if (!slot || slot.GetState() != GC_SlotState.LOCKED || !slot.GetEntity())
+			return false;
+		SCR_AIGroup group = slot.GetGroup();
+		if (!group || !group.GetFaction() || !group.GetPlayerIDs().Contains(playerId))
+			return false;
+
+		SetPlayerVoiceChannel(playerId, GC_VoiceChannelType.GROUP, group.GetFaction().GetFactionKey(), Replication.FindItemId(group));
+		return AssignSlotEntity(playerId, slot);
 	}
 
 	protected bool AssignSlotEntity(int playerId, GC_Slot slot)
@@ -1185,7 +1286,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		}
 
 		slot.SetState(GC_SlotState.LOCKED);
-		UpdateSlot(slot);
 		return true;
 	}
 
@@ -1279,7 +1379,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			slot.SetState(GC_SlotState.LOCKED);
 		else
 			slot.SetState(GC_SlotState.FREE);
-		UpdateSlot(slot);
 		return true;
 	}
 
@@ -1297,7 +1396,10 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		if (deleteStagedEntity && stagedEntity)
 			slot.ClearEntityReference(false);
 
+		int previousOwner = slot.GetPlayerId();
 		slot.ReleaseClaim();
+		if (previousOwner > 0)
+			QueueAffiliationPresentation(previousOwner, slot.GetGroup());
 
 		if (deleteStagedEntity && stagedEntity)
 		{
@@ -1360,11 +1462,24 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		}
 	}
 
-	protected void QueueBriefingSlotSpawns()
+	protected void QueueBriefingSlotSpawns(GC_Slot selection = null)
 	{
 		if (!Replication.IsServer())
 			return;
 
+		if (!selection)
+			CollectMissingBriefingSlots();
+		else if (!selection.GetEntity() && !selection.IsKIA() && !m_aPendingBriefingSpawns.Contains(selection))
+			m_aPendingBriefingSpawns.Insert(selection);
+
+		if (m_bBriefingSpawnQueued || (m_aPendingBriefingSpawns.IsEmpty() && !m_bStartGamePending))
+			return;
+		m_bBriefingSpawnQueued = true;
+		GetGame().GetCallqueue().CallLater(ProcessBriefingSlotSpawns, 1);
+	}
+
+	protected void CollectMissingBriefingSlots()
+	{
 		m_aPendingBriefingSpawns.Clear();
 		// Resolve the stable group ID when a slot's live pointer is transient.
 		map<SCR_AIGroup, ref array<ref GC_Slot>> byGroup = new map<SCR_AIGroup, ref array<ref GC_Slot>>();
@@ -1398,14 +1513,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		}
 		// Give pending references a chance to resolve at spawn time.
 		m_aPendingBriefingSpawns.InsertAll(unresolved);
-
-		GetGame().GetCallqueue().Remove(ProcessBriefingSlotSpawns);
-		m_bBriefingSpawnQueued = false;
-		if (!m_aPendingBriefingSpawns.IsEmpty())
-		{
-			m_bBriefingSpawnQueued = true;
-			GetGame().GetCallqueue().CallLater(ProcessBriefingSlotSpawns, 0);
-		}
 	}
 
 	protected void ProcessBriefingSlotSpawns()
@@ -1418,15 +1525,15 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			return;
 		}
 
-		int count;
-		int started = System.GetTickCount();
-		while (count < BRIEFING_SPAWN_BATCH_SIZE && !m_aPendingBriefingSpawns.IsEmpty() && (count == 0 || System.GetTickCount(started) < 2))
+		// Spread character creation and the corresponding streaming moves across frames.
+		while (!m_aPendingBriefingSpawns.IsEmpty())
 		{
 			GC_Slot slot = m_aPendingBriefingSpawns[0];
 			m_aPendingBriefingSpawns.RemoveOrdered(0);
-			if (slot && m_Roster.ContainsSlot(slot) && slot.HasClaim() && !slot.IsKIA() && !slot.GetEntity())
-				SpawnSlotEntity(slot, m_bStartGamePending);
-			count++;
+			if (!slot || !m_Roster.ContainsSlot(slot) || !slot.HasClaim() || slot.IsKIA() || slot.GetEntity())
+				continue;
+			SpawnSlotEntity(slot, m_bStartGamePending);
+			break;
 		}
 
 		if (!m_aPendingBriefingSpawns.IsEmpty())
@@ -1852,6 +1959,12 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		GetGame().GetCallqueue().CallLater(FlushAffiliationPresentation, 0);
 	}
 
+	bool HasPendingAffiliation(int playerId)
+	{
+		return m_sPendingAffiliationPlayers.Contains(playerId);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void FlushAffiliationPresentation()
 	{
 		if (GetManager() != this)
@@ -1865,11 +1978,27 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		}
 		foreach (int playerId : m_sPendingAffiliationPlayers)
 		{
+			if (Replication.IsServer() && GetLobbyPhase() == SCR_EGameModeState.BRIEFING && m_mLobbySpectators.Get(playerId))
+			{
+				GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
+				if (controller)
+					controller.GC_StageBriefingView(this);
+			}
 			RefreshPlayerRadio(playerId);
 			m_OnPlayerAffiliationChanged.Invoke(playerId);
 			GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
-			if (Replication.IsServer() && mode && mode.GetBoundaries())
-				mode.GetBoundaries().Observe(playerId);
+			if (Replication.IsServer() && mode)
+			{
+				if (mode.GetBoundaries())
+					mode.GetBoundaries().Observe(playerId);
+				if (mode.GetBoundaryAdmin())
+					mode.GetBoundaryAdmin().RefreshAudience(playerId);
+				GC_LobbyPlayerController viewer = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
+				if (viewer)
+					viewer.GC_PublishMapChanges();
+				if (mode.GetJip())
+					mode.GetJip().Refresh(playerId);
+			}
 		}
 		foreach (Faction faction : m_sPendingFactionPresentation)
 			m_OnFactionPresentationChanged.Invoke(faction);
@@ -1905,7 +2034,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
         if (!slot || !m_Roster.GetSlots().Contains(slot))
             return;
 
-        if (Replication.IsServer() && !m_bPublishingSlotLocks)
+        if (Replication.IsServer() && !m_bPublishingSlotBatch)
             UpdateSlot(slot);
 
 		ReconcileFactionReadiness();
@@ -1990,6 +2119,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
                 return false;
         }
 
+		m_Roster.SaveCommanders(writer);
 		if (!m_VoiceState.Save(writer) || !GetBriefingCatalog().Save(writer) || !m_ParameterCatalog.Save(writer))
 			return false;
 
@@ -2074,6 +2204,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			m_Roster.AddSlot(slot);
 			SubscribeToSlotEvents(slot);
 		}
+
+		if (!m_Roster.LoadCommanders(reader))
+			return false;
 
 		if (!m_VoiceState.Load(reader))
 		{
@@ -2285,6 +2418,18 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
     GC_Slot GetSlot(int id) { return m_Roster.GetSlot(id); }
     GC_Slot GetSlotByPlayerId(int playerId) { return m_Roster.GetSlotByPlayerId(playerId); }
+
+	//------------------------------------------------------------------------------------------------
+	//! A faction lock can survive unslotting. A replicated claim can also precede its group.
+	GC_Slot GetBriefingSlot(int playerId)
+	{
+		GC_Slot slot = GetSlotByPlayerId(playerId);
+		if (!slot || !GetPlayerFaction(playerId))
+			return null;
+
+		return slot;
+	}
+
 	GC_Slot GetSlotByUUID(UUID identity) { return m_Roster.GetSlotByUUID(identity); }
 	GC_Slot GetSlotByEntity(IEntity entity) { return m_Roster.GetSlotByEntity(entity); }
     SCR_AIGroup GetRegisteredGroupByRplId(RplId groupRplId) { return m_Roster.GetGroupByRplId(groupRplId); }
@@ -2300,6 +2445,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			return;
 
 		bool expectedAdmin = SCR_Global.IsAdminRole(roleFlags);
+		GC_LobbyManager.Cast(this).GC_ObserveLinkedRole(playerId);
 		if (expectedAdmin)
 			GC_LobbyManager.Cast(this).GC_ObserveAdminLogin(playerId);
 		else
@@ -2307,7 +2453,13 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			GC_LobbyManager.Cast(this).GC_ForgetAdminLogin(playerId);
 			GC_LobbyPlayerController voiceController = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
 			if (voiceController)
+			{
+				voiceController.GC_SetBoundaryMap(false);
 				voiceController.RevokeLobbyAdminVoice();
+			}
+			string activeRoom = m_VoiceState.GetPriorityRoom(playerId);
+			if (!activeRoom.IsEmpty() && (activeRoom == GC_LobbyVoiceState.ADMIN_BROADCAST || !IsPrioritySpeaker(playerId)))
+				ReleaseLobbyVoiceTransmission(playerId);
 		}
 		QueuePlayerRolePresentation(playerId, roleFlags);
 		Rpc(RpcDo_PlayerRoleChanged, playerId, roleFlags);
@@ -2717,7 +2869,20 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	//------------------------------------------------------------------------------------------------
 	protected void AnnounceSlotLottery(GC_SlotLottery lottery, string message)
 	{
-		AnnounceLobbyNotice("Slot lottery", message, lottery.m_iRequesterId);
+		if (!Replication.IsServer() || GetManager() != this || m_bShutdown)
+			return;
+
+		Rpc(RpcDo_SlotLotteryAnnouncement, message);
+		if (GetGame().GetPlayerController())
+			SCR_ChatPanelManager.GetInstance().GC_ShowLotteryMessage(message);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Broadcast)]
+	protected void RpcDo_SlotLotteryAnnouncement(string message)
+	{
+		if (!Replication.IsServer() && GetManager() == this && !m_bShutdown)
+			SCR_ChatPanelManager.GetInstance().GC_ShowLotteryMessage(message);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -2761,31 +2926,84 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		string outcome = "rejected-stale-target";
 		GC_Slot slot = GetSlot(slotId);
 		if (slot && slot.GetUUID() == expectedClaim && !expectedIdentity.IsEmpty() && GetConnectedPlayerIdByIdentity(expectedIdentity) == playerId)
-		{
-			outcome = "rejected-slot-unavailable";
-			SCR_EGameModeState phase = GetLobbyPhase();
-			SCR_AIGroup group = ResolveSlotGroup(slot);
-			if (!slot.IsKIA() && (!slot.HasClaim() || slot.GetPlayerId() == playerId) && group && group.GetFaction() && phase != SCR_EGameModeState.POSTGAME)
-			{
-				bool spawned = true;
-				if (phase == SCR_EGameModeState.BRIEFING || phase == SCR_EGameModeState.GAME)
-					spawned = SpawnSlotEntity(slot, true, group);
-				outcome = "failed-character-spawn";
-				if (spawned)
-				{
-					outcome = "failed-group-assignment";
-					if (ApplyPlayerSlotAssignment(playerId, slot, false, true))
-					{
-						outcome = "applied";
-						PlayerController controller = GetGame().GetPlayerManager().GetPlayerController(playerId);
-						if (phase == SCR_EGameModeState.GAME && (!controller || controller.GetControlledEntity() != slot.GetEntity()))
-							outcome = "assigned-character-entry-failed";
-					}
-				}
-			}
-		}
+			outcome = AssignAdminPlayer(playerId, slot, false);
 		GC_AdminActionLogger.Log(requesterId, "slot-assign", target, outcome, playerId, expectedIdentity);
 		return outcome;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected string AssignAdminPlayer(int playerId, GC_Slot slot, bool replaceCommander)
+	{
+		SCR_EGameModeState phase = GetLobbyPhase();
+		SCR_AIGroup group = ResolveSlotGroup(slot);
+		if (slot.IsKIA() || !group || !group.GetFaction() || phase == SCR_EGameModeState.POSTGAME
+			|| (!replaceCommander && slot.HasClaim() && slot.GetPlayerId() != playerId))
+			return "rejected-slot-unavailable";
+
+		if ((phase == SCR_EGameModeState.BRIEFING || phase == SCR_EGameModeState.GAME) && !SpawnSlotEntity(slot, true, group))
+			return "failed-character-spawn";
+		if (!ApplyPlayerSlotAssignment(playerId, slot, false, true, replaceCommander))
+			return "failed-group-assignment";
+
+		PlayerController controller = GetGame().GetPlayerManager().GetPlayerController(playerId);
+		if (phase == SCR_EGameModeState.GAME && (!controller || controller.GetControlledEntity() != slot.GetEntity()))
+			return "assigned-character-entry-failed";
+		return "applied";
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Slot actions designate a role. Player actions fill the displayed CO role only.
+	string ExecuteAdminCommander(int requesterId, string key, int slotId, UUID claim, int playerId, UUID identity)
+	{
+		string target = string.Format("faction=%1 slot=%2 player=%3", key, slotId, playerId);
+		if (!AuthorizeAdminAction(requesterId, "make-co", target))
+			return "rejected-not-logged-in";
+
+		string outcome = "rejected-stale-target";
+		GC_Slot slot = GetSlot(slotId);
+		Faction faction = GetRegisteredFaction(key);
+		if (slot && faction && slot.GetGroup() && slot.GetGroup().GetFaction() == faction
+			&& !slot.IsKIA() && GetLobbyPhase() != SCR_EGameModeState.POSTGAME)
+		{
+			if (playerId == 0 && identity.IsEmpty())
+				outcome = "applied";
+			else if (playerId > 0 && GetConnectedPlayerIdByIdentity(identity) == playerId
+				&& slot == GetFactionCommanderSlot(key) && slot.GetUUID() == claim)
+				outcome = AssignAdminPlayer(playerId, slot, true);
+
+			if (outcome == "applied" || outcome == "assigned-character-entry-failed")
+			{
+				ApplyCommanderSlot(key, slotId);
+				Rpc(RpcDo_CommanderSlot, key, slotId);
+			}
+		}
+		GC_AdminActionLogger.Log(requesterId, "make-co", target, outcome, playerId, identity);
+		return outcome;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void ApplyCommanderSlot(string key, int slotId)
+	{
+		GC_Slot previous = GetFactionCommanderSlot(key);
+		m_Roster.SetCommanderSlot(key, slotId);
+		GC_Slot selected = GetSlot(slotId);
+		if (previous == selected)
+			return;
+
+		array<GC_Slot> changed = {};
+		if (previous)
+			changed.Insert(previous);
+		if (selected)
+			changed.Insert(selected);
+		NotifySlotBatch(changed);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Broadcast)]
+	protected void RpcDo_CommanderSlot(string key, int slotId)
+	{
+		if (!Replication.IsServer() && GetManager() == this && !m_bShutdown)
+			ApplyCommanderSlot(key, slotId);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -3691,6 +3909,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			SetPlayerVoiceChannel(playerId, GC_VoiceChannelType.GLOBAL);
 		}
 		slot.ReleaseClaim();
+		if (playerId > 0)
+			QueueAffiliationPresentation(playerId, slot.GetGroup());
 		return true;
 	}
 
@@ -3881,13 +4101,18 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			slot.SetAdminLocked(locked, false);
 			changed.Insert(slot);
 		}
-		// Preserve both direct slot subscribers and manager presentation events,
-		// without sending one complete-slot RPC for every lock in this batch.
-		m_bPublishingSlotLocks = true;
+		NotifySlotBatch(changed);
+		return !changed.IsEmpty();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! The batch has its own RPC. Refresh direct slot and manager subscribers together.
+	protected void NotifySlotBatch(array<GC_Slot> changed)
+	{
+		m_bPublishingSlotBatch = true;
 		foreach (GC_Slot changedSlot : changed)
 			changedSlot.m_OnChanged.Invoke(changedSlot);
-		m_bPublishingSlotLocks = false;
-		return !changed.IsEmpty();
+		m_bPublishingSlotBatch = false;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -3955,10 +4180,10 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		}
 
 		if (priorityControl)
-			assignment.SetPrioritySpeaker(enabled, IsVoiceCommander(targetId));
+			assignment.SetPrioritySpeaker(enabled, HasAutomaticVoicePriority(targetId));
 		else
 			assignment.SetAdminMuted(enabled);
-		if (assignment.IsAdminMuted() || (!enabled && priorityControl && GetAuthorizedPriorityRoom(targetId) != m_VoiceState.GetPriorityRoom(targetId)))
+		if (assignment.IsAdminMuted() || (priorityControl && !enabled && !IsAdminBroadcasting(targetId)))
 			ReleaseLobbyVoiceTransmission(targetId);
 		PublishVoiceAssignment(assignment);
 		GC_AdminActionLogger.Log(requesterId, action, target, "applied", targetId, expectedIdentity);
@@ -3991,18 +4216,24 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! A CO's ordinary chat can also be tuned to HQ. Only faction push-to-talk grants priority.
+	protected bool HasAutomaticVoicePriority(int playerId)
+	{
+		return SCR_Global.IsAdmin(playerId) || IsVoiceCommander(playerId);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! T and Caps Lock share the speaker grant. G always requires admin login.
 	protected bool HasVoicePriority(GC_VoiceChannelAssignment assignment, int slot)
 	{
 		if (slot == GC_LobbyRadio.ADMIN)
 			return SCR_Global.IsAdmin(assignment.GetPlayerId());
-		if (assignment.HasManualPriority())
-			return true;
-		return slot == GC_LobbyRadio.FACTION && !assignment.IsCommanderPriorityDisabled() && IsVoiceCommander(assignment.GetPlayerId());
+		if (slot != GC_LobbyRadio.FACTION && slot != GC_LobbyRadio.CHAT)
+			return false;
+		return assignment.HasManualPriority() || (!assignment.IsAutomaticPriorityDisabled() && HasAutomaticVoicePriority(assignment.GetPlayerId()));
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! The admin toggle covers both manual grants and the CO's faction-only priority.
+	//! The same toggle controls manual grants and the admin/CO default.
 	bool IsPrioritySpeaker(int playerId)
 	{
 		GC_VoiceChannelAssignment assignment = m_VoiceState.Get(playerId);
@@ -4015,14 +4246,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		GC_VoiceChannelAssignment assignment = m_VoiceState.Get(playerId);
 		if (m_bShutdown || !assignment || assignment.IsAdminMuted())
 			return false;
-		if (!m_VoiceState.HasActivePriority() && slot != GC_LobbyRadio.ADMIN)
-			return true;
-		string room = GetVoiceRoom(assignment, slot);
-		bool priority = HasVoicePriority(assignment, slot);
-		string factionRoom;
-		if (!priority && slot == GC_LobbyRadio.CHAT)
-			factionRoom = GetVoiceRoom(assignment, GC_LobbyRadio.FACTION);
-		return m_VoiceState.CanTransmit(room, priority, SCR_Global.IsAdmin(playerId), factionRoom);
+		if (slot == GC_LobbyRadio.ADMIN && !SCR_Global.IsAdmin(playerId))
+			return false;
+		return m_VoiceState.CanTransmit(playerId, slot);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -4032,10 +4258,22 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	bool ShouldLowerLobbyVoice(int playerId, int listenerId, int slot)
+	{
+		GC_VoiceChannelAssignment assignment = m_VoiceState.Get(playerId);
+		if (m_bShutdown || !assignment || !m_VoiceState.ShouldLowerVoice(playerId, listenerId, slot, m_Roster))
+			return false;
+		// The first audio packet may arrive before the speaker's priority RPC.
+		return !HasVoicePriority(assignment, slot);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	bool IsPriorityTransmitting(int playerId)
 	{
 		string room = m_VoiceState.GetPriorityRoom(playerId);
-		return !room.IsEmpty() && m_VoiceState.CanTransmit(room, true, SCR_Global.IsAdmin(playerId));
+		if (room.IsEmpty())
+			return false;
+		return room == GC_LobbyVoiceState.ADMIN_BROADCAST || m_VoiceState.CanTransmit(playerId, GC_LobbyRadio.FACTION);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -4048,7 +4286,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		if (!assignment || assignment.IsAdminMuted())
 			return string.Empty;
 		int slot = controller.GetServerLobbyVoiceSlot();
-		if (HasVoicePriority(assignment, slot))
+		if (m_VoiceState.CanTransmit(playerId, slot) && HasVoicePriority(assignment, slot))
 			return GetVoiceRoom(assignment, slot);
 		return string.Empty;
 	}
@@ -4301,6 +4539,45 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	bool CanPullPlayerVoice(int requesterId, int targetId, UUID expectedIdentity)
+	{
+		if (GetManager() != this || m_bShutdown || requesterId <= 0 || targetId <= 0 || requesterId == targetId
+			|| expectedIdentity.IsEmpty() || !GetGame().GetPlayerManager().IsPlayerConnected(targetId))
+			return false;
+
+		GC_VoiceChannelAssignment destination = GetPlayerVoiceAssignment(requesterId);
+		GC_VoiceChannelAssignment target = GetPlayerVoiceAssignment(targetId);
+		if (!destination || !target || target.GetPlayerIdentity() != expectedIdentity || target.GetRoomKey() == destination.GetRoomKey())
+			return false;
+
+		Faction faction = GetPlayerFaction(requesterId);
+		if (!faction || GetPlayerFaction(targetId) != faction)
+			return false;
+
+		GC_VoiceChannelType channelType = destination.GetChannelType();
+		if (channelType == GC_VoiceChannelType.GLOBAL)
+			return IsVoiceCommander(requesterId) && (GetLobbyPhase() == SCR_EGameModeState.PREGAME || GetLobbyPhase() == SCR_EGameModeState.SLOTTING);
+
+		if (channelType != GC_VoiceChannelType.PERSONAL && destination.GetFactionKey() != faction.GetFactionKey())
+			return false;
+
+		return CanPullFactionVoice(requesterId, faction.GetFactionKey(), channelType, destination.GetGroupRplId(),
+			destination.GetPersonalOwnerIdentity(), false);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Resolve the destination at execution time. The client only identifies the clicked player.
+	bool PullPlayerVoice(int requesterId, int targetId, UUID expectedIdentity)
+	{
+		if (!Replication.IsServer() || !CanPullPlayerVoice(requesterId, targetId, expectedIdentity))
+			return false;
+
+		GC_VoiceChannelAssignment room = GetPlayerVoiceAssignment(requesterId);
+		return SetPlayerVoiceChannel(targetId, room.GetChannelType(), room.GetFactionKey(), room.GetGroupRplId(),
+			room.GetPersonalOwnerIdentity(), true);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	bool CanPullFactionVoice(int requesterId, FactionKey factionKey, GC_VoiceChannelType channelType,
 		RplId groupId, UUID personalOwner, bool leadersOnly)
 	{
@@ -4438,7 +4715,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			return true;
 		if (previousAssignment)
 			previousAssignment.SetAdminAssigned(adminAssigned);
-		ReleaseLobbyVoiceTransmission(playerId);
+		bool speakingInChat = previousAssignment && m_VoiceState.GetPriorityRoom(playerId) == previousAssignment.GetRoomKey();
 		UUID playerIdentity = SCR_PlayerIdentityUtils.GetPlayerIdentityId(playerId);
 		bool wasOpenPersonalOwner = previousAssignment && previousAssignment.GetChannelType() == GC_VoiceChannelType.PERSONAL && previousAssignment.GetPersonalOwnerIdentity() == playerIdentity;
 
@@ -4446,6 +4723,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		if (!m_VoiceState.SetChannel(playerId, channelType, factionKey, groupRplId, personalOwnerIdentity, assignment))
 			return assignment != null;
 
+		// The next native voice packet can renew priority in the new room.
+		if (speakingInChat && m_VoiceState.GetPriorityRoom(playerId) != assignment.GetRoomKey())
+			ReleaseLobbyVoiceTransmission(playerId);
 		assignment.SetAdminAssigned(adminAssigned);
 		PrintFormat("GC | Voice assignment changed: player=%1 type=%2 faction=%3 group=%4 personalOwner=%5", playerId, channelType, factionKey, groupRplId, personalOwnerIdentity);
 		RefreshPlayerRadio(playerId);
@@ -4570,9 +4850,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		ReleaseLobbyVoiceTransmission(playerId);
 		m_mAdminMessageTimes.Remove(playerId);
 		ClosePersonalVoiceChannel(m_VoiceState.GetPlayerIdentity(playerId), true);
-		if (!m_VoiceState.Remove(playerId))
-			return;
-
+		// A registered player can leave before their first voice assignment.
+		m_VoiceState.Remove(playerId);
 		Rpc(RpcDo_RemoveVoiceAssignment, playerId);
 	}
 
@@ -4590,12 +4869,11 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	[RplRpc(RplChannel.Reliable, RplRcver.Broadcast)]
 	protected void RpcDo_RemoveVoiceAssignment(int playerId)
 	{
-		if (Replication.IsServer())
+		if (Replication.IsServer() || GetManager() != this || m_bShutdown)
 			return;
 
-		// Player disconnection is the sole presentation event for this removal.
-		// This RPC only converges the client-owned voice model.
 		m_VoiceState.Remove(playerId);
+		NotifyRosterPlayerRemoved(playerId);
 	}
 
     //! Returns one briefing by its authored index, including zero.
@@ -5116,7 +5394,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 	//------------------------------------------------------------------------------------------------
 	//! Canonical claim/group/voice transition for both self-service and admin requests.
-	protected bool ApplyPlayerSlotAssignment(int playerId, GC_Slot targetSlot, bool toggleCurrent, bool immediateCatchUp)
+	protected bool ApplyPlayerSlotAssignment(int playerId, GC_Slot targetSlot, bool toggleCurrent, bool immediateCatchUp, bool replaceCommander = false)
 	{
 		SCR_EGameModeState phase = GetLobbyPhase();
 		int slotId = targetSlot.GetID();
@@ -5170,6 +5448,19 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
             }
         }
 
+		// Keep the incumbent until the incoming player's native group admission succeeds.
+		if (replaceCommander && targetSlot.HasClaim() && !ReleaseAdminSlotPlayer(targetSlot))
+		{
+			if (currentGroup != targetGroup)
+			{
+				targetGroup.RemovePlayer(playerId);
+				if (currentGroup)
+					currentGroup.AddPlayer(playerId);
+			}
+			SynchronizePlayerNativeMembership(playerId);
+			return false;
+		}
+
 		SynchronizePlayerNativeMembership(playerId);
 		if (currentSlot && currentSlot != targetSlot)
 			ReleaseSlotClaim(currentSlot);
@@ -5185,10 +5476,13 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 				targetSlot.SetState(GC_SlotState.RESERVED);
 		}
         SetPlayerVoiceChannel(playerId, GC_VoiceChannelType.GROUP, targetGroup.GetFaction().GetFactionKey(), Replication.FindItemId(targetGroup));
-		if (phase == SCR_EGameModeState.BRIEFING && !targetSlot.GetEntity() && !m_aPendingBriefingSpawns.Contains(targetSlot))
-			SpawnSlotEntity(targetSlot, false);
+		if (phase == SCR_EGameModeState.BRIEFING)
+			QueueBriefingSlotSpawns(targetSlot);
 		else if (phase == SCR_EGameModeState.GAME)
 		{
+			GC_LobbyGameMode matchMode = GC_LobbyGameMode.GetGameMode();
+			if (matchMode && matchMode.GetJip())
+				matchMode.GetJip().OnMatchClaim(targetSlot);
 			if (immediateCatchUp)
 				CatchUpPlayer(playerId);
 			else
@@ -5303,10 +5597,12 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			return;
 
 		m_bShutdown = true;
+		GetGame().GetCallqueue().Remove(RecordStatusFPS);
 		if (Replication.IsServer())
 			SCR_VoNComponent.GetOnVoNUsed().Remove(ObserveLobbyVoiceTransmission);
 		GC_LobbyManager.Cast(this).GC_StopGameMasterAudits();
 		GC_LobbyManager.Cast(this).GC_StopLinkedAdmins();
+		GC_LobbyManager.Cast(this).GC_EndVisits();
 		GetGame().GetCallqueue().Remove(FinishReadyCountdown);
 		m_bStartGamePending = false;
 		GC_LobbyManager.Cast(this).GC_CancelRespawnWaves();
@@ -5450,7 +5746,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	//------------------------------------------------------------------------------------------------
 	bool IsFactionReady(FactionKey factionKey)
 	{
-		return m_mFactionReadiness.Contains(factionKey);
+		return m_ClockPhase == GetLobbyPhase() && m_mFactionReadiness.Contains(factionKey);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -5461,7 +5757,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 	//------------------------------------------------------------------------------------------------
 	//! Called only by the owning controller on authority; never trusts a client player ID.
-	string SetFactionReady(int requesterId, FactionKey factionKey, int expectedSlotId, int expectedRevision, bool ready)
+	string SetFactionReady(int requesterId, FactionKey factionKey, int expectedSlotId, int expectedRevision, bool ready,
+		SCR_EGameModeState expectedPhase = SCR_EGameModeState.BRIEFING, int clickedAtMs = -1)
 	{
 		string result;
 		if (!Replication.IsServer() || GetManager() != this || m_bShutdown)
@@ -5469,8 +5766,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 		ReconcileFactionReadiness();
 		GC_Slot slot = GetFactionCommanderSlot(factionKey);
-		if (GetLobbyPhase() != SCR_EGameModeState.BRIEFING)
-			result = "Readiness is available during briefing.";
+		if (!IsReadinessPhase() || expectedPhase != GetLobbyPhase() || m_ClockPhase != expectedPhase)
+			result = "The lobby phase changed.";
 		else if (!slot || requesterId <= 0 || GetFactionCommanderPlayerId(factionKey) != requesterId)
 			result = "Only your faction's commanding officer can change readiness.";
 		else if (slot.GetID() != expectedSlotId || expectedRevision != m_iFactionReadinessRevision)
@@ -5486,26 +5783,47 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		PrintFormat("GC | Readiness | player=%1 faction=%2 ready=%3 revision=%4 accepted=%5 reason=%6",
 			requesterId, factionKey, ready, m_iFactionReadinessRevision, result.IsEmpty(), result);
 		if (result.IsEmpty() && ready)
-			TryStartReadyBriefing();
+			TryStartReadyCountdown(clickedAtMs);
 		return result;
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Match the briefing tiles: every faction with a command slot must acknowledge.
-	//! Vacant command slots still count; topology changes alone never start a game.
-	protected void TryStartReadyBriefing()
+	protected bool IsLobbySetupComplete(SCR_BaseGameMode mode)
 	{
-		if (!Replication.IsServer() || GetManager() != this || m_bShutdown
-			|| GetLobbyPhase() != SCR_EGameModeState.BRIEFING)
+		if (!mode)
+			return false;
+		GC_LobbySetupGateComponent setup = GC_LobbySetupGateComponent.Cast(mode.FindComponent(GC_LobbySetupGateComponent));
+		return !setup || setup.IsLobbySetupReady();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected bool IsReadinessPhase()
+	{
+		SCR_EGameModeState phase = GetLobbyPhase();
+		return phase == SCR_EGameModeState.SLOTTING || phase == SCR_EGameModeState.BRIEFING;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Vacant command slots still count. Topology changes alone never advance the phase.
+	protected void TryStartReadyCountdown(int clickedAtMs)
+	{
+		if (!Replication.IsServer() || GetManager() != this || m_bShutdown || !IsReadinessPhase())
 			return;
 
-		if (m_bStartGamePending || m_fReadyDeadline > 0 || !AreBriefingCommandersReady())
+		if (m_bStartGamePending || m_fReadyDeadline > 0 || !AreCommandersReady())
 			return;
 
-		m_fReadyDeadline = GetPhaseElapsedTime() + READY_COUNTDOWN_SECONDS;
+		// Use the synchronized phase clock at the final click. Never let a stale or
+		// fabricated client timestamp skip the countdown or extend it past ten seconds.
+		float now = GetPhaseElapsedTime();
+		int delayMs = READY_COUNTDOWN_SECONDS * 1000;
+		if (GetLobbyPhase() == SCR_EGameModeState.SLOTTING && clickedAtMs >= 0)
+			delayMs -= Math.Clamp(Math.Round(now * 1000) - clickedAtMs, 0, MAX_READY_TRANSIT_MS);
+
+		m_fReadyDeadline = now + delayMs * 0.001;
+		GetGame().GetCallqueue().CallLater(FinishReadyCountdown, delayMs);
 		WakeReadyCountdown();
 		Rpc(RpcDo_ReadyDeadline, m_fReadyDeadline);
-		GetGame().GetCallqueue().CallLater(FinishReadyCountdown, READY_COUNTDOWN_SECONDS * 1000);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -5551,12 +5869,12 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 	float GetReadyCountdownRemaining()
 	{
-		if (m_fReadyDeadline <= 0 || GetLobbyPhase() != SCR_EGameModeState.BRIEFING)
+		if (m_fReadyDeadline <= 0 || !IsReadinessPhase())
 			return 0;
 		float elapsed = GetPhaseElapsedTime();
 		if (elapsed < 0)
 			return 0;
-		return Math.Max(0, m_fReadyDeadline - elapsed);
+		return Math.Clamp(m_fReadyDeadline - elapsed, 0, READY_COUNTDOWN_SECONDS);
 	}
 
 	bool HasReadyDeadline()
@@ -5577,7 +5895,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	[RplRpc(RplChannel.Reliable, RplRcver.Broadcast)]
 	protected void RpcDo_ReadyDeadline(float deadline)
 	{
-		if (!Replication.IsServer() && GetManager() == this)
+		if (!Replication.IsServer() && GetManager() == this && !m_bShutdown)
 		{
 			m_fReadyDeadline = deadline;
 			WakeReadyCountdown();
@@ -5599,13 +5917,22 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	{
 		if (!Replication.IsServer() || GetManager() != this || m_fReadyDeadline <= 0)
 			return;
-		bool ready = GetLobbyPhase() == SCR_EGameModeState.BRIEFING && AreBriefingCommandersReady();
+		bool ready = !m_bShutdown && IsReadinessPhase() && GetLobbyPhase() == m_ClockPhase && AreCommandersReady();
 		if (ready && m_fReadyDeadline > 0)
-			StartLobbyGame(0, true);
+		{
+			if (GetLobbyPhase() == SCR_EGameModeState.SLOTTING)
+			{
+				SCR_BaseGameMode mode = GetGameMode();
+				if (IsLobbySetupComplete(mode))
+					mode.GC_SetLobbyState(SCR_EGameModeState.BRIEFING);
+			}
+			else
+				StartLobbyGame(0, true);
+		}
 		CancelReadyCountdown();
 	}
 
-	protected bool AreBriefingCommandersReady()
+	protected bool AreCommandersReady()
 	{
 		ReconcileFactionReadiness();
 		bool hasCommandSlot;
@@ -5625,7 +5952,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 	//------------------------------------------------------------------------------------------------
 	//! Revoke acknowledgements when their author no longer occupies command.
-	protected void ReconcileFactionReadiness()
+	protected void ReconcileFactionReadiness(bool phaseChanged = false)
 	{
 		if (!Replication.IsServer() || GetManager() != this)
 			return;
@@ -5634,7 +5961,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		foreach (string factionKey, GC_FactionReadiness acknowledgement : m_mFactionReadiness)
 		{
 			GC_Slot slot = GetFactionCommanderSlot(factionKey);
-			if (GetLobbyPhase() != SCR_EGameModeState.BRIEFING || !slot
+			if (phaseChanged || !IsReadinessPhase() || !slot
 				|| slot.GetID() != acknowledgement.m_iSlotId || slot.GetUUID() != acknowledgement.m_sIdentity
 				|| GetFactionCommanderPlayerId(factionKey) != acknowledgement.m_iPlayerId)
 				revoked.Insert(factionKey);

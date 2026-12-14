@@ -55,10 +55,10 @@ class GC_Lobby_PreviewMenu : GC_LobbyPhaseMenu
 		Widget button = GetRootWidget().FindAnyWidget("BriefingToggle");
 		if (button)
 			m_BriefingToggle = SCR_InputButtonComponent.Cast(button.FindHandler(SCR_InputButtonComponent));
-		if (m_BriefingToggle && m_wBriefingHeaderControls && m_wCollapsedBriefingControls)
+		if (m_BriefingToggle && m_wBriefingView && m_wBriefingHeaderControls && m_wCollapsedBriefingControls)
 		{
-			m_wBriefingHeaderControls.AddChild(button);
-			m_wCollapsedBriefingControls.SetVisible(false);
+			GC_LobbyPlayerController player = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+			SetBriefingVisible(!IsBriefingView() || !player || !player.m_bGC_BriefingHidden);
 			m_BriefingToggle.m_OnActivated.Insert(OnToggleBriefing);
 		}
 
@@ -153,10 +153,20 @@ class GC_Lobby_PreviewMenu : GC_LobbyPhaseMenu
 			return;
 
 		bool show = !m_wBriefingView.IsVisible();
+		GC_LobbyPlayerController player = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		if (IsBriefingView() && player)
+			player.m_bGC_BriefingHidden = !show;
+		SetBriefingVisible(show);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void SetBriefingVisible(bool show)
+	{
 		Widget controls = m_wCollapsedBriefingControls;
 		if (show)
 			controls = m_wBriefingHeaderControls;
-		controls.AddChild(m_BriefingToggle.GetRootWidget());
+		if (m_BriefingToggle.GetRootWidget().GetParent() != controls)
+			controls.AddChild(m_BriefingToggle.GetRootWidget());
 		m_wBriefingView.SetVisible(show);
 		m_wCollapsedBriefingControls.SetVisible(!show);
 		if (show)

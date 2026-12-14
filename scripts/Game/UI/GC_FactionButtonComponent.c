@@ -29,8 +29,15 @@ class GC_FactionButtonComponent : SCR_ButtonBaseComponent
 			return true;
 		}
 
-        if (button != 0 || m_bFactionSelected || !m_bFactionInteractable)
+        if (button != 0 || !m_bFactionInteractable)
             return true;
+
+		// Report the click without letting the base toggle the current selection off.
+		if (m_bFactionSelected)
+		{
+			m_OnClicked.Invoke(this);
+			return true;
+		}
 
         PlaySound(SCR_SoundEvent.CLICK);
         return super.OnClick(w, x, y, button);

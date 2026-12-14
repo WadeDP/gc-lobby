@@ -1,7 +1,7 @@
 [BaseContainerProps(), BaseContainerCustomStringTitleField("JIP Action")]
 class GC_JipAction : GC_ActionBase
 {
-	[Attribute("0", UIWidgets.ComboBox, "Change join-in-progress teleport policy. Manual: eligible late joiners choose when to teleport. Automatic: new eligible offers teleport automatically. Disabled: deny JIP teleport requests. This does not block server connections, reset used eligibility, change faction restrictions or remove the mission's JIP cutoff. Existing offers are not sent again when switching modes.", enums: {ParamEnum("Manual", "0"), ParamEnum("Automatic", "1"), ParamEnum("Disabled", "2")})]
+	[Attribute("0", UIWidgets.ComboBox, "Change JIP teleport policy for current and future offers. Preserves used slots, deadlines, faction restrictions and the mission cutoff.", enums: {ParamEnum("Manual", "0"), ParamEnum("Automatic", "1"), ParamEnum("Off", "2")})]
 	GC_EJipMode m_eJipMode;
 
 	//------------------------------------------------------------------------------------------------
