@@ -298,18 +298,6 @@ class GC_VoiceChannelWidgetComponent : SCR_ScriptedWidgetComponent
 		ordered.InsertAll(members);
 	}
 
-	//------------------------------------------------------------------------------------------------
-	void PruneDisconnectedPlayers(PlayerManager players)
-	{
-		for (int i = m_mPlayerRows.Count() - 1; i >= 0; i--)
-		{
-			int playerId = m_mPlayerRows.GetKey(i);
-			if (!players.IsPlayerConnected(playerId))
-				RemovePlayer(playerId);
-		}
-	}
-
-	//------------------------------------------------------------------------------------------------
 	void RemovePlayer(int playerId)
 	{
 		Widget rowWidget;

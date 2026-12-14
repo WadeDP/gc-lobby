@@ -63,13 +63,14 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
     {
         GetGame().GetCallqueue().Remove(InitializeHeader);
         GetGame().GetCallqueue().Remove(AttachLobbyManager);
-		GetGame().GetCallqueue().Remove(RefreshPlayerCount);
 		GetGame().GetCallqueue().Remove(RefreshPhaseClock);
 
         if (m_LobbyManager)
         {
             m_LobbyManager.m_OnLobbyPhaseChanged.Remove(OnLobbyPhaseChanged);
 			m_LobbyManager.m_OnPlayerRoleChanged.Remove(OnPlayerRoleChanged);
+			m_LobbyManager.m_OnPlayerConnected.Remove(OnPlayerRegistered);
+			m_LobbyManager.m_OnRosterPlayerRemoved.Remove(OnRosterPlayerRemoved);
 		}
 
         foreach (GC_HeaderButtonComponent button : m_aButtons)
@@ -121,9 +122,9 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
         m_iManagerCheckAttempts = 0;
         m_LobbyManager.m_OnLobbyPhaseChanged.Insert(OnLobbyPhaseChanged);
 		m_LobbyManager.m_OnPlayerRoleChanged.Insert(OnPlayerRoleChanged);
+		m_LobbyManager.m_OnPlayerConnected.Insert(OnPlayerRegistered);
+		m_LobbyManager.m_OnRosterPlayerRemoved.Insert(OnRosterPlayerRemoved);
 		RefreshPlayerCount();
-		// Native disconnect cleanup can outlast the frame following the event.
-		GetGame().GetCallqueue().CallLater(RefreshPlayerCount, 1000, true);
 		UpdatePhaseClockSchedule();
 
         if (m_iActiveState < 0)
@@ -241,11 +242,20 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void RefreshPlayerCount()
+	protected void OnPlayerRegistered(int playerId)
 	{
-		if (!m_LobbyManager || m_LobbyManager != GC_LobbyManager.GetManager())
-			return;
+		RefreshPlayerCount();
+	}
 
+	//------------------------------------------------------------------------------------------------
+	protected void OnRosterPlayerRemoved(int playerId)
+	{
+		RefreshPlayerCount(playerId);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void RefreshPlayerCount(int departingId = -1)
+	{
 		TextWidget count = TextWidget.Cast(m_wRoot.FindAnyWidget("PlayerCountText"));
 		PlayerManager players = GetGame().GetPlayerManager();
 		if (!count)
@@ -255,7 +265,12 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
 			count.SetText(string.Empty);
 			return;
 		}
-		count.SetTextFormat("%1", players.GetPlayerCount());
+		array<int> connected = {};
+		players.GetPlayers(connected);
+		// The native list may still include the player during disconnect dispatch.
+		if (departingId > 0)
+			connected.RemoveItem(departingId);
+		count.SetTextFormat("%1", connected.Count());
 	}
 
     protected void OnPlayerRoleChanged(int playerId)

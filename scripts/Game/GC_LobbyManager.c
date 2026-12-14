@@ -119,6 +119,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
     ref ScriptInvoker<int> m_OnRegistryReset = new ScriptInvoker<int>();
     ref ScriptInvoker<int> m_OnPlayerConnected = new ScriptInvoker<int>();
     ref ScriptInvoker<int> m_OnPlayerDisconnected = new ScriptInvoker<int>();
+	//! Idempotent UI removal. Native disconnect and replicated cleanup can arrive in either order.
+	ref ScriptInvoker<int> m_OnRosterPlayerRemoved = new ScriptInvoker<int>();
     ref ScriptInvoker<int> m_OnPlayerAffiliationChanged = new ScriptInvoker<int>();
     ref ScriptInvoker<Faction> m_OnFactionTopologyChanged = new ScriptInvoker<Faction>();
     ref ScriptInvoker<Faction> m_OnFactionPresentationChanged = new ScriptInvoker<Faction>();
@@ -854,8 +856,18 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 				SelectAdminPlayer(-1);
 			m_OnPlayerDisconnected.Invoke(playerId);
 		}
+
+		NotifyRosterPlayerRemoved(playerId);
         super.OnPlayerDisconnected(playerId, cause, timeout);
     }
+
+	//------------------------------------------------------------------------------------------------
+	//! Presentation only. Never replay disconnect side effects when the second notification arrives.
+	void NotifyRosterPlayerRemoved(int playerId)
+	{
+		if (playerId > 0 && GetManager() == this && !m_bShutdown)
+			m_OnRosterPlayerRemoved.Invoke(playerId);
+	}
     
 	//------------------------------------------------------------------------------------------------
 	//! Only inspect registered spectator bodies, including those held for reconnect.
@@ -4705,9 +4717,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		ReleaseLobbyVoiceTransmission(playerId);
 		m_mAdminMessageTimes.Remove(playerId);
 		ClosePersonalVoiceChannel(m_VoiceState.GetPlayerIdentity(playerId), true);
-		if (!m_VoiceState.Remove(playerId))
-			return;
-
+		// A registered player can leave before their first voice assignment.
+		m_VoiceState.Remove(playerId);
 		Rpc(RpcDo_RemoveVoiceAssignment, playerId);
 	}
 
@@ -4725,12 +4736,11 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	[RplRpc(RplChannel.Reliable, RplRcver.Broadcast)]
 	protected void RpcDo_RemoveVoiceAssignment(int playerId)
 	{
-		if (Replication.IsServer())
+		if (Replication.IsServer() || GetManager() != this || m_bShutdown)
 			return;
 
-		// Player disconnection is the sole presentation event for this removal.
-		// This RPC only converges the client-owned voice model.
 		m_VoiceState.Remove(playerId);
+		NotifyRosterPlayerRemoved(playerId);
 	}
 
     //! Returns one briefing by its authored index, including zero.

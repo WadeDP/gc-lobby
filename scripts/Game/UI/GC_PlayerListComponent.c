@@ -25,23 +25,21 @@ class GC_PlayerListComponent : SCR_ScriptedWidgetComponent
 
 		m_LobbyManager.m_OnRegistryReset.Insert(OnRegistryReset);
 		m_LobbyManager.m_OnPlayerConnected.Insert(OnPlayerConnected);
-		m_LobbyManager.m_OnPlayerDisconnected.Insert(OnPlayerDisconnected);
+		m_LobbyManager.m_OnRosterPlayerRemoved.Insert(OnPlayerDisconnected);
 		m_LobbyManager.m_OnPlayerAffiliationChanged.Insert(OnPlayerAffiliationChanged);
 		m_LobbyManager.m_OnSlotPresentationChanged.Insert(OnSlotPresentationChanged);
 		m_LobbyManager.m_OnVoiceAssignmentChanged.Insert(OnVoiceAssignmentChanged);
 		m_LobbyManager.m_OnPlayerRoleChanged.Insert(OnPlayerRoleChanged);
 		Refresh();
-		GetGame().GetCallqueue().CallLater(PruneDisconnectedPlayers, 1000, true);
 	}
 
 	override void HandlerDeattached(Widget w)
 	{
-		GetGame().GetCallqueue().Remove(PruneDisconnectedPlayers);
 		if (m_LobbyManager)
 		{
 			m_LobbyManager.m_OnRegistryReset.Remove(OnRegistryReset);
 			m_LobbyManager.m_OnPlayerConnected.Remove(OnPlayerConnected);
-			m_LobbyManager.m_OnPlayerDisconnected.Remove(OnPlayerDisconnected);
+			m_LobbyManager.m_OnRosterPlayerRemoved.Remove(OnPlayerDisconnected);
 			m_LobbyManager.m_OnPlayerAffiliationChanged.Remove(OnPlayerAffiliationChanged);
 			m_LobbyManager.m_OnSlotPresentationChanged.Remove(OnSlotPresentationChanged);
 			m_LobbyManager.m_OnVoiceAssignmentChanged.Remove(OnVoiceAssignmentChanged);
@@ -125,22 +123,6 @@ class GC_PlayerListComponent : SCR_ScriptedWidgetComponent
 		row.SetPlayer(playerId, m_LobbyManager.GetSlotByPlayerId(playerId));
 	}
 
-	//------------------------------------------------------------------------------------------------
-	protected void PruneDisconnectedPlayers()
-	{
-		if (!m_LobbyManager || m_LobbyManager != GC_LobbyManager.GetManager())
-			return;
-
-		PlayerManager players = GetGame().GetPlayerManager();
-		for (int i = m_mPlayerRows.Count() - 1; i >= 0; i--)
-		{
-			int playerId = m_mPlayerRows.GetKey(i);
-			if (!players.IsPlayerConnected(playerId))
-				RemovePlayerRow(playerId);
-		}
-	}
-
-	//------------------------------------------------------------------------------------------------
 	protected void RemovePlayerRow(int playerId)
 	{
 		Widget rowWidget;
