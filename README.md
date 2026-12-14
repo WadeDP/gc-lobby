@@ -196,6 +196,7 @@ send linked-admin requests to `https://community.example/lobby/members/{id}/admi
 | voteStatus | GET | `api/v1/catalog/voting/launch/{id}` | Voting round |
 | admin | GET | `api/v1/players/steam/{id}/game-admin` | Steam account |
 | adminChanges | POST | `api/v1/players/game-admin/changes` | |
+| firstVisit | POST | `api/v1/players/{id}/first-visit` | Reforger identity UUID |
 | briefing | GET | `api/game/launch/{id}/briefing` | Launch |
 
 Paths are relative to the base URL. Use letters, digits, slash, dot,
@@ -205,6 +206,25 @@ are invalid. Lobby adds pagination parameters. The request timeout defaults
 to 15 seconds and accepts 1–120 seconds. These settings cover game-server
 requests only. Bearer authentication, JSON schemas, retry policies and the
 external launch worker's own API remain unchanged.
+
+## First visit tips
+
+The game server checks each authenticated connection with the website using
+the existing game-control key. It sends a fresh `visitId` UUID and the capture
+`missionId` when available. One transient retry reuses the same visit ID.
+Only HTTP 200 with `firstVisit: true` and the matching `visitId` triggers an
+empty notification to that player's client. Clients never make this request
+or receive the key, URL, visit record or response.
+
+The website needs migration 045, the correct `Ingest:ServerId` and retained
+history from a completed mission with players. Earlier visits absent from
+that history cannot be detected retroactively. A missing configuration,
+unknown baseline or unavailable website leaves slot selection unchanged.
+
+The first connection counts even if the player leaves before the lobby opens.
+Tips point at the faction list and a selectable role while slotting is open.
+Players can ignore them or go straight to a role. A manual JIP offer shows
+the bound double-tap action in game. Normal JIP eligibility and retries apply.
 
 ## Server settings
 

@@ -811,6 +811,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 		if (Replication.IsServer())
 		{
+			GC_LobbyManager.Cast(this).GC_CheckFirstVisit(playerId);
 			RecordAdminSessionEvent(playerId, true, 0);
 			if (mode && mode.GetMapPlans())
 				mode.GetMapPlans().UpdatePlayerMarkerOwnership(playerId, true);
@@ -829,6 +830,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
     {
 		GC_LobbyManager.Cast(this).GC_ForgetAdminLogin(playerId);
 		GC_LobbyManager.Cast(this).GC_StopLinkedAdmin(playerId);
+		GC_LobbyManager.Cast(this).GC_EndVisit(playerId);
 		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
 		if (mode && mode.GetJip())
 			mode.GetJip().Disconnected(playerId);
@@ -5448,6 +5450,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			SCR_VoNComponent.GetOnVoNUsed().Remove(ObserveLobbyVoiceTransmission);
 		GC_LobbyManager.Cast(this).GC_StopGameMasterAudits();
 		GC_LobbyManager.Cast(this).GC_StopLinkedAdmins();
+		GC_LobbyManager.Cast(this).GC_EndVisits();
 		GetGame().GetCallqueue().Remove(FinishReadyCountdown);
 		m_bStartGamePending = false;
 		GC_LobbyManager.Cast(this).GC_CancelRespawnWaves();

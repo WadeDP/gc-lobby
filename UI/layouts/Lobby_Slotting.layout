@@ -262,6 +262,53 @@ FrameWidgetClass {
   OverlayWidgetClass : "{758F21AA62DC832A}UI/layouts/Voice/Lobby_VoiceHints.layout" {
    Name "VoiceHints"
   }
+  FrameWidgetClass {
+   Name "FirstVisitGuide"
+   Clipping False
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetRight -244 OffsetBottom -88 }
+   "Is Visible" 0
+   "Ignore Cursor" 1
+   {
+    ImageWidgetClass {
+     Name "GuidePointer"
+     Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetRight -28 OffsetBottom -28 }
+     Color 0.99 0.73 0.28 1
+     "Ignore Cursor" 1
+    }
+    PanelWidgetClass {
+     Name "GuideBackground"
+     Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetRight 0 OffsetTop 0 OffsetBottom 0 }
+     Color 0.99 0.73 0.28 1
+     style full
+     "Ignore Cursor" 1
+    }
+    TextWidgetClass {
+     Name "GuideStep"
+     Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 0 OffsetRight 0 OffsetTop 4 OffsetBottom -42 }
+     "Font Size" 29
+     FontProperties FontProperties { Font "UI/Fonts/Roboto/Roboto_Bold.fnt" }
+     "Horizontal Alignment" Center
+     "Vertical Alignment" Center
+     Color 0.02 0.025 0.03 1
+     "Ignore Cursor" 1
+    }
+    PanelWidgetClass {
+     Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 3 OffsetRight 3 OffsetTop 48 OffsetBottom 3 }
+     Color 0.025 0.033 0.038 1
+     style full
+     "Ignore Cursor" 1
+    }
+    RichTextWidgetClass {
+     Name "GuideHelp"
+     Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 4 OffsetRight 4 OffsetTop 48 OffsetBottom 3 }
+     "Font Size" 21
+     "Horizontal Alignment" Center
+     "Vertical Alignment" Center
+     Text "#GC-Guide_Help"
+     "Ignore Cursor" 1
+    }
+   }
+  }
   FrameWidgetClass "{6A1F001886A5B812}" : "{D89BBA18F99053D6}UI/layouts/HUD/Chat/ChatHud.layout" {
    Name "Chat"
    Slot FrameWidgetSlot "{5D4881250D202DF3}" {

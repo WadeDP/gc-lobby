@@ -384,4 +384,36 @@ class GC_GroupWidgetComponent : SCR_ScriptedWidgetComponent
 	{
 		m_OnSlotHoverEnded.Invoke(slot);
 	}
+
+	//! Use the same interaction gate as a click. Never point through the scroll mask.
+	Widget FindGuideRole(float top, float bottom)
+	{
+		if (IsCollapsed() || !m_wSlots)
+			return null;
+
+		float slotsX, slotsY, slotsWidth, slotsHeight;
+		m_wSlots.GetScreenPos(slotsX, slotsY);
+		m_wSlots.GetScreenSize(slotsWidth, slotsHeight);
+		if (slotsY >= bottom || slotsY + slotsHeight <= top)
+			return null;
+
+		// Prefer a row below the squad header and its adjacent management buttons.
+		Widget fallback;
+		foreach (Widget row : m_aSlotWidgets)
+		{
+			float x, y, width, height;
+			row.GetScreenPos(x, y);
+			row.GetScreenSize(width, height);
+			if (y < top || y + height > bottom || height <= 0)
+				continue;
+			GC_SlotButtonComponent button = GC_SlotButtonComponent.Cast(row.FindHandler(GC_SlotButtonComponent));
+			if (!button || !button.IsSlotInteractable())
+				continue;
+			if (y - top >= GetGame().GetWorkspace().DPIScale(186))
+				return row;
+			if (!fallback)
+				fallback = row;
+		}
+		return fallback;
+	}
 }

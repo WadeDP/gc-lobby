@@ -1,6 +1,11 @@
 StringTable {
  ItemClassName "CustomStringTableItem"
  Items {
+  CustomStringTableItem "{6BFA000100000001}" { Id "GC-Guide_Faction" Target_en_us "Pick a faction" }
+  CustomStringTableItem "{6BFA000100000002}" { Id "GC-Guide_Role" Target_en_us "Pick a role" }
+  CustomStringTableItem "{6BFA000100000003}" { Id "GC-Guide_Unavailable" Target_en_us "Ask an admin" }
+  CustomStringTableItem "{6BFA000100000004}" { Id "GC-Guide_Help" Target_en_us "Help? <action name=\"ChatToggle\"/> Admin chat" }
+  CustomStringTableItem "{6BFA000100000006}" { Id "GC-Guide_Jip" Target_en_us "Join squad     Double-tap %1     ·     %2 s" }
   CustomStringTableItem "{C280DBEE535259AF}" { Id "GC-Voice_MenuBindings" Target_en_us "<action name=\"VONDirect\"/> Channel    <action name=\"VONChannel\"/> Faction" }
   CustomStringTableItem "{C280DBEE535259B0}" { Id "GC-Voice_PreviewBindings" Target_en_us "<action name=\"VONDirect\"/> Channel" }
   CustomStringTableItem "{AC9473F3C824A101}" { Id "GC-Voice_Command" Target_en_us "COMMAND" }

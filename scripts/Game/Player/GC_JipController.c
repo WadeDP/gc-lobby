@@ -37,6 +37,7 @@ modded class GC_LobbyPlayerController
 		if (now - m_fGC_LastJipPress <= 400)
 		{
 			m_fGC_LastJipPress = -1000;
+			GC_FinishGuide();
 			GC_RequestJip();
 		}
 		else
@@ -92,6 +93,8 @@ modded class GC_LobbyPlayerController
 		if (GetGame().GetPlayerController() != this || !GC_LobbyGameMode.GetGameMode())
 			return;
 		GC_HideJipPopup();
+		if (message == "#GC-Jip_Arrived" || message == "#GC-Jip_Expired" || message == "#GC-Jip_Unverified")
+			GC_FinishGuide();
 		m_sGC_JipMessage = message;
 		m_GC_JipOfferCharacter = character;
 		m_bGC_JipAuto = automatic;
@@ -156,13 +159,20 @@ modded class GC_LobbyPlayerController
 			m_GC_JipPopup = display.GetRootWidget().FindAnyWidget("JipNotice");
 			if (!m_GC_JipPopup)
 				return;
-			TextWidget message = TextWidget.Cast(m_GC_JipPopup.FindAnyWidget("JipMessage"));
-			message.SetText(m_sGC_JipMessage);
 			m_GC_JipPopup.SetVisible(true);
 		}
+		RichTextWidget message = RichTextWidget.Cast(m_GC_JipPopup.FindAnyWidget("JipMessage"));
+		string actionLabel = "#GC-Jip_Prompt";
+		if (m_sGC_JipMessage == "#GC-Jip_Offer" && GC_ShowJoinTip())
+		{
+			actionLabel = "#GC-Guide_Jip";
+			message.SetText("#GC-Guide_Help");
+		}
+		else
+			message.SetText(m_sGC_JipMessage);
 		RichTextWidget prompt = RichTextWidget.Cast(m_GC_JipPopup.FindAnyWidget("JipAction"));
 		if (m_iGC_JipOffer > 0)
-			prompt.SetText(WidgetManager.Translate("#GC-Jip_Prompt", "<action name='GC_Jip'/>", seconds.ToString()));
+			prompt.SetText(WidgetManager.Translate(actionLabel, "<action name='GC_Jip'/>", seconds.ToString()));
 		else
 			prompt.SetText("#GC-Jip_Title");
 	}

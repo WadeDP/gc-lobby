@@ -10,6 +10,7 @@ class GC_WebsiteRoutes
 	string m_sVoteStatus = "api/v1/catalog/voting/launch/{id}";
 	string m_sAdmin = "api/v1/players/steam/{id}/game-admin";
 	string m_sAdminChanges = "api/v1/players/game-admin/changes";
+	string m_sFirstVisit = "api/v1/players/{id}/first-visit";
 	int m_iTimeoutSeconds;
 	string m_sBriefing = "api/game/launch/{id}/briefing";
 
@@ -57,6 +58,7 @@ class GC_WebsiteRoutes
 			&& ReadPath(json, "voting", m_sVoting) && ReadPath(json, "voteLaunch", m_sVoteLaunch)
 			&& ReadPath(json, "voteStatus", m_sVoteStatus, true) && ReadPath(json, "admin", m_sAdmin, true)
 			&& ReadPath(json, "adminChanges", m_sAdminChanges)
+			&& ReadPath(json, "firstVisit", m_sFirstVisit, true)
 			&& ReadPath(json, "briefing", m_sBriefing, true);
 	}
 }

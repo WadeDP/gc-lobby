@@ -44,7 +44,7 @@ FrameWidgetClass {
      "Vertical Alignment" Center
      "Ignore Cursor" 1
     }
-    TextWidgetClass {
+    RichTextWidgetClass {
      Name "JipMessage"
      Slot FrameWidgetSlot {
       Anchor 0 0 1 1

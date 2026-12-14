@@ -31,6 +31,12 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	protected RichTextWidget m_wVoiceBindings;
 	protected int m_iBriefingSlotOnOpen = -1;
 	protected bool m_bJoinSelection;
+	protected Widget m_wFirstVisitGuide;
+	protected bool m_bTrackingGuide;
+	protected bool m_bGuideEntered;
+	protected string m_sGuideStep;
+	protected float m_fGuideDelay;
+	protected float m_fGuideIdle;
 
 	//------------------------------------------------------------------------------------------------
 	//! Initial replication can restore a reservation or a live body before the player chooses.
@@ -133,7 +139,155 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 
 		// LOBBY is a local view, not a game-mode phase.
         m_Header.SetActiveState(1);
+		m_wFirstVisitGuide = m_wRoot.FindAnyWidget("FirstVisitGuide");
+		ImageWidget.Cast(m_wFirstVisitGuide.FindAnyWidget("GuidePointer")).SetRotation(45);
+		if (m_VoiceController)
+			m_VoiceController.m_OnGC_FirstVisit.Insert(RefreshGuide);
+		RefreshGuide();
     }
+
+	//------------------------------------------------------------------------------------------------
+	void NoticeFactionChoice()
+	{
+		if (!m_VoiceController)
+			return;
+		m_VoiceController.GC_NoticeFactionChoice();
+		RefreshGuide();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void RefreshGuide()
+	{
+		if (!m_wFirstVisitGuide || !m_VoiceController || !m_LobbyManager)
+			return;
+		m_wFirstVisitGuide.SetVisible(false);
+		m_bTrackingGuide = false;
+		if (!m_VoiceController.GC_ShowRosterTips() || m_LobbyManager != GC_LobbyManager.GetManager()
+			|| GetGame().GetPlayerController() != m_VoiceController || m_SelectedFactionKey.IsEmpty())
+			return;
+		if (m_LobbyManager.GetSlotByPlayerId(m_VoiceController.GetPlayerId()))
+		{
+			m_VoiceController.GC_DismissRosterTips();
+			return;
+		}
+		SCR_EGameModeState phase = m_LobbyManager.GetLobbyPhase();
+		m_bTrackingGuide = phase == SCR_EGameModeState.SLOTTING || phase == SCR_EGameModeState.BRIEFING || phase == SCR_EGameModeState.GAME;
+		m_fGuideDelay = 0;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected Widget VisibleGuideRole()
+	{
+		if (!m_wGroupScroll)
+			return null;
+		float x, y, width, height;
+		m_wGroupScroll.GetScreenPos(x, y);
+		m_wGroupScroll.GetScreenSize(width, height);
+		foreach (Widget card : m_aGroupCards)
+		{
+			GC_GroupWidgetComponent group = GC_GroupWidgetComponent.Cast(card.FindHandler(GC_GroupWidgetComponent));
+			if (!group)
+				continue;
+			Widget row = group.FindGuideRole(y, y + height);
+			if (row)
+				return row;
+		}
+		return null;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! A click-through arrow. Leaving the target or tip retires this step, even on menu reopen.
+	protected void TrackGuide(float delta)
+	{
+		if (IsFocused())
+			m_fGuideIdle += delta;
+		m_fGuideDelay -= delta;
+		if (m_fGuideDelay > 0)
+			return;
+		m_fGuideDelay = 0.08;
+		if (!m_VoiceController || !m_LobbyManager || m_LobbyManager != GC_LobbyManager.GetManager()
+			|| GetGame().GetPlayerController() != m_VoiceController || !m_VoiceController.GC_ShowRosterTips()
+			|| (m_InventoryDetail && m_InventoryDetail.IsOpen()))
+		{
+			m_wFirstVisitGuide.SetVisible(false);
+			return;
+		}
+
+		bool faction = !m_VoiceController.GC_ChoseFaction() && m_LobbyManager.GetRegisteredFactions().Count() > 1;
+		Widget target;
+		string step = "#GC-Guide_Faction";
+		if (!faction)
+		{
+			target = VisibleGuideRole();
+			step = "#GC-Guide_Role";
+			if (!target)
+				step = "#GC-Guide_Unavailable";
+		}
+		bool flags = !target;
+		if (flags)
+			target = m_wRoot.FindAnyWidget("FactionContent");
+		if (!target)
+		{
+			m_wFirstVisitGuide.SetVisible(false);
+			return;
+		}
+
+		WorkspaceWidget workspace = GetGame().GetWorkspace();
+		float x, y, width, height;
+		target.GetScreenPos(x, y);
+		target.GetScreenSize(width, height);
+		x = workspace.DPIUnscale(x);
+		y = workspace.DPIUnscale(y);
+		width = workspace.DPIUnscale(width);
+		height = workspace.DPIUnscale(height);
+		float left = x + width + 26;
+		float top = y + height * 0.5 - 44;
+		bool below = flags && y + height + 114 < workspace.DPIUnscale(workspace.GetHeight());
+		if (below)
+		{
+			left = Math.Max(4, x + width * 0.5 - 122);
+			top = y + height + 24;
+		}
+		else if (flags)
+		{
+			float viewportX, viewportY;
+			target.GetParent().GetScreenPos(viewportX, viewportY);
+			top = workspace.DPIUnscale(viewportY) + 66;
+		}
+
+		if (step != m_sGuideStep)
+		{
+			m_sGuideStep = step;
+			m_bGuideEntered = false;
+			m_fGuideIdle = 0;
+			TextWidget.Cast(m_wFirstVisitGuide.FindAnyWidget("GuideStep")).SetText(step);
+		}
+		int mouseX, mouseY;
+		WidgetManager.GetMousePos(mouseX, mouseY);
+		float mx = workspace.DPIUnscale(mouseX);
+		float my = workspace.DPIUnscale(mouseY);
+		if ((mx >= x && mx <= x + width && my >= y && my <= y + height)
+			|| (mx >= left - 28 && mx <= left + 244 && my >= top - 24 && my <= top + 88))
+			m_bGuideEntered = true;
+		else if (m_bGuideEntered || m_fGuideIdle >= 10)
+		{
+			if (faction)
+				m_VoiceController.GC_NoticeFactionChoice();
+			else
+				m_VoiceController.GC_DismissRosterTips();
+			RefreshGuide();
+			return;
+		}
+
+		FrameSlot.SetPos(m_wFirstVisitGuide, left, top);
+		Widget arrow = m_wFirstVisitGuide.FindAnyWidget("GuidePointer");
+		arrow.SetVisible(!flags || faction);
+		if (below)
+			FrameSlot.SetPos(arrow, 108, -14);
+		else
+			FrameSlot.SetPos(arrow, -14, 30);
+		m_wFirstVisitGuide.SetVisible(true);
+	}
 
 	//------------------------------------------------------------------------------------------------
 	protected void RefreshVoiceHints()
@@ -156,6 +310,8 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
     override void OnMenuUpdate(float tDelta)
     {
         super.OnMenuUpdate(tDelta);
+		if (m_bTrackingGuide)
+			TrackGuide(tDelta);
 		if (m_MenuChat)
 			m_MenuChat.Update(tDelta);
 
@@ -202,6 +358,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	override void OnMenuFocusGained()
 	{
 		super.OnMenuFocusGained();
+		RefreshGuide();
 		QueueBriefingCheck();
 		if (m_MenuChat)
 			m_MenuChat.Show();
@@ -219,6 +376,10 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 
     override void OnMenuClose()
     {
+		if (m_VoiceController)
+			m_VoiceController.m_OnGC_FirstVisit.Remove(RefreshGuide);
+		m_bTrackingGuide = false;
+		m_wFirstVisitGuide = null;
 		GC_LobbyGameMode gameMode = GC_LobbyGameMode.GetGameMode();
 		string phaseName = "NO_GAME_MODE";
 		if (gameMode)
@@ -450,7 +611,11 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	protected void OnBriefingClaimChanged(GC_Slot slot)
 	{
 		if (m_VoiceController && slot && slot.GetPlayerId() == m_VoiceController.GetPlayerId())
+		{
+			m_VoiceController.GC_DismissRosterTips();
 			QueueBriefingCheck();
+		}
+		RefreshGuide();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -509,6 +674,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	{
 		if (!m_LobbyManager || m_LobbyManager != GC_LobbyManager.GetManager())
 			return;
+		RefreshGuide();
 		foreach (Widget card : m_aGroupCards)
 		{
 			GC_GroupWidgetComponent group = GC_GroupWidgetComponent.Cast(card.FindHandler(GC_GroupWidgetComponent));
@@ -573,6 +739,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	protected void RefreshGroupWidget()
 	{
 		ClearGroupCards();
+		RefreshGuide();
 
 		if (!m_wGroups || !m_LobbyManager || m_SelectedFactionKey.IsEmpty())
 		{
