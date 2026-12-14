@@ -37,7 +37,6 @@ modded class GC_LobbyPlayerController
 		if (now - m_fGC_LastJipPress <= 400)
 		{
 			m_fGC_LastJipPress = -1000;
-			GC_FinishGuide();
 			GC_RequestJip();
 		}
 		else
@@ -93,8 +92,6 @@ modded class GC_LobbyPlayerController
 		if (GetGame().GetPlayerController() != this || !GC_LobbyGameMode.GetGameMode())
 			return;
 		GC_HideJipPopup();
-		if (message == "#GC-Jip_Arrived" || message == "#GC-Jip_Expired" || message == "#GC-Jip_Unverified")
-			GC_FinishGuide();
 		m_sGC_JipMessage = message;
 		m_GC_JipOfferCharacter = character;
 		m_bGC_JipAuto = automatic;
@@ -163,7 +160,7 @@ modded class GC_LobbyPlayerController
 		}
 		RichTextWidget message = RichTextWidget.Cast(m_GC_JipPopup.FindAnyWidget("JipMessage"));
 		string actionLabel = "#GC-Jip_Prompt";
-		if (m_sGC_JipMessage == "#GC-Jip_Offer" && GC_ShowJoinTip())
+		if (m_sGC_JipMessage == "#GC-Jip_Offer")
 		{
 			actionLabel = "#GC-Guide_Jip";
 			message.SetText("#GC-Guide_Help");

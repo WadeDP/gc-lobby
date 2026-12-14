@@ -26,7 +26,7 @@ FrameWidgetClass {
       OffsetRight 0
       OffsetBottom 0
      }
-     Color 0.026 0.032 0.038 0.88
+     Color 0 0 0 0.90
      style full
      "Ignore Cursor" 1
     }

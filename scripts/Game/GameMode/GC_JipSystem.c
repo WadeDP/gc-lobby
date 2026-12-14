@@ -22,6 +22,7 @@ class GC_JipPlayer
 class GC_JipSystem
 {
 	static const int WINDOW_SECONDS = 60;
+	static const int INITIAL_DEPLOYMENT_SECONDS = 120;
 	static const float MIN_TARGET_DISTANCE_SQ = 30 * 30;
 	protected GC_LobbyGameMode m_Mode;
 	protected ref map<string, ref GC_JipPlayer> m_mHistory = new map<string, ref GC_JipPlayer>();
@@ -75,12 +76,26 @@ class GC_JipSystem
 		if (!IsActive() || manager != GC_LobbyManager.GetManager())
 			return;
 		foreach (GC_Slot slot : manager.GetSlots())
-		{
-			if (!slot || slot.GetPlayerId() <= 0 || slot.GetUUID().IsEmpty())
-				continue;
-			GC_JipPlayer record = History(slot.GetUUID(), slot.GetID());
-			record.m_bConsumed = true;
-		}
+			MarkInitialDeployment(slot);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Record the claim before catch-up. Opening the window must not prompt early deployments.
+	void OnMatchClaim(GC_Slot slot)
+	{
+		if (!IsActive() || m_Mode.GetState() != SCR_EGameModeState.GAME)
+			return;
+		if (m_Mode.GetElapsedTime() < Math.Min(INITIAL_DEPLOYMENT_SECONDS, m_Mode.GetJipOpenSeconds()))
+			MarkInitialDeployment(slot);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void MarkInitialDeployment(GC_Slot slot)
+	{
+		if (!slot || slot.GetPlayerId() <= 0 || slot.GetUUID().IsEmpty())
+			return;
+		GC_JipPlayer record = History(slot.GetUUID(), slot.GetID());
+		record.m_bConsumed = true;
 	}
 
 	//------------------------------------------------------------------------------------------------

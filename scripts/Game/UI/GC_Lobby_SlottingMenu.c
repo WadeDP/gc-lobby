@@ -264,7 +264,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 			return;
 		if (x >= m_fGuideLeft && x <= m_fGuideRight && y >= m_fGuideTop && y <= m_fGuideBottom)
 			return;
-		m_VoiceController.GC_FinishGuide();
+		m_VoiceController.GC_DismissRosterTips();
 		RefreshGuide();
 	}
 

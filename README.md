@@ -15,10 +15,16 @@ keys and the `LOBBY2` compatibility define retain their existing contracts.
 ## Join in progress
 
 Set **Join in progress** on the GC Lobby game mode. **Manual** is the default.
-Players who take a live role during the match have 60 seconds to double-tap
-**J** (rebind under **Global Conflicts**). **Automatic** tries once as soon
-as the character is ready. **Off** disables teleporting without blocking joins.
-The mission's faction list, opening time and cutoff still apply.
+By default, JIP opens two minutes into the match. Players who deploy at the
+start or take a role during those first two minutes receive no offer for that
+role, even when the window opens. An earlier mission opening time shortens
+this initial deployment period. Zero opens immediately for late arrivals.
+A later opening time delays offers for players joining after two minutes.
+
+Every eligible player sees **Join squad** with the bound key and a 60-second
+countdown. Double-tap **J** by default (rebind under **Global Conflicts**).
+**Automatic** tries once as soon as eligible. **Off** disables teleporting
+without blocking joins. The mission's faction list and cutoff still apply.
 
 JIP checks the squad leader first, then the other members in squad order.
 It skips anyone within 30 meters, dead or unconscious, and anyone without
@@ -28,8 +34,7 @@ outcome cannot be verified is closed to prevent duplicate teleports.
 
 The server tracks each account and slot together for the mission. Returning
 to a slot preserves its original deadline or used status. A different player
-or a different slot gets a separate opportunity. Players already deployed
-at match start get no JIP for that role. Session logs record JIP under slot
+or a different slot gets a separate opportunity. Session logs record JIP under slot
 events with the slot ID, mode and outcome.
 
 ## Mission images
@@ -223,8 +228,8 @@ unknown baseline or unavailable website leaves slot selection unchanged.
 
 The first connection counts even if the player leaves before the lobby opens.
 Tips point at the faction list and a selectable role while slotting is open.
-Players can ignore them or go straight to a role. A manual JIP offer shows
-the bound double-tap action in game. Normal JIP eligibility and retries apply.
+Players can ignore them or go straight to a role. Skipping these tips has no
+effect on the in-game JIP prompt or eligibility.
 
 ## Server settings
 

@@ -5331,6 +5331,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			QueueBriefingSlotSpawns(targetSlot);
 		else if (phase == SCR_EGameModeState.GAME)
 		{
+			GC_LobbyGameMode matchMode = GC_LobbyGameMode.GetGameMode();
+			if (matchMode && matchMode.GetJip())
+				matchMode.GetJip().OnMatchClaim(targetSlot);
 			if (immediateCatchUp)
 				CatchUpPlayer(playerId);
 			else
