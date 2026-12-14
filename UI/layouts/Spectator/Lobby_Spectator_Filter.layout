@@ -35,6 +35,7 @@ ButtonWidgetClass : "{7C41F8A018B24C10}UI/layouts/Admin/Lobby_AdminToolButton.la
       }
       TextWidgetClass {
        Name "FactionCountValue"
+       Text ""
        "Z Order" 1
        Slot OverlayWidgetSlot { HorizontalAlign 2 VerticalAlign 1 Padding 0 0 14 0 }
        "Font Size" 22
