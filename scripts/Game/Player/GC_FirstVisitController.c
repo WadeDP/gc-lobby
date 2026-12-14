@@ -69,7 +69,7 @@ modded class GC_LobbyPlayerController
 		m_GC_Continue.SetText("#GC-Welcome_Start");
 		m_GC_Continue.m_OnClicked.Insert(GC_ContinueWelcome);
 		m_GC_Skip.m_OnClicked.Insert(GC_SkipWelcome);
-		m_GC_Discord.SetText(WidgetManager.Translate("#GC-Welcome_Discord", GC_DISCORD_HOST));
+		TextWidget.Cast(m_wGC_Welcome.FindAnyWidget("DiscordAddress")).SetText(GC_DISCORD_HOST);
 		m_GC_Discord.m_OnClicked.Insert(GC_OpenWelcomeDiscord);
 	}
 
