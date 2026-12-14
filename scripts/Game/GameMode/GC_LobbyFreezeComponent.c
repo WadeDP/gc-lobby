@@ -40,6 +40,7 @@ class GC_LobbyFreezeComponent : ScriptComponent
 	protected Widget m_wCountdown;
 	protected TextWidget m_wCountdownTime;
 	protected bool m_bShowingReadyCountdown;
+	protected bool m_bGoingToBriefing;
 	protected float m_fNextReadySoundTimeMs;
 	protected int m_iDisplayedSeconds = -1;
 	protected bool m_bCountdownCreationFailed;
@@ -329,7 +330,8 @@ class GC_LobbyFreezeComponent : ScriptComponent
 		}
 		if (m_bCountdownCreationFailed)
 			return;
-		if (m_wCountdown && readyCountdown != m_bShowingReadyCountdown)
+		bool toBriefing = readyCountdown && manager.GetLobbyPhase() == SCR_EGameModeState.SLOTTING;
+		if (m_wCountdown && (readyCountdown != m_bShowingReadyCountdown || toBriefing != m_bGoingToBriefing))
 			CloseCountdownPresentation();
 		if (!m_wCountdown)
 		{
@@ -356,11 +358,17 @@ class GC_LobbyFreezeComponent : ScriptComponent
 					GC_AdminMessagePopupComponent.PlayNotificationSound("{45FEB35624750192}Sounds/UI/Samples/Editor/UI_E_Take_over_AI.wav", 0.05);
 					m_fNextReadySoundTimeMs = now + 10000;
 				}
-				title.SetText("MATCH STARTS IN");
-				Widget card = m_wCountdown.FindAnyWidget("StagingCountdownCard");
-				FrameSlot.SetAnchorMin(card, 0.5, 1);
-				FrameSlot.SetAnchorMax(card, 0.5, 1);
-				FrameSlot.SetAlignment(card, 0.5, 1);
+				m_bGoingToBriefing = toBriefing;
+				if (toBriefing)
+					title.SetText("GOING TO BRIEFING");
+				else
+				{
+					title.SetText("MATCH STARTS IN");
+					Widget card = m_wCountdown.FindAnyWidget("StagingCountdownCard");
+					FrameSlot.SetAnchorMin(card, 0.5, 1);
+					FrameSlot.SetAnchorMax(card, 0.5, 1);
+					FrameSlot.SetAlignment(card, 0.5, 1);
+				}
 			}
 			else
 			{
@@ -373,7 +381,9 @@ class GC_LobbyFreezeComponent : ScriptComponent
 		if (m_iDisplayedSeconds == remaining)
 			return;
 		m_iDisplayedSeconds = remaining;
-		if (readyCountdown)
+		if (toBriefing)
+			FrameSlot.SetPos(m_wCountdown.FindAnyWidget("StagingCountdownCard"), 0, GC_AdminMessagePopupComponent.GetNextMessageTop());
+		else if (readyCountdown)
 			PositionReadyCountdown();
 		int minutes = remaining / 60;
 		int seconds = remaining % 60;
@@ -486,6 +496,7 @@ class GC_LobbyFreezeComponent : ScriptComponent
 	//------------------------------------------------------------------------------------------------
 	protected void CloseCountdownPresentation()
 	{
+		m_bGoingToBriefing = false;
 		m_CountdownAudio.Reset();
 		if (m_wCountdown)
 			m_wCountdown.RemoveFromHierarchy();
@@ -504,7 +515,7 @@ class GC_LobbyFreezeComponent : ScriptComponent
 		if (mode && manager && manager.GetOwner() == mode)
 		{
 			SCR_EGameModeState phase = mode.GetState();
-			if (phase == SCR_EGameModeState.BRIEFING)
+			if (phase == SCR_EGameModeState.SLOTTING || phase == SCR_EGameModeState.BRIEFING)
 				active = RplSession.Mode() != RplMode.Dedicated && manager.HasReadyDeadline();
 			else if (phase == SCR_EGameModeState.GAME)
 			{

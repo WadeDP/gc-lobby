@@ -1790,24 +1790,28 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void RequestFactionReadiness(string factionKey, int slotId, int revision, bool ready)
+	void RequestFactionReadiness(string factionKey, int slotId, int revision, bool ready,
+		SCR_EGameModeState phase = SCR_EGameModeState.BRIEFING)
 	{
-		if (!GC_LobbyManager.GetManager() || GetGame().GetPlayerController() != this || m_bFactionReadinessPending)
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (!manager || GetGame().GetPlayerController() != this || m_bFactionReadinessPending)
 			return;
+		int clickedAtMs = Math.Round(manager.GetPhaseElapsedTime() * 1000);
 		m_bFactionReadinessPending = true;
 		m_sFactionReadinessError = string.Empty;
 		m_OnFactionReadinessResult.Invoke(string.Empty);
-		Rpc(RpcAsk_FactionReadiness, factionKey, slotId, revision, ready);
+		Rpc(RpcAsk_FactionReadiness, factionKey, slotId, revision, ready, phase, clickedAtMs);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
-	protected void RpcAsk_FactionReadiness(string factionKey, int slotId, int revision, bool ready)
+	protected void RpcAsk_FactionReadiness(string factionKey, int slotId, int revision, bool ready,
+		SCR_EGameModeState phase, int clickedAtMs)
 	{
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
 		string error = "Readiness is unavailable.";
 		if (manager)
-			error = manager.SetFactionReady(GetPlayerId(), factionKey, slotId, revision, ready);
+			error = manager.SetFactionReady(GetPlayerId(), factionKey, slotId, revision, ready, phase, clickedAtMs);
 		Rpc(RpcDo_FactionReadinessResult, error);
 	}
 

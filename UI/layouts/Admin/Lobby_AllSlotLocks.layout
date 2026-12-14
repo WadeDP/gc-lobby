@@ -109,6 +109,55 @@ SizeLayoutWidgetClass {
         }
        }
       }
+      VerticalLayoutWidgetClass {
+       Name "SlotCommanderControls"
+       Slot LayoutSlot { Padding 0 8 0 0 }
+       "Is Visible" 0
+       {
+        ImageWidgetClass {
+         Slot LayoutSlot { HorizontalAlign 3 Padding 8 0 8 6 }
+         Color 1 1 1 0.25
+         Size 1 1
+         "Ignore Cursor" 1
+        }
+        TextWidgetClass {
+         Slot LayoutSlot { HorizontalAlign 1 Padding 0 0 0 4 }
+         Text "CO"
+         "Font Size" 16
+         Color 0.8 0.8 0.8 1
+         "Ignore Cursor" 1
+        }
+        ButtonWidgetClass : "{7C41F8A018B24C10}UI/layouts/Admin/Lobby_AdminToolButton.layout" {
+         Name "SlotReadyButton"
+         Slot LayoutSlot {}
+         components { SCR_ButtonTextComponent "{7C41F8A018B24C00}" { m_sText "" m_bCanBeToggled 0 } }
+         {
+          SizeLayoutWidgetClass "{7C41F8A018B24C01}" {
+           Prefab "{7C41F8A018B24C01}"
+           AllowWidthOverride 1
+           WidthOverride 48
+           HeightOverride 48
+           {
+            OverlayWidgetClass "{7C41F8A018B24C02}" {
+             Prefab "{7C41F8A018B24C02}"
+             {
+              TextWidgetClass "{7C41F8A018B24C05}" { Prefab "{7C41F8A018B24C05}" "Is Visible" 0 }
+              ImageWidgetClass {
+               Name "SlotReadyImage"
+               Slot OverlayWidgetSlot { HorizontalAlign 1 VerticalAlign 1 }
+               "Ignore Cursor" 1
+               Texture "{2EFEA2AF1F38E7F0}UI/Textures/Icons/icons_wrapperUI-64.imageset"
+               Image "check"
+               Size 32 32
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
      }
     }
    }

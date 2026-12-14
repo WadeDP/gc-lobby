@@ -161,6 +161,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	protected bool m_bCatchUpQueued;
 	protected bool m_bStartGamePending;
 	protected static const int READY_COUNTDOWN_SECONDS = 10;
+	protected static const int MAX_READY_TRANSIT_MS = 250;
 	protected float m_fReadyDeadline;
 	protected WorldTimestamp m_EndingDeadline;
 	protected string m_sEndingTitle;
@@ -488,10 +489,15 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	//! SCR_BaseGameMode.
 	override void OnGameStateChanged(SCR_EGameModeState state)
 	{
+		// Slotting and briefing have independent approvals, even for the same CO.
+		if (Replication.IsServer() && state != m_ClockPhase)
+		{
+			CancelReadyCountdown();
+			ReconcileFactionReadiness(true);
+		}
+
 		if (state != SCR_EGameModeState.BRIEFING)
 		{
-			if (Replication.IsServer())
-				CancelReadyCountdown();
 			m_bStartGamePending = false;
 			m_bBriefingSpawnQueued = false;
 			m_aPendingBriefingSpawns.Clear();
@@ -622,8 +628,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 		if (requestedPhase == SCR_EGameModeState.SLOTTING || requestedPhase == SCR_EGameModeState.BRIEFING)
 		{
-			GC_LobbySetupGateComponent setup = GC_LobbySetupGateComponent.Cast(gameMode.FindComponent(GC_LobbySetupGateComponent));
-			if (setup && !setup.IsLobbySetupReady())
+			if (!IsLobbySetupComplete(gameMode))
 			{
 				GC_AdminActionLogger.Log(playerId, "advance-phase", requestedPhaseName, "rejected-mission-setup-pending");
 				return false;
@@ -705,7 +710,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			if (!AuthorizeAdminAction(m_iStartRequester, "advance-phase", "GAME"))
 				return;
 		}
-		if (m_bStartRequiresReadiness && !AreBriefingCommandersReady())
+		if (m_bStartRequiresReadiness && !AreCommandersReady())
 			return;
 		// A failed prefab does not block the mission; the affected player remains
 		// a spectator and the existing spawn handler logs the failure.
@@ -5672,7 +5677,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	//------------------------------------------------------------------------------------------------
 	bool IsFactionReady(FactionKey factionKey)
 	{
-		return m_mFactionReadiness.Contains(factionKey);
+		return m_ClockPhase == GetLobbyPhase() && m_mFactionReadiness.Contains(factionKey);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -5683,7 +5688,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 	//------------------------------------------------------------------------------------------------
 	//! Called only by the owning controller on authority; never trusts a client player ID.
-	string SetFactionReady(int requesterId, FactionKey factionKey, int expectedSlotId, int expectedRevision, bool ready)
+	string SetFactionReady(int requesterId, FactionKey factionKey, int expectedSlotId, int expectedRevision, bool ready,
+		SCR_EGameModeState expectedPhase = SCR_EGameModeState.BRIEFING, int clickedAtMs = -1)
 	{
 		string result;
 		if (!Replication.IsServer() || GetManager() != this || m_bShutdown)
@@ -5691,8 +5697,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 		ReconcileFactionReadiness();
 		GC_Slot slot = GetFactionCommanderSlot(factionKey);
-		if (GetLobbyPhase() != SCR_EGameModeState.BRIEFING)
-			result = "Readiness is available during briefing.";
+		if (!IsReadinessPhase() || expectedPhase != GetLobbyPhase() || m_ClockPhase != expectedPhase)
+			result = "The lobby phase changed.";
 		else if (!slot || requesterId <= 0 || GetFactionCommanderPlayerId(factionKey) != requesterId)
 			result = "Only your faction's commanding officer can change readiness.";
 		else if (slot.GetID() != expectedSlotId || expectedRevision != m_iFactionReadinessRevision)
@@ -5708,26 +5714,47 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		PrintFormat("GC | Readiness | player=%1 faction=%2 ready=%3 revision=%4 accepted=%5 reason=%6",
 			requesterId, factionKey, ready, m_iFactionReadinessRevision, result.IsEmpty(), result);
 		if (result.IsEmpty() && ready)
-			TryStartReadyBriefing();
+			TryStartReadyCountdown(clickedAtMs);
 		return result;
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Match the briefing tiles: every faction with a command slot must acknowledge.
-	//! Vacant command slots still count; topology changes alone never start a game.
-	protected void TryStartReadyBriefing()
+	protected bool IsLobbySetupComplete(SCR_BaseGameMode mode)
 	{
-		if (!Replication.IsServer() || GetManager() != this || m_bShutdown
-			|| GetLobbyPhase() != SCR_EGameModeState.BRIEFING)
+		if (!mode)
+			return false;
+		GC_LobbySetupGateComponent setup = GC_LobbySetupGateComponent.Cast(mode.FindComponent(GC_LobbySetupGateComponent));
+		return !setup || setup.IsLobbySetupReady();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected bool IsReadinessPhase()
+	{
+		SCR_EGameModeState phase = GetLobbyPhase();
+		return phase == SCR_EGameModeState.SLOTTING || phase == SCR_EGameModeState.BRIEFING;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Vacant command slots still count. Topology changes alone never advance the phase.
+	protected void TryStartReadyCountdown(int clickedAtMs)
+	{
+		if (!Replication.IsServer() || GetManager() != this || m_bShutdown || !IsReadinessPhase())
 			return;
 
-		if (m_bStartGamePending || m_fReadyDeadline > 0 || !AreBriefingCommandersReady())
+		if (m_bStartGamePending || m_fReadyDeadline > 0 || !AreCommandersReady())
 			return;
 
-		m_fReadyDeadline = GetPhaseElapsedTime() + READY_COUNTDOWN_SECONDS;
+		// Use the synchronized phase clock at the final click. Never let a stale or
+		// fabricated client timestamp skip the countdown or extend it past ten seconds.
+		float now = GetPhaseElapsedTime();
+		int delayMs = READY_COUNTDOWN_SECONDS * 1000;
+		if (GetLobbyPhase() == SCR_EGameModeState.SLOTTING && clickedAtMs >= 0)
+			delayMs -= Math.Clamp(Math.Round(now * 1000) - clickedAtMs, 0, MAX_READY_TRANSIT_MS);
+
+		m_fReadyDeadline = now + delayMs * 0.001;
+		GetGame().GetCallqueue().CallLater(FinishReadyCountdown, delayMs);
 		WakeReadyCountdown();
 		Rpc(RpcDo_ReadyDeadline, m_fReadyDeadline);
-		GetGame().GetCallqueue().CallLater(FinishReadyCountdown, READY_COUNTDOWN_SECONDS * 1000);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -5773,12 +5800,12 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 	float GetReadyCountdownRemaining()
 	{
-		if (m_fReadyDeadline <= 0 || GetLobbyPhase() != SCR_EGameModeState.BRIEFING)
+		if (m_fReadyDeadline <= 0 || !IsReadinessPhase())
 			return 0;
 		float elapsed = GetPhaseElapsedTime();
 		if (elapsed < 0)
 			return 0;
-		return Math.Max(0, m_fReadyDeadline - elapsed);
+		return Math.Clamp(m_fReadyDeadline - elapsed, 0, READY_COUNTDOWN_SECONDS);
 	}
 
 	bool HasReadyDeadline()
@@ -5799,7 +5826,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	[RplRpc(RplChannel.Reliable, RplRcver.Broadcast)]
 	protected void RpcDo_ReadyDeadline(float deadline)
 	{
-		if (!Replication.IsServer() && GetManager() == this)
+		if (!Replication.IsServer() && GetManager() == this && !m_bShutdown)
 		{
 			m_fReadyDeadline = deadline;
 			WakeReadyCountdown();
@@ -5821,13 +5848,22 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	{
 		if (!Replication.IsServer() || GetManager() != this || m_fReadyDeadline <= 0)
 			return;
-		bool ready = GetLobbyPhase() == SCR_EGameModeState.BRIEFING && AreBriefingCommandersReady();
+		bool ready = !m_bShutdown && IsReadinessPhase() && GetLobbyPhase() == m_ClockPhase && AreCommandersReady();
 		if (ready && m_fReadyDeadline > 0)
-			StartLobbyGame(0, true);
+		{
+			if (GetLobbyPhase() == SCR_EGameModeState.SLOTTING)
+			{
+				SCR_BaseGameMode mode = GetGameMode();
+				if (IsLobbySetupComplete(mode))
+					mode.GC_SetLobbyState(SCR_EGameModeState.BRIEFING);
+			}
+			else
+				StartLobbyGame(0, true);
+		}
 		CancelReadyCountdown();
 	}
 
-	protected bool AreBriefingCommandersReady()
+	protected bool AreCommandersReady()
 	{
 		ReconcileFactionReadiness();
 		bool hasCommandSlot;
@@ -5847,7 +5883,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 	//------------------------------------------------------------------------------------------------
 	//! Revoke acknowledgements when their author no longer occupies command.
-	protected void ReconcileFactionReadiness()
+	protected void ReconcileFactionReadiness(bool phaseChanged = false)
 	{
 		if (!Replication.IsServer() || GetManager() != this)
 			return;
@@ -5856,7 +5892,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		foreach (string factionKey, GC_FactionReadiness acknowledgement : m_mFactionReadiness)
 		{
 			GC_Slot slot = GetFactionCommanderSlot(factionKey);
-			if (GetLobbyPhase() != SCR_EGameModeState.BRIEFING || !slot
+			if (phaseChanged || !IsReadinessPhase() || !slot
 				|| slot.GetID() != acknowledgement.m_iSlotId || slot.GetUUID() != acknowledgement.m_sIdentity
 				|| GetFactionCommanderPlayerId(factionKey) != acknowledgement.m_iPlayerId)
 				revoked.Insert(factionKey);
