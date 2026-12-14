@@ -262,6 +262,18 @@ everyone who used Admin chat in the last three minutes. Use **Reply** on
 a relayed player post to send the existing in-game admin popup only to
 that player. The reply remains visible to Discord staff.
 
+To send a popup without replying, start a new post with a Discord user
+mention followed by the message. The bot checks the user's linked Steam
+account against connected players. To address an in-game name instead,
+type `@Player Please join the briefing.` without selecting a Discord
+suggestion. Use quotes for names with spaces, as in
+`@"First Last" Please join the briefing.` Name matching ignores case.
+
+Only the matched player gets the popup. The Discord post is still visible
+to staff. If the account is unlinked, nobody matches or the target is
+ambiguous, the bot tries to DM the sender and sends nothing to game chat.
+Allow server DMs to receive this feedback.
+
 The first message from a player mentions Arma GM. Consecutive messages
 from that player stay quiet until another player or a staff post intervenes.
 Reply targets expire when the player disconnects, the game session changes,
