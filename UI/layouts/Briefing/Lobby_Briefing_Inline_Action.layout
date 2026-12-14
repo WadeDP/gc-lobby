@@ -3,15 +3,35 @@ OverlayWidgetClass {
  Slot WrapLayoutWidgetSlot {
  }
  {
-  RichTextWidgetClass "{6A4D000000000101}" {
-   Name "BriefingInlineActionLabel"
-   Slot OverlayWidgetSlot "{6A4D000000000102}" {
-    Padding 2 0 2 0
+  HorizontalLayoutWidgetClass "{6A4D000000000110}" {
+   Name "BriefingInlineContent"
+   Slot OverlayWidgetSlot "{6A4D000000000111}" {
    }
-   Color 1 0.596 0.196 1
-   Text ""
-   "Font Size" 24
-   "Min Font Size" 20
+   {
+    ImageWidgetClass "{6A4D000000000112}" {
+     Name "BriefingMarkerIcon"
+     Slot LayoutSlot "{6A4D000000000113}" {
+      VerticalAlign 1
+      Padding 2 0 2 0
+     }
+     "Is Visible" 0
+     Texture "{CB9C19A2219A4BFC}UI/Textures/Icons/Lobby_PS_Atlas_x64.imageset"
+     Image "Map"
+     Size 20 20
+     Color 1 0.596 0.196 1
+    }
+    RichTextWidgetClass "{6A4D000000000101}" {
+     Name "BriefingInlineActionLabel"
+     Slot LayoutSlot "{6A4D000000000102}" {
+      VerticalAlign 1
+      Padding 2 0 2 0
+     }
+     Color 1 0.596 0.196 1
+     Text ""
+     "Font Size" 24
+     "Min Font Size" 20
+    }
+   }
   }
   ImageWidgetClass "{6A4D000000000106}" {
    Name "BriefingInlineUnderline"
@@ -41,11 +61,23 @@ OverlayWidgetClass {
     HorizontalAlign 3
     VerticalAlign 3
    }
-   Color 1 1 1 0
+   style blank
    components {
     SCR_ButtonBaseComponent "{6A4D000000000105}" {
      m_BackgroundDefault 0 0 0 0
-     m_BackgroundHovered 1 0.596 0.196 0.12
+     m_BackgroundHovered 1 1 1 0.2
+     m_BackgroundClicked 1 0.75 0.25 0.32
+    }
+   }
+   {
+    ImageWidgetClass "{6A4D000000000114}" {
+     Name "Background"
+     Slot ButtonWidgetSlot "{6A4D000000000115}" {
+      HorizontalAlign 3
+      VerticalAlign 3
+     }
+     "Ignore Cursor" 1
+     Color 0 0 0 0
     }
    }
   }
