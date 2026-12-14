@@ -1,0 +1,50 @@
+ButtonWidgetClass : "{7C41F8A018B24C10}UI/layouts/Admin/Lobby_AdminToolButton.layout" {
+ Name "SpectatorFilter"
+ components {
+  SCR_ButtonTextComponent "{7C41F8A018B24C00}" {
+   m_BackgroundDefault 0.005 0.005 0.005 0.94
+   m_BackgroundHovered 0.09 0.09 0.09 0.96
+   m_BackgroundSelected 0.025 0.025 0.025 0.96
+   m_BackgroundSelectedHovered 0.09 0.09 0.09 0.96
+   m_BackgroundClicked 0.16 0.16 0.16 1
+   m_TextDefault 1 1 1 1
+   m_TextToggled 0.9 0.68 0.27 1
+  }
+ }
+ {
+  SizeLayoutWidgetClass "{7C41F8A018B24C01}" {
+   Prefab "{7C41F8A018B24C01}"
+   HeightOverride 44
+   {
+    OverlayWidgetClass "{7C41F8A018B24C02}" {
+     Prefab "{7C41F8A018B24C02}"
+     {
+      TextWidgetClass "{7C41F8A018B24C05}" {
+       Prefab "{7C41F8A018B24C05}"
+       Slot OverlayWidgetSlot { HorizontalAlign 1 VerticalAlign 1 Padding 0 0 0 0 }
+       "Font Size" 22
+       "Min Font Size" 16
+      }
+      ImageWidgetClass {
+       Name "FactionAccent"
+       "Z Order" 1
+       Slot OverlayWidgetSlot { HorizontalAlign 0 VerticalAlign 1 Padding 14 0 0 0 }
+       Size 12 12
+       "Is Visible" 0
+       "Ignore Cursor" 1
+      }
+      TextWidgetClass {
+       Name "FactionCountValue"
+       "Z Order" 1
+       Slot OverlayWidgetSlot { HorizontalAlign 2 VerticalAlign 1 Padding 0 0 14 0 }
+       "Font Size" 22
+       "Min Font Size" 16
+       Color 1 1 1 1
+       "Ignore Cursor" 1
+      }
+     }
+    }
+   }
+  }
+ }
+}
