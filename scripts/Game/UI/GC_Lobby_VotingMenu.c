@@ -1,6 +1,7 @@
 class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 {
 	protected GC_LobbyPlayerController m_Controller;
+	protected int m_iClockSeconds = -1;
 	protected ref GC_LobbyMenuChat m_MenuChat;
 	protected ref array<SCR_ButtonBaseComponent> m_aCards = {};
 	protected ref array<SCR_ButtonTextComponent> m_aDetails = {};
@@ -49,15 +50,6 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 		if (m_Controller)
 			m_Controller.m_GC_OnVoteChanged.Insert(Refresh);
 		Refresh();
-		Poll();
-		GetGame().GetCallqueue().CallLater(Poll, 1000, true);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void Poll()
-	{
-		if (m_Controller)
-			m_Controller.GC_RequestVoteState();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -105,7 +97,15 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 	{
 		if (!m_Controller)
 			return;
-		int seconds = m_Controller.m_iGC_VoteSeconds;
+		int seconds = m_Controller.GC_VoteSeconds();
+		RefreshClock(seconds);
+		RefreshCards(seconds);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void RefreshClock(int seconds)
+	{
+		m_iClockSeconds = seconds;
 		int minutes = seconds / 60;
 		int remainder = seconds % 60;
 		string clock = string.Format(WidgetManager.Translate("#GC-Vote_Clock"), minutes, remainder.ToString(2));
@@ -117,6 +117,11 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 			m_VoteAudio.Update(clockWidget, seconds);
 		else
 			m_VoteAudio.Reset();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void RefreshCards(int seconds)
+	{
 		string status = m_Controller.m_sGC_VoteStatus;
 		if (!m_Controller.m_aGC_VoteCards.IsEmpty() && !m_Controller.m_bGC_VoteClosed)
 			status = string.Empty;
@@ -267,6 +272,16 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 	override void OnMenuUpdate(float tDelta)
 	{
 		super.OnMenuUpdate(tDelta);
+		if (m_Controller && !m_Controller.m_bGC_VoteClosed)
+		{
+			int seconds = m_Controller.GC_VoteSeconds();
+			if (seconds != m_iClockSeconds)
+			{
+				RefreshClock(seconds);
+				if (seconds == 0)
+					RefreshCards(seconds);
+			}
+		}
 		if (m_MenuChat)
 			m_MenuChat.Update(tDelta);
 	}
@@ -274,7 +289,6 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 	//------------------------------------------------------------------------------------------------
 	override void OnMenuClose()
 	{
-		GetGame().GetCallqueue().Remove(Poll);
 		GetGame().GetCallqueue().Remove(ResizeDescriptions);
 		if (m_Controller)
 			m_Controller.m_GC_OnVoteChanged.Remove(Refresh);

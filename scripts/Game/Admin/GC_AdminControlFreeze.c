@@ -1,6 +1,7 @@
 modded class GC_LobbyManager
 {
 	protected ref array<SCR_EditableEntityComponent> m_aGC_AdminFrozenBodies = {};
+	protected ref set<int> m_sGC_FrozenPlayers = new set<int>();
 	protected ref array<int> m_aGC_AdminFreezeUnavailable = {};
 
 	//------------------------------------------------------------------------------------------------
@@ -12,7 +13,7 @@ modded class GC_LobbyManager
 		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
 		if (controller)
 			controller.GC_SetAdminControlsFrozen(playerId, false);
-		GC_UpdateAdminFrozenBodies();
+		GC_ForgetFrozenPlayer(playerId);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -42,6 +43,24 @@ modded class GC_LobbyManager
 	}
 
 	//------------------------------------------------------------------------------------------------
+	void GC_ForgetFrozenPlayer(int playerId)
+	{
+		if (!m_sGC_FrozenPlayers.Contains(playerId))
+			return;
+		m_sGC_FrozenPlayers.RemoveItem(playerId);
+		GC_UpdateAdminFrozenBodies();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void GC_QueueFrozenBodies()
+	{
+		if (m_sGC_FrozenPlayers.IsEmpty() || m_bShutdown || !Replication.IsServer() || GetManager() != this)
+			return;
+		GetGame().GetCallqueue().Remove(GC_UpdateAdminFrozenBodies);
+		GetGame().GetCallqueue().CallLater(GC_UpdateAdminFrozenBodies, 0);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	//! Aggregate occupants before releasing bodies: unfreezing one occupant cannot
 	//! release a vehicle still held by another frozen driver or gunner.
 	protected void GC_UpdateAdminFrozenBodies()
@@ -49,17 +68,13 @@ modded class GC_LobbyManager
 		GetGame().GetCallqueue().Remove(GC_UpdateAdminFrozenBodies);
 		array<SCR_EditableEntityComponent> desired = {};
 		array<int> unavailable = {};
-		bool active;
 		if (Replication.IsServer() && GetManager() == this && !m_bShutdown)
 		{
-			array<int> players = {};
-			GetGame().GetPlayerManager().GetPlayers(players);
-			foreach (int playerId : players)
+			foreach (int playerId : m_sGC_FrozenPlayers)
 			{
 				GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
 				if (!controller || !controller.GC_AreAdminControlsFrozen())
 					continue;
-				active = true;
 				IEntity body = GC_GetAdminFreezeBody(controller);
 				if (!body)
 					continue;
@@ -83,8 +98,6 @@ modded class GC_LobbyManager
 		}
 		m_aGC_AdminFrozenBodies = desired;
 		m_aGC_AdminFreezeUnavailable = unavailable;
-		if (active)
-			GetGame().GetCallqueue().CallLater(GC_UpdateAdminFrozenBodies, 100);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -96,6 +109,7 @@ modded class GC_LobbyManager
 			if (body)
 				body.GC_SetAdminPhysicsFrozen(false);
 		}
+		m_sGC_FrozenPlayers.Clear();
 		m_aGC_AdminFrozenBodies.Clear();
 		m_aGC_AdminFreezeUnavailable.Clear();
 		super.Shutdown();
@@ -145,6 +159,10 @@ modded class GC_LobbyManager
 				GC_AdminActionLogger.Log(requesterId, action, targetContext, "rejected-admin-session", targetId, GetPlayerVoiceIdentity(targetId));
 				continue;
 			}
+			if (frozen)
+				m_sGC_FrozenPlayers.Insert(targetId);
+			else
+				m_sGC_FrozenPlayers.RemoveItem(targetId);
 			applied++;
 			affected.Insert(GetGame().GetPlayerManager().GetPlayerName(targetId));
 			GC_AdminActionLogger.Log(requesterId, action, targetContext, "input-lock-policy-applied", targetId, GetPlayerVoiceIdentity(targetId));

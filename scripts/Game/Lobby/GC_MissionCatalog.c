@@ -13,6 +13,7 @@ class GC_MissionCatalog
 	protected int m_iPages;
 	protected int m_iBytes;
 	protected int m_iRetries;
+	ref ScriptInvoker m_OnSettled = new ScriptInvoker();
 	protected bool m_bReady;
 	protected bool m_bLoading;
 	protected float m_fLegacyWindow;
@@ -84,6 +85,7 @@ class GC_MissionCatalog
 		m_Callback = null;
 		PrintFormat("GC | Mission catalog | snapshot unavailable at offset=%1 (%2), using legacy reads", m_Rows.Count(), reason, level: LogLevel.WARNING);
 		Clear();
+		m_OnSettled.Invoke();
 	}
 
 	protected void OnError(RestCallback callback)
@@ -199,6 +201,7 @@ class GC_MissionCatalog
 		}
 		m_bLoading = false;
 		m_bReady = true;
+		m_OnSettled.Invoke();
 		GetGame().GetCallqueue().Remove(ExpireWarmup);
 		PrintFormat("GC | Mission catalog | ready missions=%1 eligible=%2 pages=%3 bytes=%4", m_Rows.Count(), m_Ballots.Count(), m_iPages, m_iBytes);
 	}
@@ -269,6 +272,7 @@ class GC_MissionCatalog
 
 	void Stop()
 	{
+		m_OnSettled.Clear();
 		m_bLoading = false;
 		m_bReady = false;
 		GetGame().GetCallqueue().Remove(Fetch);

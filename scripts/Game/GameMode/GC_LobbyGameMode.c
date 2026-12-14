@@ -197,6 +197,8 @@ class GC_LobbyGameMode : SCR_BaseGameMode
 	override protected void OnGameStateChanged()
 	{
 		super.OnGameStateChanged();
+		if (m_BoundaryAdmin)
+			m_BoundaryAdmin.OnPhaseChanged();
 		UpdateDayAdvancement();
 		UpdateLocalPhaseAudio();
 		if (m_Boundaries)

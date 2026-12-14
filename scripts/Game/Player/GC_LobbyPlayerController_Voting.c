@@ -5,7 +5,9 @@ modded class GC_LobbyPlayerController
 	ref array<int> m_aGC_VoteCounts = {};
 	string m_sGC_VoteRound;
 	string m_sGC_VoteStatus = "#GC-Vote_Loading";
-	int m_iGC_VoteSeconds;
+	protected WorldTimestamp m_GC_VoteDeadline;
+	protected int m_iGC_VoteRevision = -1;
+	protected int m_iGC_MenuAttempts;
 	int m_iGC_VoteSelected = -1;
 	int m_iGC_VoteWinner = -1;
 	bool m_bGC_VoteClosed;
@@ -24,22 +26,58 @@ modded class GC_LobbyPlayerController
 		return false;
 	}
 
-	void GC_BeginPostgamePresentation()
+	override protected void OnOwnershipChanged(bool changing, bool becameOwner)
 	{
-		if (m_bGC_WaitingForBallot)
+		super.OnOwnershipChanged(changing, becameOwner);
+		if (changing)
 			return;
-		m_bGC_WaitingForBallot = true;
-		GetGame().GetCallqueue().CallLater(GC_PollInitialBallot, 1000, true);
-		GC_PollInitialBallot();
+		GetGame().GetCallqueue().Remove(GC_VoteOwnerReady);
+		if (becameOwner)
+			GetGame().GetCallqueue().CallLater(GC_VoteOwnerReady, 0);
+		else
+			m_bGC_WaitingForBallot = false;
 	}
 
-	protected void GC_PollInitialBallot()
+	//------------------------------------------------------------------------------------------------
+	protected void GC_VoteOwnerReady()
 	{
+		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
+		if (mode && mode.GetState() == SCR_EGameModeState.POSTGAME && GetGame().GetPlayerController() == this)
+			GC_BeginPostgamePresentation();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void GC_BeginPostgamePresentation()
+	{
+		if (m_bGC_WaitingForBallot || GetGame().GetPlayerController() != this)
+			return;
+		m_bGC_WaitingForBallot = true;
+		m_iGC_MenuAttempts = 0;
 		GC_TryOpenPostgameMenu();
-		if (m_bGC_WaitingForBallot)
+		if (m_bGC_WaitingForBallot && m_sGC_VoteRound.IsEmpty())
 			GC_RequestVoteState();
 	}
 
+	//------------------------------------------------------------------------------------------------
+	int GC_VoteSeconds()
+	{
+		if (!m_GC_VoteDeadline || m_bGC_VoteClosed)
+			return 0;
+		ChimeraWorld world = GetGame().GetWorld();
+		return Math.Max(0, Math.Ceil(m_GC_VoteDeadline.DiffSeconds(world.GetServerTimestamp())));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void GC_ReceiveVoteCounts(string round, int revision, array<int> counts)
+	{
+		if (m_bGC_VoteClosed || round != m_sGC_VoteRound || revision <= m_iGC_VoteRevision)
+			return;
+		m_iGC_VoteRevision = revision;
+		m_aGC_VoteCounts.Copy(counts);
+		m_GC_OnVoteChanged.Invoke();
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void GC_TryOpenPostgameMenu()
 	{
 		if (!m_bGC_WaitingForBallot)
@@ -61,12 +99,20 @@ modded class GC_LobbyPlayerController
 				preset = ChimeraMenuPreset.GC_Lobby_VotingMenu;
 
 			if (!menus.FindMenuByPreset(preset) && !menus.OpenMenu(preset, 0, true))
+			{
+				// Native menu teardown can overlap postgame. Retry presentation only, never request more data.
+				GetGame().GetCallqueue().Remove(GC_TryOpenPostgameMenu);
+				if (++m_iGC_MenuAttempts <= 5)
+					GetGame().GetCallqueue().CallLater(GC_TryOpenPostgameMenu, 100);
+				else
+					m_bGC_WaitingForBallot = false;
 				return;
+			}
 			if (preset == ChimeraMenuPreset.GC_Lobby_VotingMenu)
 				m_sGC_PresentedVoteRound = m_sGC_VoteRound;
 		}
 		m_bGC_WaitingForBallot = false;
-		GetGame().GetCallqueue().Remove(GC_PollInitialBallot);
+		GetGame().GetCallqueue().Remove(GC_TryOpenPostgameMenu);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -77,13 +123,20 @@ modded class GC_LobbyPlayerController
 		string knownRound;
 		if (!m_aGC_VoteCounts.IsEmpty() && m_aGC_VoteCards.Count() == m_aGC_VoteCounts.Count())
 			knownRound = m_sGC_VoteRound;
-		Rpc(GC_RpcAsk_Vote, knownRound, -1);
+		if (Replication.IsServer())
+			GC_RpcAsk_Vote(knownRound, -1);
+		else
+			Rpc(GC_RpcAsk_Vote, knownRound, -1);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	void GC_VoteForMission(int choice)
 	{
-		if (GetGame().GetPlayerController() == this)
+		if (GetGame().GetPlayerController() != this || GC_VoteSeconds() <= 0)
+			return;
+		if (Replication.IsServer())
+			GC_RpcAsk_Vote(m_sGC_VoteRound, choice);
+		else
 			Rpc(GC_RpcAsk_Vote, m_sGC_VoteRound, choice);
 	}
 
@@ -116,15 +169,23 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	void GC_SendVoteCard(string round, int index, string row)
 	{
-		if (Replication.IsServer())
+		if (!Replication.IsServer())
+			return;
+		if (GetGame().GetPlayerController() == this)
+			GC_RpcDo_VoteCard(round, index, row);
+		else
 			Rpc(GC_RpcDo_VoteCard, round, index, row);
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void GC_SendVoteState(string round, string status, int seconds, array<int> counts, int selected, int winner, bool closed)
+	void GC_SendVoteState(string round, string status, WorldTimestamp deadline, array<int> counts, int selected, int winner, bool closed, int revision)
 	{
-		if (Replication.IsServer())
-			Rpc(GC_RpcDo_VoteState, round, status, seconds, counts, selected, winner, closed);
+		if (!Replication.IsServer())
+			return;
+		if (GetGame().GetPlayerController() == this)
+			GC_RpcDo_VoteState(round, status, deadline, counts, selected, winner, closed, revision);
+		else
+			Rpc(GC_RpcDo_VoteState, round, status, deadline, counts, selected, winner, closed, revision);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -143,16 +204,23 @@ modded class GC_LobbyPlayerController
 
 	//------------------------------------------------------------------------------------------------
 	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
-	protected void GC_RpcDo_VoteState(string round, string status, int seconds, array<int> counts, int selected, int winner, bool closed)
+	protected void GC_RpcDo_VoteState(string round, string status, WorldTimestamp deadline, array<int> counts, int selected, int winner, bool closed, int revision)
 	{
 		if (GetGame().GetPlayerController() != this || !GC_LobbyGameMode.GetGameMode())
 			return;
 		if (round != m_sGC_VoteRound)
+		{
 			m_aGC_VoteCards.Clear();
+			m_iGC_VoteRevision = -1;
+		}
 		m_sGC_VoteRound = round;
 		m_sGC_VoteStatus = status;
-		m_iGC_VoteSeconds = seconds;
-		m_aGC_VoteCounts.Copy(counts);
+		m_GC_VoteDeadline = deadline;
+		if (revision >= m_iGC_VoteRevision)
+		{
+			m_iGC_VoteRevision = revision;
+			m_aGC_VoteCounts.Copy(counts);
+		}
 		m_iGC_VoteSelected = selected;
 		m_iGC_VoteWinner = winner;
 		m_bGC_VoteClosed = closed;
@@ -165,9 +233,13 @@ modded class GC_LobbyPlayerController
 	{
 		m_bGC_WaitingForBallot = false;
 		if (GetGame())
-			GetGame().GetCallqueue().Remove(GC_PollInitialBallot);
+		{
+			GetGame().GetCallqueue().Remove(GC_VoteOwnerReady);
+			GetGame().GetCallqueue().Remove(GC_TryOpenPostgameMenu);
+		}
 		m_aGC_VoteCards.Clear();
 		m_aGC_VoteCounts.Clear();
+		m_GC_VoteDeadline = null;
 		m_sGC_VoteRound = string.Empty;
 		m_sGC_PresentedVoteRound = string.Empty;
 		super.ShutdownLobbyPresentation();

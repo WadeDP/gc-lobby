@@ -26,6 +26,10 @@ class GC_MissionVote
 	protected int m_iLaunchAttempts;
 	protected int m_iStatusChecks;
 	protected bool m_bFetchingCatalog;
+	protected WorldTimestamp m_Deadline;
+	protected bool m_bPublished;
+	protected bool m_bCountsQueued;
+	protected int m_iRevision;
 	protected bool m_bStarted;
 	protected bool m_bClosed;
 	protected bool m_bStopped;
@@ -71,6 +75,7 @@ class GC_MissionVote
 		{
 			m_bFetchingCatalog = false;
 			m_sStatus = GC_MissionServerConnection.GetFailureStatus(callback);
+			Publish();
 			GC_AdminActionLogger.Log(0, "vote-catalog", "", GC_MissionServerConnection.DescribeFailure(callback, m_sStatus));
 		}
 	}
@@ -88,6 +93,7 @@ class GC_MissionVote
 			|| !json.ReadValue("rows", rows) || rows.Count() > 25 || !json.ReadValue("nextOffset", next))
 		{
 			m_sStatus = "#GC-Vote_InvalidResponse";
+			Publish();
 			GC_AdminActionLogger.Log(0, "vote-catalog", "offset=" + m_iOffset, m_sStatus);
 			return;
 		}
@@ -106,6 +112,7 @@ class GC_MissionVote
 			if (next != m_iOffset + 25)
 			{
 				m_sStatus = "#GC-Vote_InvalidResponse";
+				Publish();
 				GC_AdminActionLogger.Log(0, "vote-catalog", "offset=" + m_iOffset, m_sStatus);
 				return;
 			}
@@ -128,15 +135,21 @@ class GC_MissionVote
 		m_bStarted = true;
 		m_sRound = PersistenceIdUtils.Generate();
 		m_sRound.ToLower();
+		ChimeraWorld world = GetGame().GetWorld();
+		float duration = Math.Max(0, 120 - Math.Max(0, m_Manager.GetPhaseElapsedTime()));
+		m_Deadline = world.GetServerTimestamp().PlusSeconds(duration);
+		GetGame().GetCallqueue().CallLater(CloseBallot, Math.Max(1, Math.Ceil(duration * 1000)));
 		BeginBallot();
-		GetGame().GetCallqueue().CallLater(Tick, 250, true);
 	}
 
 	protected void BeginBallot()
 	{
 		if (!IsCurrent() || m_bClosed || m_Manager.GetLobbyPhase() != SCR_EGameModeState.POSTGAME)
 			return;
+		GetGame().GetCallqueue().Remove(BeginBallot);
 		GC_MissionCatalog catalog = m_Manager.GC_GetMissionCatalog();
+		if (catalog)
+			catalog.m_OnSettled.Remove(BeginBallot);
 		if (catalog && catalog.CopyBallots(m_aCandidates))
 		{
 			m_bFetchingCatalog = false;
@@ -147,13 +160,16 @@ class GC_MissionVote
 		if (catalog && catalog.IsLoading() && Remaining() > 105)
 		{
 			m_bFetchingCatalog = true;
-			GetGame().GetCallqueue().CallLater(BeginBallot, 250);
+			catalog.m_OnSettled.Insert(BeginBallot);
+			GetGame().GetCallqueue().CallLater(BeginBallot, (Remaining() - 105) * 1000);
 			return;
 		}
 		m_bFetchingCatalog = false;
 		Prepare();
 		if (m_Context)
 			FetchPage();
+		else
+			Publish();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -164,6 +180,7 @@ class GC_MissionVote
 		array<int> players = {};
 		GetGame().GetPlayerManager().GetPlayers(players);
 		SelectForPopulation(players.Count());
+		Publish();
 		GC_AdminActionLogger.Log(0, "vote-catalog", "eligible=" + m_aCandidates.Count(), m_sStatus);
 	}
 
@@ -297,7 +314,10 @@ class GC_MissionVote
 	//------------------------------------------------------------------------------------------------
 	int Remaining()
 	{
-		return Math.Max(0, 120 - m_Manager.GetPhaseElapsedSeconds());
+		if (!m_Deadline)
+			return 0;
+		ChimeraWorld world = GetGame().GetWorld();
+		return Math.Max(0, Math.Ceil(m_Deadline.DiffSeconds(world.GetServerTimestamp())));
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -315,9 +335,57 @@ class GC_MissionVote
 			return;
 		int previous;
 		if (m_mBallots.Find(identity, previous))
+		{
+			if (previous == choice)
+				return;
 			m_aCounts[previous] = m_aCounts[previous] - 1;
+		}
 		m_mBallots.Set(identity, choice);
 		m_aCounts[choice] = m_aCounts[choice] + 1;
+		m_iRevision++;
+		if (!m_bCountsQueued)
+		{
+			m_bCountsQueued = true;
+			GetGame().GetCallqueue().CallLater(PublishCounts, 100);
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void PublishCounts()
+	{
+		m_bCountsQueued = false;
+		if (IsCurrent() && !m_bClosed && m_Manager.GetLobbyPhase() == SCR_EGameModeState.POSTGAME)
+			m_Manager.GC_PublishVoteCounts(m_sRound, m_iRevision, m_aCounts);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! The first publication includes cards. Selections are always private to the owner.
+	protected void Publish()
+	{
+		if (!IsCurrent() || !m_bStarted || m_Manager.GetLobbyPhase() != SCR_EGameModeState.POSTGAME)
+			return;
+		string known;
+		if (m_bPublished)
+			known = m_sRound;
+		m_bPublished = true;
+		PlayerManager players = GetGame().GetPlayerManager();
+		array<int> ids = {};
+		players.GetPlayers(ids);
+		foreach (int id : ids)
+		{
+			GC_LobbyPlayerController owner = GC_LobbyPlayerController.Cast(players.GetPlayerController(id));
+			if (owner)
+				Deliver(owner, known);
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void SetStatus(string status)
+	{
+		if (m_sStatus == status)
+			return;
+		m_sStatus = status;
+		Publish();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -329,7 +397,7 @@ class GC_MissionVote
 		string identity = SCR_PlayerIdentityUtils.GetPlayerIdentityId(controller.GetPlayerId());
 		if (!identity.IsEmpty() && !m_mBallots.Find(identity, selected))
 			selected = -1;
-		controller.GC_SendVoteState(m_sRound, m_sStatus, Remaining(), m_aCounts, selected, m_iWinner, m_bClosed);
+		controller.GC_SendVoteState(m_sRound, m_sStatus, m_Deadline, m_aCounts, selected, m_iWinner, m_bClosed, m_iRevision);
 		if (knownRound != m_sRound)
 		{
 			foreach (int index, string row : m_aRows)
@@ -338,29 +406,35 @@ class GC_MissionVote
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void Tick()
+	protected void CloseBallot()
 	{
 		if (!IsCurrent() || m_Manager.GetLobbyPhase() != SCR_EGameModeState.POSTGAME)
 		{
 			Stop();
 			return;
 		}
-		if (Remaining() > 0 || m_bClosed)
+		if (m_bClosed)
 			return;
+		if (Remaining() > 0)
+		{
+			ChimeraWorld world = GetGame().GetWorld();
+			GetGame().GetCallqueue().CallLater(CloseBallot, Math.Max(1, Math.Ceil(m_Deadline.DiffSeconds(world.GetServerTimestamp()) * 1000)));
+			return;
+		}
 		m_bClosed = true;
-		GetGame().GetCallqueue().Remove(Tick);
+		GetGame().GetCallqueue().Remove(PublishCounts);
 		if (m_aRows.IsEmpty())
 		{
-			m_sStatus = "#GC-Vote_EndedEmpty";
+			SetStatus("#GC-Vote_EndedEmpty");
 			return;
 		}
 		m_iWinner = PickWinner();
 		if (m_iWinner < 0)
 		{
-			m_sStatus = "#GC-Vote_EndedEmpty";
+			SetStatus("#GC-Vote_EndedEmpty");
 			return;
 		}
-		m_sStatus = "#GC-Vote_LoadingWinner";
+		SetStatus("#GC-Vote_LoadingWinner");
 		GetGame().GetCallqueue().CallLater(LoadWinner, 3000);
 	}
 
@@ -395,7 +469,7 @@ class GC_MissionVote
 		if (!json.LoadFromString(m_aRows[m_iWinner]) || !json.ReadValue("id", m_sWinnerId)
 			|| !GC_MissionServerConnection.IsRequestId(m_sWinnerId))
 		{
-			m_sStatus = "#GC-Vote_LoadFailed";
+			SetStatus("#GC-Vote_LoadFailed");
 			return;
 		}
 
@@ -406,7 +480,7 @@ class GC_MissionVote
 			m_Context = GC_MissionServerConnection.Open(connectionStatus, m_Routes);
 			if (!m_Context)
 			{
-				m_sStatus = connectionStatus;
+				SetStatus(connectionStatus);
 				GC_AdminActionLogger.Log(0, "vote-launch", m_sWinnerId, m_sStatus);
 				return;
 			}
@@ -434,16 +508,16 @@ class GC_MissionVote
 			|| !json.ReadValue("version", version) || version != 1 || !json.ReadValue("requestId", requestId)
 			|| requestId != m_sRound || !json.ReadValue("status", status))
 		{
-			m_sStatus = "#GC-Vote_LaunchUnknown";
+			SetStatus("#GC-Vote_LaunchUnknown");
 			GC_AdminActionLogger.Log(0, "vote-launch", m_sWinnerId, "invalid-response round=" + m_sRound);
 			return;
 		}
 		if (status == "queued")
-			m_sStatus = "#GC-Vote_LaunchQueued";
+			SetStatus("#GC-Vote_LaunchQueued");
 		else if (status == "running" || status == "completed")
-			m_sStatus = "#GC-Vote_LaunchRunning";
+			SetStatus("#GC-Vote_LaunchRunning");
 		else
-			m_sStatus = "#GC-Vote_LoadFailed";
+			SetStatus("#GC-Vote_LoadFailed");
 		if (m_iStatusChecks == 0 || (status != "queued" && status != "running"))
 			GC_AdminActionLogger.Log(0, "vote-launch", m_sWinnerId, m_sStatus + " round=" + m_sRound);
 		if (status == "queued" || status == "running")
@@ -457,7 +531,7 @@ class GC_MissionVote
 			return;
 		if (m_iStatusChecks >= 60)
 		{
-			m_sStatus = "#GC-Vote_LaunchUnknown";
+			SetStatus("#GC-Vote_LaunchUnknown");
 			return;
 		}
 		GetGame().GetCallqueue().CallLater(CheckLaunchStatus, 5000);
@@ -490,7 +564,7 @@ class GC_MissionVote
 		string failure = GC_MissionServerConnection.GetFailureStatus(callback);
 		if (failure != "#GC-Vote_Unavailable")
 		{
-			m_sStatus = failure;
+			SetStatus(failure);
 			GC_AdminActionLogger.Log(0, "vote-launch", m_sWinnerId, GC_MissionServerConnection.DescribeFailure(callback, failure));
 			return;
 		}
@@ -500,9 +574,10 @@ class GC_MissionVote
 			GetGame().GetCallqueue().CallLater(LoadWinner, 2000);
 			return;
 		}
-		m_sStatus = "#GC-Vote_LoadFailed";
 		if (uncertain)
-			m_sStatus = "#GC-Vote_LaunchUnknown";
+			SetStatus("#GC-Vote_LaunchUnknown");
+		else
+			SetStatus("#GC-Vote_LoadFailed");
 		GC_AdminActionLogger.Log(0, "vote-launch", m_sWinnerId, string.Format("http=%1 round=%2", code, m_sRound));
 	}
 
@@ -512,7 +587,10 @@ class GC_MissionVote
 		m_bStopped = true;
 		if (GetGame())
 		{
-			GetGame().GetCallqueue().Remove(Tick);
+			GetGame().GetCallqueue().Remove(CloseBallot);
+			GetGame().GetCallqueue().Remove(PublishCounts);
+			if (m_Manager && m_Manager.GC_GetMissionCatalog())
+				m_Manager.GC_GetMissionCatalog().m_OnSettled.Remove(BeginBallot);
 			GetGame().GetCallqueue().Remove(BeginBallot);
 			GetGame().GetCallqueue().Remove(LoadWinner);
 			GetGame().GetCallqueue().Remove(CheckLaunchStatus);

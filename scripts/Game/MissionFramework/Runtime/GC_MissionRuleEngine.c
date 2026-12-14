@@ -74,6 +74,7 @@ class GC_MissionRuleEngine
 	protected bool m_bDeferredStateChanged;
 	protected int m_iChainEvents;
 	protected float m_fNow;
+	protected static const float NO_WAKE = 3.0e+30;
 	protected ref array<ref GC_RandomConditionState> m_aRandomConditions = {};
 	protected ref map<GC_RuleCondition, bool> m_mRandomResults = new map<GC_RuleCondition, bool>();
 	protected ref GC_CasualtySnapshot m_Casualties;
@@ -686,6 +687,55 @@ class GC_MissionRuleEngine
 
 	//------------------------------------------------------------------------------------------------
 	//! elapsedSeconds is monotonic time since Start, supplied by the owning world.
+	//! Absolute rule time. Event-only configurations stay asleep until an event is delivered.
+	float NextWake()
+	{
+		if (!m_bRunning || m_bWaitingForRespawnWave)
+			return -1;
+		float due = NO_WAKE;
+		bool match = m_eGameModeState == SCR_EGameModeState.GAME;
+		bool post = m_eGameModeState == SCR_EGameModeState.POSTGAME;
+		if (m_fDiscoveryRecheck >= 0)
+			due = m_fDiscoveryRecheck;
+		if (!m_aScheduledActions.IsEmpty())
+			due = Math.Min(due, m_aScheduledActions[0].m_fDue);
+		if (!post && m_Areas && m_Areas.HasChecks() && (match || !m_aAreaFlagObservations.IsEmpty()))
+			due = Math.Min(due, m_fNextAreaCheck);
+		if (match && !m_aScriptConditions.IsEmpty())
+			due = Math.Min(due, m_fNextScriptCheck);
+		// Control changes are native events. Named groups can also disappear or be recreated.
+		if (match && !m_mAIGroupNames.IsEmpty())
+			due = Math.Min(due, m_fNextAIGroupCheck);
+		foreach (GC_RandomConditionState scheduled : m_aRandomConditions)
+		{
+			if (CanAdvanceCondition(scheduled))
+				due = Math.Min(due, scheduled.m_fNextCheck);
+		}
+		foreach (GC_MissionRuleState state : m_aStates)
+		{
+			if (!state.m_bValid || state.m_bDisabled)
+				continue;
+			if (state.m_bPending)
+				due = Math.Min(due, state.m_fDue);
+			if (!post && !state.m_Parent && state.m_Rule.m_eWhen == GC_ERuleEvent.TIMER
+				&& (!state.m_Rule.m_bRunOnlyOnce || state.m_iRuns == 0))
+				due = Math.Min(due, state.m_fNextCheck);
+		}
+		if (due == NO_WAKE)
+			return -1;
+		return due;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected bool CanAdvanceCondition(GC_RandomConditionState scheduled)
+	{
+		GC_RuleCondition condition = scheduled.m_Condition;
+		if (condition.m_iCheck == 12)
+			return scheduled.m_bTimerStarted && !scheduled.m_bTimerPaused && !scheduled.m_bHasRolled;
+		return m_eGameModeState == SCR_EGameModeState.GAME && (!scheduled.m_bHasRolled || condition.m_iRandomBehavior != 1);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void Advance(float elapsedSeconds)
 	{
 		if (!m_bRunning || elapsedSeconds < m_fNow)
@@ -722,7 +772,6 @@ class GC_MissionRuleEngine
 			SampleScripts();
 		if (m_eGameModeState == SCR_EGameModeState.GAME && m_fNow >= m_fNextAreaCheck)
 			SampleAreas();
-		QueueInteractionChanges();
 		foreach (GC_MissionRuleState state : m_aStates)
 		{
 			if (!m_bRunning)
@@ -933,7 +982,10 @@ class GC_MissionRuleEngine
 			return false;
 		if (!m_Areas)
 			m_Areas = new GC_MissionAreaTracker(m_DamageWorld, m_ActionManager);
-		return AddAreaFlagObserver(observer, area);
+		if (!AddAreaFlagObserver(observer, area))
+			return false;
+		m_ActionManager.ScheduleMissionRules(this);
+		return true;
 	}
 
 	protected bool AddAreaFlagObserver(GC_AreaFlagObserver observer, IEntity boundArea = null)
@@ -999,12 +1051,14 @@ class GC_MissionRuleEngine
 		for (int index = m_aAreaFlagObservations.Count() - 1; index >= 0; index--)
 		{
 			GC_AreaFlagObservation observer = m_aAreaFlagObservations[index];
-			if (observer.m_bBoundToEntity && !observer.m_BoundArea)
+			if (observer.m_bStopped || (observer.m_bBoundToEntity && !observer.m_BoundArea))
 			{
-				m_Areas.RemoveBoundCheck(observer.m_Check);
+				m_Areas.RemoveObserverCheck(observer.m_Check);
 				m_aAreaFlagObservations.RemoveOrdered(index);
 			}
 		}
+		if (!m_Areas.HasChecks())
+			return;
 		GC_MissionRuleEvent notification = new GC_MissionRuleEvent(GC_ERuleEvent.AREA_CHANGED, "");
 		notification.m_aAreaChecks = {};
 		array<ref GC_RuleAction> messages = {};
@@ -1216,9 +1270,7 @@ class GC_MissionRuleEngine
 		{
 			GC_RuleCondition condition = scheduled.m_Condition;
 			bool timer = condition.m_iCheck == 12;
-			if ((timer && (!scheduled.m_bTimerStarted || scheduled.m_bTimerPaused)) || (!timer && m_eGameModeState != SCR_EGameModeState.GAME))
-				continue;
-			if (scheduled.m_fNextCheck > m_fNow || (scheduled.m_bHasRolled && (timer || condition.m_iRandomBehavior == 1)))
+			if (!CanAdvanceCondition(scheduled) || scheduled.m_fNextCheck > m_fNow)
 				continue;
 			float chance = condition.m_fRandomChance;
 			bool result = timer || chance >= 1 || (chance > 0 && RandomUnit() < chance);
@@ -1473,6 +1525,9 @@ class GC_MissionRuleEngine
 	{
 		if (m_bDispatching || m_bWaitingForRespawnWave || !m_bRunning)
 			return;
+		// An external event can arrive long after the previous scheduled wake.
+		if (m_ActionManager)
+			m_fNow = Math.Max(m_fNow, m_ActionManager.MissionRuleTime(this));
 		bool changed = m_bDeferredStateChanged || !m_aEvents.IsEmpty();
 		m_bDispatching = true;
 		while (m_bRunning && !m_bWaitingForRespawnWave && !m_aEvents.IsEmpty())
@@ -1564,6 +1619,8 @@ class GC_MissionRuleEngine
 			return;
 		}
 		ResetPulses();
+		if (m_ActionManager)
+			m_ActionManager.ScheduleMissionRules(this);
 		if (changed)
 			m_OnStateChanged.Invoke();
 	}
@@ -1581,6 +1638,8 @@ class GC_MissionRuleEngine
 	void CancelRespawnWaveWait()
 	{
 		m_bWaitingForRespawnWave = false;
+		if (m_ActionManager)
+			m_ActionManager.ScheduleMissionRules(this);
 	}
 
 	//------------------------------------------------------------------------------------------------

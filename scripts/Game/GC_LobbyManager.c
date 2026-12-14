@@ -86,6 +86,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	protected ref GC_MissionRuleEngine m_MissionRuleEngine;
 	protected ref GC_MissionCasualtyTracker m_MissionCasualties;
 	protected float m_fMissionRulesStartedAt;
+	protected float m_fMissionWake = -1;
 	protected bool m_bMissionRulesStarted;
 
 	//! Authority-only policy for slots added after an all-slot action; -1 uses authoring.
@@ -190,6 +191,21 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	{
 		return HasMissionRuleAuthority() && m_bMissionEventsEnabled && GetLobbyPhase() == SCR_EGameModeState.GAME
 			&& m_MissionRuleEngine && m_MissionRuleEngine.IsRunning();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void QueueInteractionRemoval()
+	{
+		if (!AreMissionInteractionsActive())
+			return;
+		GetGame().GetCallqueue().Remove(RefreshRemovedInteraction);
+		GetGame().GetCallqueue().CallLater(RefreshRemovedInteraction, 0);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void RefreshRemovedInteraction()
+	{
+		NotifyMissionInteraction("");
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -299,8 +315,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			casualties = m_MissionCasualties.GetSnapshot();
 		m_MissionRuleEngine.Start(runtimeRules, m_aMissionFlags, GetLobbyPhase(), eventNames, casualties, GetGame().GetWorld(), this,
 			m_aAreaFlagObservers, m_aDerivedMissionFlags);
-		if (m_MissionRuleEngine.IsRunning())
-			GetGame().GetCallqueue().CallLater(TickMissionRules, 100, true);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -326,8 +340,32 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	float MissionRuleTime(GC_MissionRuleEngine engine)
+	{
+		if (engine != m_MissionRuleEngine || !HasMissionRuleAuthority())
+			return -1;
+		return (GetGame().GetWorld().GetWorldTime() - m_fMissionRulesStartedAt) * 0.001;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void ScheduleMissionRules(GC_MissionRuleEngine engine)
+	{
+		float now = MissionRuleTime(engine);
+		if (now < 0 || !m_bMissionEventsEnabled)
+			return;
+		float next = engine.NextWake();
+		if (next == m_fMissionWake)
+			return;
+		GetGame().GetCallqueue().Remove(TickMissionRules);
+		m_fMissionWake = next;
+		if (next >= 0)
+			GetGame().GetCallqueue().CallLater(TickMissionRules, Math.Max(1, Math.Ceil((next - now) * 1000)));
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void TickMissionRules()
 	{
+		m_fMissionWake = -1;
 		if (!HasMissionRuleAuthority() || !m_bMissionEventsEnabled || !m_MissionRuleEngine || !m_MissionRuleEngine.IsRunning())
 		{
 			StopMissionRules();
@@ -339,6 +377,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	//------------------------------------------------------------------------------------------------
 	protected void StopMissionRules()
 	{
+		m_fMissionWake = -1;
+		if (GetGame())
+			GetGame().GetCallqueue().Remove(RefreshRemovedInteraction);
 		if (GetGame())
 			GetGame().GetCallqueue().Remove(TickMissionRules);
 		if (m_MissionRuleEngine)
@@ -817,6 +858,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		if (Replication.IsServer())
 		{
 			GC_LobbyManager.Cast(this).GC_CheckFirstVisit(playerId);
+			QueueAffiliationPresentation(playerId, null);
 			RecordAdminSessionEvent(playerId, true, 0);
 			if (mode && mode.GetMapPlans())
 				mode.GetMapPlans().UpdatePlayerMarkerOwnership(playerId, true);
@@ -828,12 +870,15 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
     override void OnPlayerRegistered(int playerId)
     {
 		m_OnPlayerConnected.Invoke(playerId);
+		if (Replication.IsServer())
+			QueueAffiliationPresentation(playerId, null);
         super.OnPlayerRegistered(playerId);
     }
 
     override void OnPlayerDisconnected(int playerId, KickCauseCode cause, int timeout)
     {
 		GC_LobbyManager.Cast(this).GC_ForgetAdminLogin(playerId);
+		GC_LobbyManager.Cast(this).GC_ForgetFrozenPlayer(playerId);
 		GC_LobbyManager.Cast(this).GC_StopLinkedAdmin(playerId);
 		GC_LobbyManager.Cast(this).GC_EndVisit(playerId);
 		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
@@ -1351,7 +1396,10 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		if (deleteStagedEntity && stagedEntity)
 			slot.ClearEntityReference(false);
 
+		int previousOwner = slot.GetPlayerId();
 		slot.ReleaseClaim();
+		if (previousOwner > 0)
+			QueueAffiliationPresentation(previousOwner, slot.GetGroup());
 
 		if (deleteStagedEntity && stagedEntity)
 		{
@@ -1911,6 +1959,12 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		GetGame().GetCallqueue().CallLater(FlushAffiliationPresentation, 0);
 	}
 
+	bool HasPendingAffiliation(int playerId)
+	{
+		return m_sPendingAffiliationPlayers.Contains(playerId);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void FlushAffiliationPresentation()
 	{
 		if (GetManager() != this)
@@ -1933,8 +1987,18 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			RefreshPlayerRadio(playerId);
 			m_OnPlayerAffiliationChanged.Invoke(playerId);
 			GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
-			if (Replication.IsServer() && mode && mode.GetBoundaries())
-				mode.GetBoundaries().Observe(playerId);
+			if (Replication.IsServer() && mode)
+			{
+				if (mode.GetBoundaries())
+					mode.GetBoundaries().Observe(playerId);
+				if (mode.GetBoundaryAdmin())
+					mode.GetBoundaryAdmin().RefreshAudience(playerId);
+				GC_LobbyPlayerController viewer = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
+				if (viewer)
+					viewer.GC_PublishMapChanges();
+				if (mode.GetJip())
+					mode.GetJip().Refresh(playerId);
+			}
 		}
 		foreach (Faction faction : m_sPendingFactionPresentation)
 			m_OnFactionPresentationChanged.Invoke(faction);
@@ -2389,7 +2453,10 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			GC_LobbyManager.Cast(this).GC_ForgetAdminLogin(playerId);
 			GC_LobbyPlayerController voiceController = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
 			if (voiceController)
+			{
+				voiceController.GC_SetBoundaryMap(false);
 				voiceController.RevokeLobbyAdminVoice();
+			}
 			string activeRoom = m_VoiceState.GetPriorityRoom(playerId);
 			if (!activeRoom.IsEmpty() && (activeRoom == GC_LobbyVoiceState.ADMIN_BROADCAST || !IsPrioritySpeaker(playerId)))
 				ReleaseLobbyVoiceTransmission(playerId);
@@ -3842,6 +3909,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			SetPlayerVoiceChannel(playerId, GC_VoiceChannelType.GLOBAL);
 		}
 		slot.ReleaseClaim();
+		if (playerId > 0)
+			QueueAffiliationPresentation(playerId, slot.GetGroup());
 		return true;
 	}
 

@@ -32,7 +32,11 @@ modded class GC_LobbyGameMode
 	{
 		if (!Replication.IsServer() || GC_LobbyGameMode.GetGameMode() != this || !GC_JipSystem.IsValidMode(mode))
 			return false;
+		if (m_eJipMode == mode)
+			return true;
 		m_eJipMode = mode;
+		if (m_Jip)
+			m_Jip.WindowChanged();
 		return true;
 	}
 
@@ -61,6 +65,14 @@ modded class GC_LobbyGameMode
 			return;
 		m_Jip = new GC_JipSystem();
 		m_Jip.Start(this);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override protected void OnGameStateChanged()
+	{
+		super.OnGameStateChanged();
+		if (m_Jip && GetState() != SCR_EGameModeState.GAME)
+			m_Jip.WindowChanged();
 	}
 
 	//------------------------------------------------------------------------------------------------

@@ -2,6 +2,41 @@
 modded class GC_LobbyPlayerController
 {
 	protected bool m_bGC_AdminControlsFrozen;
+	protected SCR_CompartmentAccessComponent m_GC_FrozenSeats;
+
+	protected void GC_BindFrozenSeats(IEntity body)
+	{
+		if (m_GC_FrozenSeats)
+		{
+			m_GC_FrozenSeats.GetOnCompartmentEntered().Remove(GC_FrozenSeatChanged);
+			m_GC_FrozenSeats.GetOnCompartmentLeft().Remove(GC_FrozenSeatChanged);
+		}
+		m_GC_FrozenSeats = null;
+		if (!body || !Replication.IsServer() || !GC_AreAdminControlsFrozen())
+			return;
+		m_GC_FrozenSeats = SCR_CompartmentAccessComponent.Cast(body.FindComponent(SCR_CompartmentAccessComponent));
+		if (m_GC_FrozenSeats)
+		{
+			m_GC_FrozenSeats.GetOnCompartmentEntered().Insert(GC_FrozenSeatChanged);
+			m_GC_FrozenSeats.GetOnCompartmentLeft().Insert(GC_FrozenSeatChanged);
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_FrozenSeatChanged(IEntity vehicle, BaseCompartmentManagerComponent manager, int managerId, int slotId)
+	{
+		GC_LobbyManager lobby = GC_LobbyManager.GetManager();
+		if (lobby && GC_AreAdminControlsFrozen())
+			lobby.GC_QueueFrozenBodies();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override void OnControlledEntityChanged(IEntity from, IEntity to)
+	{
+		super.OnControlledEntityChanged(from, to);
+		if (m_GC_FrozenSeats || m_bGC_AdminControlsFrozen)
+			GC_BindFrozenSeats(to);
+	}
 
 	//------------------------------------------------------------------------------------------------
 	bool GC_AreAdminControlsFrozen()
@@ -38,6 +73,7 @@ modded class GC_LobbyPlayerController
 		if (frozen && SCR_Global.IsAdmin(GetPlayerId()))
 			return false;
 		m_bGC_AdminControlsFrozen = frozen;
+		GC_BindFrozenSeats(GetControlledEntity());
 		Rpc(GC_RpcDoAdminControlFreeze, frozen);
 		return true;
 	}
@@ -67,6 +103,7 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	override void ShutdownLobbyPresentation()
 	{
+		GC_BindFrozenSeats(null);
 		m_bGC_AdminControlsFrozen = false;
 		super.ShutdownLobbyPresentation();
 	}

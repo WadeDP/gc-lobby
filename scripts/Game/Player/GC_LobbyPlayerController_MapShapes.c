@@ -6,7 +6,7 @@ modded class GC_LobbyPlayerController
 	protected int m_iGC_MapRevision = -1;
 	protected string m_sGC_MapFaction;
 	protected bool m_bGC_MapAdmin;
-	protected bool m_bGC_MapSubscribed;
+	protected GC_MapShapeSystem m_GC_MapSubscription;
 	protected float m_fGC_MapSubscribeAt;
 	protected string m_sGC_SentEventBoard;
 	protected string m_sGC_EventParts;
@@ -103,7 +103,8 @@ modded class GC_LobbyPlayerController
 		GetGame().GetCallqueue().Remove(GC_InitMapShapes);
 		GetGame().GetCallqueue().Remove(GC_FinishMapOpen);
 		GetGame().GetCallqueue().Remove(GC_UpdateMapShapes);
-		GetGame().GetCallqueue().Remove(GC_PublishMapChanges);
+		if (m_GC_MapSubscription)
+			m_GC_MapSubscription.m_OnChanged.Remove(GC_PublishMapChanges);
 		SCR_MapEntity.GetOnMapInit().Remove(GC_OpenMapBriefing);
 		SCR_MapEntity.GetOnMapOpen().Remove(GC_MapOpened);
 		SCR_MapEntity.GetOnMapClose().Remove(GC_MapClosed);
@@ -113,7 +114,7 @@ modded class GC_LobbyPlayerController
 		if (m_GC_MapMarkers)
 			m_GC_MapMarkers.Stop();
 		m_GC_MapMarkers = null;
-		m_bGC_MapSubscribed = false;
+		m_GC_MapSubscription = null;
 		m_sGC_SentEventBoard = "";
 		m_sGC_EventParts = "";
 		m_GC_LocalEventBoard = null;
@@ -150,20 +151,31 @@ modded class GC_LobbyPlayerController
 		if (now < m_fGC_MapSubscribeAt)
 			return;
 		m_fGC_MapSubscribeAt = now + 250;
-		if (!m_bGC_MapSubscribed)
-			GetGame().GetCallqueue().CallLater(GC_PublishMapChanges, 500, true);
-		m_bGC_MapSubscribed = true;
+		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
+		if (!mode.GetMapShapes())
+			return;
+		if (m_GC_MapSubscription != mode.GetMapShapes())
+		{
+			if (m_GC_MapSubscription)
+				m_GC_MapSubscription.m_OnChanged.Remove(GC_PublishMapChanges);
+			m_GC_MapSubscription = mode.GetMapShapes();
+			m_GC_MapSubscription.m_OnChanged.Insert(GC_PublishMapChanges);
+			m_bGC_AnnouncementSent = false;
+		}
+		if (mode.GetBoundaryAdmin())
+			mode.GetBoundaryAdmin().RefreshAudience(GetPlayerId());
 		m_iGC_MapRevision = -1;
 		GC_PublishMapChanges();
 	}
 
 	//------------------------------------------------------------------------------------------------
 	//! Recheck live faction/admin visibility cheaply; serialize only on a change.
-	protected void GC_PublishMapChanges()
+	void GC_PublishMapChanges()
 	{
 		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
-		if (!Replication.IsServer() || !mode || !manager || !mode.GetMapShapes())
+		if (!Replication.IsServer() || !mode || !manager || !m_GC_MapSubscription || mode.GetMapShapes() != m_GC_MapSubscription
+			|| GetGame().GetPlayerManager().GetPlayerController(GetPlayerId()) != this)
 			return;
 		Faction faction = manager.GetPlayerFaction(GetPlayerId());
 		string factionKey;

@@ -3,6 +3,27 @@ modded class GC_LobbyManager
 	protected ref GC_MissionVote m_GC_MissionVote;
 	protected ref GC_MissionCatalog m_GC_MissionCatalog;
 
+	void GC_PublishVoteCounts(string round, int revision, array<int> counts)
+	{
+		if (!Replication.IsServer() || GetManager() != this || GetLobbyPhase() != SCR_EGameModeState.POSTGAME)
+			return;
+		Rpc(GC_RpcDo_VoteCounts, round, revision, counts);
+		if (GetGame().GetPlayerController())
+			GC_RpcDo_VoteCounts(round, revision, counts);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Broadcast)]
+	protected void GC_RpcDo_VoteCounts(string round, int revision, array<int> counts)
+	{
+		if (GetManager() != this)
+			return;
+		GC_LobbyPlayerController local = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		if (local)
+			local.GC_ReceiveVoteCounts(round, revision, counts);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	GC_MissionCatalog GC_GetMissionCatalog()
 	{
 		return m_GC_MissionCatalog;

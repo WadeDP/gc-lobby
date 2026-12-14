@@ -144,6 +144,8 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	//! Release owned local state before the world changes, not only on destruction.
 	void ShutdownLobbyPresentation()
 	{
+		GC_BindEligibilityLife(null);
+		GetGame().GetCallqueue().Remove(GC_RefreshBodyEligibility);
 		GC_LobbyPlayerController.Cast(this).GC_CloseWelcome();
 		GC_LobbyPlayerController.Cast(this).GC_StopRadioListening();
 		m_aAdminMessages.Clear();
@@ -2412,6 +2414,51 @@ class GC_LobbyPlayerController : SCR_PlayerController
 			roster.Close();
 	}
 
+	protected SCR_CharacterControllerComponent m_GC_EligibilityLife;
+
+	protected void GC_BindEligibilityLife(IEntity body)
+	{
+		if (m_GC_EligibilityLife)
+			m_GC_EligibilityLife.m_OnLifeStateChanged.Remove(GC_EligibilityLifeChanged);
+		m_GC_EligibilityLife = null;
+		if (body)
+			m_GC_EligibilityLife = SCR_CharacterControllerComponent.Cast(body.FindComponent(SCR_CharacterControllerComponent));
+		if (m_GC_EligibilityLife)
+			m_GC_EligibilityLife.m_OnLifeStateChanged.Insert(GC_EligibilityLifeChanged);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_EligibilityLifeChanged(ECharacterLifeState previousState, ECharacterLifeState newState, bool isJIP, SCR_CharacterControllerComponent controller)
+	{
+		if (controller != m_GC_EligibilityLife)
+			return;
+		GC_MissionStatsComponent stats = GC_MissionStatsComponent.GetInstance();
+		if (stats)
+			stats.RefreshMovement(GetPlayerId());
+		GC_QueueBodyEligibility();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void GC_QueueBodyEligibility()
+	{
+		GetGame().GetCallqueue().Remove(GC_RefreshBodyEligibility);
+		GetGame().GetCallqueue().CallLater(GC_RefreshBodyEligibility, 0);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_RefreshBodyEligibility()
+	{
+		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
+		if (!mode || !Replication.IsServer() || GetGame().GetPlayerManager().GetPlayerController(GetPlayerId()) != this)
+			return;
+		if (mode.GetJip())
+			mode.GetJip().Refresh(GetPlayerId());
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (manager && GC_LobbyPlayerController.Cast(this).GC_AreAdminControlsFrozen())
+			manager.GC_QueueFrozenBodies();
+	}
+
+	//------------------------------------------------------------------------------------------------
 	override void OnControlledEntityChanged(IEntity from, IEntity to)
 	{
 		// A new character starts a new life; null and spectator transfers retain
@@ -2426,6 +2473,11 @@ class GC_LobbyPlayerController : SCR_PlayerController
 			oldLobbyRadio.SetPower(false);
 		StopKilledFromTracking(true);
 		super.OnControlledEntityChanged(from, to);
+		if (Replication.IsServer() && GC_LobbyGameMode.GetGameMode())
+		{
+			GC_BindEligibilityLife(to);
+			GC_QueueBodyEligibility();
+		}
 		GC_MissionStatsComponent stats = GC_MissionStatsComponent.GetInstance();
 		if (stats && Replication.IsServer())
 			stats.OnPlayerCharacterChanged(GetPlayerId(), to);

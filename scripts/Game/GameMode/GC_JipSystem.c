@@ -17,6 +17,15 @@ class GC_JipPlayer
 	RplId m_Character = RplId.Invalid();
 	GC_EJipMode m_eOfferedMode;
 	int m_iOffer;
+
+	bool m_bExpiryQueued;
+
+	void Expire(GC_JipSystem system, int playerId)
+	{
+		m_bExpiryQueued = false;
+		if (system)
+			system.Refresh(playerId);
+	}
 }
 
 class GC_JipSystem
@@ -39,13 +48,15 @@ class GC_JipSystem
 	void Start(GC_LobbyGameMode mode)
 	{
 		m_Mode = mode;
-		GetGame().GetCallqueue().CallLater(Tick, 1000, true);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	void Stop()
 	{
-		GetGame().GetCallqueue().Remove(Tick);
+		GetGame().GetCallqueue().Remove(WindowChanged);
+		foreach (int id, GC_JipPlayer offer : m_mOffers)
+			GetGame().GetCallqueue().Remove(offer.Expire);
+		m_mOffers.Clear();
 		m_Mode = null;
 	}
 
@@ -77,6 +88,7 @@ class GC_JipSystem
 			return;
 		foreach (GC_Slot slot : manager.GetSlots())
 			MarkInitialDeployment(slot);
+		WindowChanged();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -102,6 +114,8 @@ class GC_JipSystem
 	void Disconnected(int playerId)
 	{
 		GC_JipPlayer record = m_mOffers.Get(playerId);
+		if (record)
+			GetGame().GetCallqueue().Remove(record.Expire);
 		if (record && record.m_bPending)
 		{
 			// A submitted move cannot be replayed by disconnecting before confirmation.
@@ -189,49 +203,96 @@ class GC_JipSystem
 		record.m_eOfferedMode = m_Mode.GetJipMode();
 		record.m_iOffer = ++m_iNextOffer;
 		m_mOffers.Set(playerId, record);
+		ScheduleExpiry(playerId, record);
 		bool automatic = record.m_eOfferedMode == GC_EJipMode.AUTO && !record.m_bAutoAttempted;
 		controller.GC_SendJipOffer(message, record.m_Character, automatic, record.m_Deadline, record.m_iOffer);
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void Tick()
+	protected void ScheduleExpiry(int playerId, GC_JipPlayer record)
 	{
-		if (!IsActive() || (!WindowOpen() && m_mOffers.IsEmpty()))
-			return;
+		GetGame().GetCallqueue().Remove(record.Expire);
+		record.m_bExpiryQueued = true;
+		int delay = Math.Max(1, Math.Ceil(record.m_Deadline.DiffSeconds(Now()) * 1000));
+		GetGame().GetCallqueue().CallLater(record.Expire, delay, false, this, playerId);
+	}
 
-		PlayerManager players = GetGame().GetPlayerManager();
-		array<int> ids = {};
-		players.GetPlayers(ids);
-		foreach (int playerId : ids)
+	//------------------------------------------------------------------------------------------------
+	//! Only window transitions and policy changes need to revisit other players.
+	void WindowChanged()
+	{
+		GetGame().GetCallqueue().Remove(WindowChanged);
+		if (!IsActive())
+			return;
+		if (!WindowOpen())
 		{
-			GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(players.GetPlayerController(playerId));
-			if (!controller)
-				continue;
-			GC_JipPlayer previous = m_mOffers.Get(playerId);
-			ChimeraCharacter character = LivingCharacter(playerId);
-			GC_JipPlayer record = Current(playerId, character);
-			if (previous && (previous != record || previous.m_Character != Replication.FindItemId(character)))
+			for (int i = m_mOffers.Count() - 1; i >= 0; i--)
 			{
-				Disconnected(playerId);
-				controller.GC_SendJipMessage(string.Empty);
-				previous = null;
+				int id = m_mOffers.GetKey(i);
+				GC_LobbyPlayerController owner = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(id));
+				Disconnected(id);
+				if (owner)
+					owner.GC_SendJipMessage("");
 			}
-			if (!record || record.m_bConsumed || record.m_bPending || !Replication.FindItemId(character).IsValid())
-				continue;
-			if (record.m_Deadline && Now().GreaterEqual(record.m_Deadline))
-			{
-				record.m_bConsumed = true;
-				if (previous)
-				{
-					m_mOffers.Remove(playerId);
-					controller.GC_SendJipMessage("#GC-Jip_Expired");
-					Audit(playerId, record, "expired");
-				}
-				continue;
-			}
-			if (!previous || previous.m_eOfferedMode != m_Mode.GetJipMode())
-				Offer(controller, record, "#GC-Jip_Offer");
 		}
+		if (m_Mode.GetState() != SCR_EGameModeState.GAME || m_Mode.GetJipMode() == GC_EJipMode.DISABLED)
+			return;
+		float elapsed = m_Mode.GetElapsedTime();
+		int deadline = m_Mode.GetJipDenySeconds();
+		if (deadline > 0 && elapsed >= deadline)
+			return;
+		if (elapsed < m_Mode.GetJipOpenSeconds())
+			deadline = m_Mode.GetJipOpenSeconds();
+		if (deadline > elapsed)
+			GetGame().GetCallqueue().CallLater(WindowChanged, Math.Max(1, Math.Ceil((deadline - elapsed) * 1000)));
+		if (!WindowOpen())
+			return;
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (manager)
+		{
+			foreach (GC_Slot slot : manager.GetSlots())
+			{
+				if (slot && slot.GetPlayerId() > 0)
+					Refresh(slot.GetPlayerId());
+			}
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void Refresh(int playerId)
+	{
+		if (!IsActive() || (!WindowOpen() && !m_mOffers.Contains(playerId)))
+			return;
+		PlayerManager players = GetGame().GetPlayerManager();
+		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(players.GetPlayerController(playerId));
+		if (!controller)
+			return;
+		GC_JipPlayer previous = m_mOffers.Get(playerId);
+		ChimeraCharacter character = LivingCharacter(playerId);
+		GC_JipPlayer record = Current(playerId, character);
+		if (previous && (previous != record || previous.m_Character != Replication.FindItemId(character)))
+		{
+			Disconnected(playerId);
+			controller.GC_SendJipMessage(string.Empty);
+			previous = null;
+		}
+		if (!record || record.m_bConsumed || record.m_bPending || !Replication.FindItemId(character).IsValid())
+			return;
+		if (record.m_Deadline && Now().GreaterEqual(record.m_Deadline))
+		{
+			record.m_bConsumed = true;
+			if (previous)
+			{
+				m_mOffers.Remove(playerId);
+				controller.GC_SendJipMessage("#GC-Jip_Expired");
+				Audit(playerId, record, "expired");
+			}
+			return;
+		}
+		if (!previous || previous.m_eOfferedMode != m_Mode.GetJipMode())
+			Offer(controller, record, "#GC-Jip_Offer");
+		else if (!record.m_bExpiryQueued)
+			ScheduleExpiry(playerId, record);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -260,6 +321,7 @@ class GC_JipSystem
 			return;
 		}
 
+		GetGame().GetCallqueue().Remove(record.Expire);
 		record.m_bPending = true;
 		record.m_bSubmitted = false;
 		record.m_bAutoAttempted = true;

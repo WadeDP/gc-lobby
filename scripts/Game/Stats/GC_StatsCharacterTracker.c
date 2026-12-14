@@ -10,6 +10,8 @@ class GC_StatsCharacterTracker
 	protected SCR_DamageManagerComponent m_Damage;
 	protected ref GC_StatsRole m_Role;
 	protected int m_iSlotId = -1;
+	protected float m_fRoleFrom;
+	protected float m_fMovementFrom;
 	protected vector m_vPreviousPosition;
 	protected IEntity m_MovementEntity;
 	protected int m_iMovementKind = -1;
@@ -49,6 +51,9 @@ class GC_StatsCharacterTracker
 	//------------------------------------------------------------------------------------------------
 	void Disconnect(float until)
 	{
+		SyncRole(until);
+		m_Role = null;
+		m_iSlotId = -1;
 		m_Record.SyncAssignment(until);
 		m_Record.m_ActiveAssignment = null;
 		m_iPlayerId = 0;
@@ -102,10 +107,18 @@ class GC_StatsCharacterTracker
 	}
 
 	//------------------------------------------------------------------------------------------------
+	void SyncRole(float until)
+	{
+		if (m_Role)
+			m_Role.m_fSeconds += Math.Max(0, until - m_fRoleFrom);
+		m_fRoleFrom = until;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void UpdateRole(GC_LobbyManager manager)
 	{
-		m_Stats.UpdateAssignment(m_iPlayerId, m_Record);
-		GC_Slot slot = manager.GetSlotByPlayerId(m_iPlayerId);
+		SyncRole(m_Stats.GetDuration());
+		GC_Slot slot = m_Stats.UpdateAssignment(m_iPlayerId, m_Record);
 		if (!slot)
 		{
 			m_iSlotId = -1;
@@ -144,11 +157,8 @@ class GC_StatsCharacterTracker
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void Sample(IEntity character, float elapsed, GC_LobbyManager manager)
+	void BindCharacter(IEntity character)
 	{
-		UpdateRole(manager);
-		if (m_Role)
-			m_Role.m_fSeconds += elapsed;
 		if (m_Character != character)
 		{
 			// Losing possession during reconnect does not end a living character's life.
@@ -156,10 +166,17 @@ class GC_StatsCharacterTracker
 				return;
 			Attach(character);
 		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool SampleMovement(float now)
+	{
+		float elapsed = now - m_fMovementFrom;
+		m_fMovementFrom = now;
 		if (!m_Character || !SCR_AIDamageHandling.IsAlive(m_Character))
 		{
 			m_MovementEntity = null;
-			return;
+			return false;
 		}
 		IEntity moving = m_Character;
 		int kind = 0;
@@ -179,7 +196,7 @@ class GC_StatsCharacterTracker
 		if (!moving || kind < 0)
 		{
 			m_MovementEntity = null;
-			return;
+			return true;
 		}
 		vector position = moving.GetOrigin();
 		if (moving == m_MovementEntity && kind == m_iMovementKind && elapsed > 0)
@@ -204,6 +221,7 @@ class GC_StatsCharacterTracker
 		m_MovementEntity = moving;
 		m_iMovementKind = kind;
 		m_vPreviousPosition = position;
+		return true;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -211,7 +229,7 @@ class GC_StatsCharacterTracker
 	{
 		if (!m_Stats || !m_Stats.IsCollecting() || m_iPlayerId <= 0 || playerId != m_iPlayerId)
 			return;
-		m_Stats.UpdateAssignment(m_iPlayerId, m_Record);
+		m_Stats.EnsureAssignment(m_iPlayerId, m_Record);
 		m_Record.m_iShots++;
 		GC_SessionLogComponent logs = GC_SessionLogComponent.GetInstance();
 		if (logs)
@@ -225,7 +243,7 @@ class GC_StatsCharacterTracker
 	{
 		if (!m_Stats || !m_Stats.IsCollecting() || m_iPlayerId <= 0 || playerId != m_iPlayerId)
 			return;
-		m_Stats.UpdateAssignment(m_iPlayerId, m_Record);
+		m_Stats.EnsureAssignment(m_iPlayerId, m_Record);
 		m_Record.m_iGrenades++;
 		GC_SessionLogComponent logs = GC_SessionLogComponent.GetInstance();
 		if (logs)
@@ -246,7 +264,7 @@ class GC_StatsCharacterTracker
 		if (consumable.GetCharacterOwner() == m_Character && target && target != m_Character
 			&& GetGame().GetPlayerManager().GetPlayerIdFromControlledEntity(target) > 0)
 		{
-			m_Stats.UpdateAssignment(m_iPlayerId, m_Record);
+			m_Stats.EnsureAssignment(m_iPlayerId, m_Record);
 			m_Record.m_iBandagesOthers++;
 		}
 	}
