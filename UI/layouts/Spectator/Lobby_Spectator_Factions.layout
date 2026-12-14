@@ -1,22 +1,64 @@
 FrameWidgetClass {
- Name "SpectatorFactions" Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 }
+ Name "SpectatorFactions"
+ Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 }
  components { GC_SpectatorFactionListComponent {} }
  {
- PanelWidgetClass { Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Color 0.008 0.012 0.014 0.72 style full "Ignore Cursor" 1 }
- VerticalLayoutWidgetClass { Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 6 OffsetTop 8 OffsetRight 6 OffsetBottom 8 } {
- SizeLayoutWidgetClass { Slot LayoutSlot { HorizontalAlign 3 } AllowHeightOverride 1 HeightOverride 46 {
- HorizontalLayoutWidgetClass { Name "LifeFilters" Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 3 } }
- } }
- SizeLayoutWidgetClass { Slot LayoutSlot { HorizontalAlign 3 Padding 0 8 0 4 } AllowHeightOverride 1 HeightOverride 6 {
- HorizontalLayoutWidgetClass { Name "FactionRatios" Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 3 } }
- } }
- SizeLayoutWidgetClass { Slot LayoutSlot { HorizontalAlign 3 Padding 0 0 0 10 } AllowHeightOverride 1 HeightOverride 48 {
- HorizontalLayoutWidgetClass { Name "FactionCounts" Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 3 } }
- } }
- TextWidgetClass { Name "FactionEmpty" Slot LayoutSlot { HorizontalAlign 3 Padding 8 8 8 8 } Text "No players" "Font Size" 22 "Ignore Cursor" 1 }
- ScrollLayoutWidgetClass { Name "FactionRosterScroll" Slot LayoutSlot { HorizontalAlign 3 SizeMode Fill } Color 1 1 1 1 "Scrollbar Always Visible" 0 {
- VerticalLayoutWidgetClass { Name "FactionRoster" Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 0 } }
- } }
- } }
+  PanelWidgetClass {
+   Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 }
+   Color 0.006 0.006 0.006 0.78
+   style full
+   "Ignore Cursor" 1
+  }
+  VerticalLayoutWidgetClass {
+   Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 2 OffsetRight 0 OffsetBottom 8 }
+   {
+    SizeLayoutWidgetClass {
+     Slot LayoutSlot { HorizontalAlign 3 }
+     AllowHeightOverride 1
+     HeightOverride 44
+     {
+      HorizontalLayoutWidgetClass { Name "LifeFilters" Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 3 } }
+     }
+    }
+    SizeLayoutWidgetClass {
+     Slot LayoutSlot { HorizontalAlign 3 Padding 0 2 0 0 }
+     AllowHeightOverride 1
+     HeightOverride 44
+     {
+      HorizontalLayoutWidgetClass { Name "FactionCounts" Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 3 } }
+     }
+    }
+    SizeLayoutWidgetClass {
+     Slot LayoutSlot { HorizontalAlign 3 }
+     AllowHeightOverride 1
+     HeightOverride 3
+     {
+      HorizontalLayoutWidgetClass { Name "FactionRatios" Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 3 } }
+     }
+    }
+    OverlayWidgetClass {
+     Slot LayoutSlot { HorizontalAlign 3 SizeMode Fill Padding 6 0 6 0 }
+     {
+      ScrollLayoutWidgetClass {
+       Name "FactionRosterScroll"
+       Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 }
+       Color 1 1 1 1
+       "Scrollbar Always Visible" 0
+       {
+        VerticalLayoutWidgetClass { Name "FactionRoster" Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 0 } }
+       }
+      }
+      TextWidgetClass {
+       Name "FactionEmpty"
+       Slot OverlayWidgetSlot { HorizontalAlign 1 VerticalAlign 1 }
+       Text "No players"
+       "Font Size" 20
+       Color 0.72 0.72 0.72 1
+       "Ignore Cursor" 1
+      }
+     }
+    }
+   }
+  }
  }
 }

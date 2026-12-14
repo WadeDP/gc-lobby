@@ -7,7 +7,7 @@ class GC_SpectatorFactionListComponent : SCR_ScriptedWidgetComponent
 	protected string m_sFaction;
 	protected ref map<SCR_ButtonBaseComponent, int> m_mLifeButtons = new map<SCR_ButtonBaseComponent, int>();
 	protected ref map<SCR_ButtonBaseComponent, string> m_mFactionButtons = new map<SCR_ButtonBaseComponent, string>();
-	protected static const ResourceName BUTTON = "{7C41F8A018B24C10}UI/layouts/Admin/Lobby_AdminToolButton.layout";
+	protected static const ResourceName BUTTON = "{D389716BFE230B04}UI/layouts/Spectator/Lobby_Spectator_Filter.layout";
 
 	//------------------------------------------------------------------------------------------------
 	override void HandlerAttached(Widget w)
@@ -137,15 +137,17 @@ class GC_SpectatorFactionListComponent : SCR_ScriptedWidgetComponent
 			countRow.SetName("FactionCount_" + key);
 			LayoutSlot.SetSizeMode(countRow, LayoutSizeMode.Fill);
 			LayoutSlot.SetFillWeight(countRow, 1);
+			if (counts.GetChildren() != countRow)
+				LayoutSlot.SetPadding(countRow, 2, 0, 0, 0);
 			SCR_ButtonTextComponent countButton = SCR_ButtonTextComponent.Cast(countRow.FindHandler(SCR_ButtonTextComponent));
-			countButton.SetText(key + "  " + members.Count().ToString());
-			Color background = faction.GetFactionColor().Copy();
-			background.SetA(0.35);
-			Color hovered = faction.GetFactionColor().Copy();
-			hovered.SetA(0.5);
-			countButton.SetBackgroundColors(background, hovered);
+			countButton.SetText(key);
+			OverlaySlot.SetHorizontalAlign(countButton.GetTextWidget(), LayoutHorizontalAlign.Stretch);
+			OverlaySlot.SetPadding(countButton.GetTextWidget(), 36, 0, 52, 0);
+			TextWidget.Cast(countRow.FindAnyWidget("FactionCountValue")).SetText(members.Count().ToString());
+			Widget accent = countRow.FindAnyWidget("FactionAccent");
+			accent.SetColor(faction.GetFactionColor());
+			accent.SetVisible(true);
 			countButton.SetToggled(key == m_sFaction, false, false);
-			countButton.ColorizeBackground(false);
 			countButton.m_OnClicked.Insert(OnFaction);
 			m_mFactionButtons.Set(countButton, key);
 			if (!m_sFaction.IsEmpty() && m_sFaction != key)
@@ -176,6 +178,7 @@ class GC_SpectatorFactionListComponent : SCR_ScriptedWidgetComponent
 				visiblePlayers++;
 			}
 		}
+		ratios.GetParent().SetVisible(ratios.GetChildren() != null);
 		m_wRoot.FindAnyWidget("FactionEmpty").SetVisible(visiblePlayers == 0);
 	}
 

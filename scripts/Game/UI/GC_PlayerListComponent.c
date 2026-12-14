@@ -316,6 +316,7 @@ class GC_PlayerListTabsComponent : SCR_ScriptedWidgetComponent
 
 		if (m_bSpectatorFactions)
 		{
+			m_wRoot.FindAnyWidget("DeafenButtonBackground").SetColor(GC_LobbyPalette.Surface(243));
 			m_FactionListButton = SCR_ButtonBaseComponent.Cast(m_wRoot.FindAnyWidget("FactionListButton").FindHandler(SCR_ButtonBaseComponent));
 			m_FactionListButton.GetRootWidget().SetVisible(true);
 			m_FactionListButton.m_OnClicked.Insert(OnFactionTab);
@@ -411,8 +412,6 @@ class GC_PlayerListTabsComponent : SCR_ScriptedWidgetComponent
 		m_wVoiceChannelList.SetVisible(false);
 		SetTabVisuals("VoiceChannelsButtonBackground", "VoiceChannelsButtonLabel", "VoiceChannelsButtonAccent", false);
 		SetTabVisuals("FactionListButtonBackground", "FactionListButtonLabel", "FactionListButtonAccent", true);
-		if (m_LobbyManager.SpectatesTeammatesOnly())
-			m_wRoot.FindAnyWidget("FactionListButtonBackground").SetColor(GC_LobbyPalette.Surface(235));
 		m_FactionList.SetActive(true);
 	}
 
@@ -442,7 +441,9 @@ class GC_PlayerListTabsComponent : SCR_ScriptedWidgetComponent
 		ImageWidget background = ImageWidget.Cast(m_wRoot.FindAnyWidget(backgroundName));
 		if (background)
 		{
-			if (selected)
+			if (m_bSpectatorFactions)
+				background.SetColor(GC_LobbyPalette.Surface(243));
+			else if (selected)
 				background.SetColor(GC_LobbyPalette.Selection());
 			else
 				background.SetColor(GC_LobbyPalette.Blue());
@@ -451,14 +452,18 @@ class GC_PlayerListTabsComponent : SCR_ScriptedWidgetComponent
 		TextWidget label = TextWidget.Cast(m_wRoot.FindAnyWidget(labelName));
 		if (label)
 		{
-			if (selected)
-				label.SetColor(GC_LobbyPalette.Text());
+			if (m_bSpectatorFactions && selected)
+				label.SetColor(GC_LobbyPalette.Selection(255));
 			else
 				label.SetColor(GC_LobbyPalette.Text());
 		}
 
 		Widget accent = m_wRoot.FindAnyWidget(accentName);
 		if (accent)
+		{
+			if (m_bSpectatorFactions)
+				accent.SetColor(GC_LobbyPalette.Selection(255));
 			accent.SetVisible(selected);
+		}
 	}
 }
