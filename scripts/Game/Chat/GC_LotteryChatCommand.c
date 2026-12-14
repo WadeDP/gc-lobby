@@ -7,6 +7,17 @@ class GC_LotteryChatMessage : SCR_ChatMessage
 //! Use native slash-command parsing. Unrelated modes retain their command handler.
 modded class SCR_ChatPanelManager
 {
+	protected static const string GC_LOTTERY_COMMAND = "join";
+
+	//------------------------------------------------------------------------------------------------
+	//! Native invokers persist across sessions. Keep mode-only commands local to this list.
+	void GC_CollectChatCommands(GC_ChatCompletion list)
+	{
+		list.Add(GC_LOTTERY_COMMAND, "Enter lottery");
+		foreach (string name : GetAllRegisteredCommands())
+			list.Add(name);
+	}
+
 	//------------------------------------------------------------------------------------------------
 	void GC_ShowLotteryMessage(string message)
 	{
@@ -21,7 +32,7 @@ modded class SCR_ChatPanelManager
 	//------------------------------------------------------------------------------------------------
 	override void Internal_OnChatCommand(SCR_ChatPanel panel, string command, string otherData)
 	{
-		if (command != "join" || !GC_LobbyManager.GetManager())
+		if (command != GC_LOTTERY_COMMAND || !GC_LobbyManager.GetManager())
 		{
 			super.Internal_OnChatCommand(panel, command, otherData);
 			return;

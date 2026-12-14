@@ -1,0 +1,9 @@
+VerticalLayoutWidgetClass {
+ Name "ChatCommands"
+ Slot OverlayWidgetSlot {
+  Padding -3 30 0 0
+  HorizontalAlign 0
+  VerticalAlign 0
+ }
+ "Ignore Cursor" 1
+}

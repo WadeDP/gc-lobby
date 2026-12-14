@@ -57,6 +57,8 @@ modded class SCR_ChatPanel
 				CycleChannels(true);
 		}
 		super.OnUpdateChat(timeSlice);
+		if (m_GC_Completion && m_GC_Completion.HasMatches())
+			GC_UpdateCompletion();
 	}
 
 	//------------------------------------------------------------------------------------------------
