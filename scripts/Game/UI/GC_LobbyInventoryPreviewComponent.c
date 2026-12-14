@@ -124,23 +124,33 @@ class GC_LobbyInventoryPreviewComponent : ScriptedWidgetComponent
 
 	protected void PopulateWeaponPreviews(IEntity character)
 	{
-		CharacterWeaponManagerComponent weaponManager = CharacterWeaponManagerComponent.Cast(character.FindComponent(CharacterWeaponManagerComponent));
-		if (!weaponManager)
-		{
-			PrintFormat("GC | Inventory preview character has no weapon manager");
-			return;
-		}
-
-		array<WeaponSlotComponent> weaponSlots = {};
-		weaponManager.GetWeaponsSlots(weaponSlots);
-		SetCellItem(m_PrimaryWeaponPreview, GetWeaponEntityAt(weaponSlots, WEAPON_POSITION_PRIMARY));
-		SetCellItem(m_SecondaryWeaponPreview, GetWeaponEntityAt(weaponSlots, WEAPON_POSITION_SECONDARY));
-		SetCellItem(m_SidearmPreview, GetWeaponEntityAt(weaponSlots, WEAPON_POSITION_SIDEARM));
-		SetCellItem(m_GrenadePreview, GetWeaponEntityAt(weaponSlots, WEAPON_POSITION_GRENADE));
-
+		IEntity primary, secondary;
+		array<WeaponSlotComponent> slots = GetPreviewSlots(character, primary, secondary);
+		SetCellItem(m_PrimaryWeaponPreview, primary);
+		SetCellItem(m_SecondaryWeaponPreview, secondary);
+		SetCellItem(m_SidearmPreview, GetWeaponEntityAt(slots, WEAPON_POSITION_SIDEARM));
+		SetCellItem(m_GrenadePreview, GetWeaponEntityAt(slots, WEAPON_POSITION_GRENADE));
 	}
 
-	protected IEntity GetWeaponEntityAt(array<WeaponSlotComponent> weaponSlots, int position)
+	//------------------------------------------------------------------------------------------------
+	static array<WeaponSlotComponent> GetPreviewSlots(IEntity character, out IEntity primary, out IEntity secondary)
+	{
+		array<WeaponSlotComponent> slots = {};
+		CharacterWeaponManagerComponent manager = CharacterWeaponManagerComponent.Cast(character.FindComponent(CharacterWeaponManagerComponent));
+		if (!manager)
+		{
+			PrintFormat("GC | Inventory preview character has no weapon manager: %1", character);
+			return slots;
+		}
+
+		manager.GetWeaponsSlots(slots);
+		primary = GetWeaponEntityAt(slots, WEAPON_POSITION_PRIMARY);
+		secondary = GetWeaponEntityAt(slots, WEAPON_POSITION_SECONDARY);
+		return slots;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected static IEntity GetWeaponEntityAt(array<WeaponSlotComponent> weaponSlots, int position)
 	{
 		if (position < 0 || position >= weaponSlots.Count())
 			return null;
