@@ -239,7 +239,11 @@ Opening menu chat during the welcome or tutorial selects Admin. After skipping
 or completing the guide, menu chat opens on Global when available. Players
 can still switch channels. Clicking an already highlighted faction counts as
 a choice. If it has no joinable roles, the guide points to another opening.
-Players can go straight to a role. Skipping has no effect on JIP eligibility.
+The spotlight stays on while reading or using chat. Players can go straight to
+a role. Once the server confirms a lobby role, the guide highlights it and
+shows **Role confirmed** until **Done** or leaving the lobby. Releasing the
+role resumes role selection. Late joins still enter briefing or play immediately.
+Skipping has no effect on JIP eligibility.
 
 ## Server settings
 

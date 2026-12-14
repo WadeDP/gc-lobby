@@ -386,7 +386,7 @@ class GC_GroupWidgetComponent : SCR_ScriptedWidgetComponent
 	}
 
 	//! Use the same interaction gate as a click. Never point through the scroll mask.
-	Widget FindGuideRole(float top, float bottom)
+	Widget FindGuideRole(float top, float bottom, GC_Slot claimed = null)
 	{
 		if (IsCollapsed() || !m_wSlots)
 			return null;
@@ -407,6 +407,12 @@ class GC_GroupWidgetComponent : SCR_ScriptedWidgetComponent
 			if (y < top || y + height > bottom || height <= 0)
 				continue;
 			GC_SlotButtonComponent button = GC_SlotButtonComponent.Cast(row.FindHandler(GC_SlotButtonComponent));
+			if (claimed)
+			{
+				if (button && button.GetSlot() == claimed)
+					return row;
+				continue;
+			}
 			if (!button || !button.GetSlot() || button.GetSlot().IsAdminLocked()
 				|| button.GetSlot().IsAwaitingInitialJoin() || !button.IsSlotInteractable())
 				continue;

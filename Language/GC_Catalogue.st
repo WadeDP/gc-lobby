@@ -9,6 +9,9 @@ StringTable {
   CustomStringTableItem "{6BFA000100000014}" { Id "GC-Welcome_Admins" Target_en_us "Online admins can see your message and help." }
   CustomStringTableItem "{6BFA000100000015}" { Id "GC-Welcome_Discord" Target_en_us "Join our Discord     %1" }
   CustomStringTableItem "{6BFA000100000016}" { Id "GC-Welcome_Start" Target_en_us "Get started" }
+  CustomStringTableItem "{6BFA000100000019}" { Id "GC-Guide_Confirmed" Target_en_us "Role confirmed" }
+  CustomStringTableItem "{6BFA00010000001A}" { Id "GC-Guide_Briefing" Target_en_us "Wait for briefing" }
+  CustomStringTableItem "{6BFA00010000001B}" { Id "GC-Guide_Done" Target_en_us "Done" }
   CustomStringTableItem "{6BFA000100000007}" { Id "GC-Guide_Count" Target_en_us "%1 of %2 filled" }
   CustomStringTableItem "{6BFA000100000008}" { Id "GC-Guide_Empty" Target_en_us "Skip names and skulls" }
   CustomStringTableItem "{6BFA000100000009}" { Id "GC-Guide_Scroll" Target_en_us "Scroll for openings" }

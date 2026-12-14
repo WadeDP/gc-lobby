@@ -38,7 +38,6 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	protected bool m_bTrackingGuide;
 	protected string m_sGuideStep;
 	protected float m_fGuideDelay;
-	protected float m_fGuideIdle;
 
 	//------------------------------------------------------------------------------------------------
 	//! Initial replication can restore a reservation or a live body before the player chooses.
@@ -157,23 +156,34 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	{
 		if (!m_wFirstVisitGuide || !m_wGuideShade || !m_VoiceController || !m_LobbyManager)
 			return;
-		HideGuide();
 		m_bTrackingGuide = false;
 		if (!m_VoiceController.GC_ShowRosterTips() || m_LobbyManager != GC_LobbyManager.GetManager()
 			|| GetGame().GetPlayerController() != m_VoiceController || m_SelectedFactionKey.IsEmpty())
-			return;
-		if (m_LobbyManager.GetSlotByPlayerId(m_VoiceController.GetPlayerId()))
 		{
-			m_VoiceController.GC_DismissRosterTips();
+			HideGuide();
 			return;
 		}
 		SCR_EGameModeState phase = m_LobbyManager.GetLobbyPhase();
+		GC_Slot claimed = m_LobbyManager.GetSlotByPlayerId(m_VoiceController.GetPlayerId());
+		if (claimed)
+		{
+			m_VoiceController.GC_NoticeFactionChoice();
+			// Late joins enter briefing or play immediately. Only the lobby waits for Done.
+			if (phase != SCR_EGameModeState.SLOTTING)
+			{
+				m_VoiceController.GC_DismissRosterTips();
+				HideGuide();
+				return;
+			}
+		}
 		m_bTrackingGuide = phase == SCR_EGameModeState.SLOTTING || phase == SCR_EGameModeState.BRIEFING || phase == SCR_EGameModeState.GAME;
+		if (!m_bTrackingGuide)
+			HideGuide();
 		m_fGuideDelay = 0;
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected Widget VisibleGuideRole()
+	protected Widget VisibleGuideRole(GC_Slot claimed = null)
 	{
 		if (!m_wGroupScroll)
 			return null;
@@ -185,7 +195,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 			GC_GroupWidgetComponent group = GC_GroupWidgetComponent.Cast(card.FindHandler(GC_GroupWidgetComponent));
 			if (!group)
 				continue;
-			Widget row = group.FindGuideRole(y, y + height);
+			Widget row = group.FindGuideRole(y, y + height, claimed);
 			if (row)
 				return row;
 		}
@@ -268,7 +278,6 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 			return;
 		}
 
-		m_fGuideIdle += delta;
 		m_fGuideDelay -= delta;
 		if (m_fGuideDelay > 0)
 			return;
@@ -283,11 +292,18 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 		int playerId = m_VoiceController.GetPlayerId();
 		int players, limit;
 		bool needsChoice = !m_VoiceController.GC_ChoseFaction() && m_LobbyManager.GetRegisteredFactions().Count() > 1;
-		bool faction = needsChoice || !m_FactionList.HasGuideOpening(m_SelectedFactionKey, playerId, players, limit);
+		GC_Slot claimed = m_LobbyManager.GetSlotByPlayerId(playerId);
 		Widget target;
 		string step = "#GC-Guide_Role";
 		string detail = "#GC-Guide_Empty";
-		if (!faction)
+		if (claimed)
+		{
+			step = "#GC-Guide_Confirmed";
+			detail = "#GC-Guide_Briefing";
+			target = VisibleGuideRole(claimed);
+			SpotlightGuide(m_wGroups, m_wGroupScroll);
+		}
+		else if (!needsChoice && m_FactionList.HasGuideOpening(m_SelectedFactionKey, playerId, players, limit))
 		{
 			target = VisibleGuideRole();
 			if (!target)
@@ -343,13 +359,16 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 		if (step != m_sGuideStep)
 		{
 			m_sGuideStep = step;
-			m_fGuideIdle = 0;
 			TextWidget.Cast(m_wFirstVisitGuide.FindAnyWidget("GuideStep")).SetText(step);
+			if (m_GuideSkip)
+			{
+				if (claimed)
+					m_GuideSkip.SetText("#GC-Guide_Done");
+				else
+					m_GuideSkip.SetText("#GC-Guide_Dismiss");
+			}
 		}
 		TextWidget.Cast(m_wFirstVisitGuide.FindAnyWidget("GuideDetail")).SetText(detail);
-		// Let the roster return to full brightness without removing the actionable tip.
-		if (m_fGuideIdle >= 10)
-			m_wGuideShade.SetVisible(false);
 		if (m_GuideSkip)
 			m_GuideSkip.GetRootWidget().SetVisible(true);
 
@@ -448,6 +467,9 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 
     override void OnMenuClose()
     {
+		if (m_bTrackingGuide && m_VoiceController && m_LobbyManager && m_LobbyManager == GC_LobbyManager.GetManager()
+			&& GetGame().GetPlayerController() == m_VoiceController && m_LobbyManager.GetSlotByPlayerId(m_VoiceController.GetPlayerId()))
+			m_VoiceController.GC_DismissRosterTips();
 		if (m_GuideSkip)
 			m_GuideSkip.m_OnClicked.Remove(SkipRosterGuide);
 		m_GuideSkip = null;
@@ -687,10 +709,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	protected void OnBriefingClaimChanged(GC_Slot slot)
 	{
 		if (m_VoiceController && slot && slot.GetPlayerId() == m_VoiceController.GetPlayerId())
-		{
-			m_VoiceController.GC_DismissRosterTips();
 			QueueBriefingCheck();
-		}
 		RefreshGuide();
 	}
 
