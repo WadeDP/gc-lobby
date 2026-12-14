@@ -27,6 +27,16 @@ class GC_AdminMessagePopupComponent : SCR_ScriptedWidgetComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! Passive overlays can sit below the visible notices without moving them.
+	static float GetNextMessageTop()
+	{
+		float top = 86;
+		foreach (GC_AdminMessagePopupComponent popup : s_aVisible)
+			top += popup.m_fHeight + 10;
+		return top;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected static void FillStack()
 	{
 		if (s_bClosing || s_bFilling)
@@ -55,9 +65,7 @@ class GC_AdminMessagePopupComponent : SCR_ScriptedWidgetComponent
 				break;
 			}
 			popup.Prepare(s_aWaiting[0]);
-			float occupied = 86;
-			foreach (GC_AdminMessagePopupComponent visible : s_aVisible)
-				occupied += visible.m_fHeight + 10;
+			float occupied = GetNextMessageTop();
 			float width;
 			float height;
 			GetGame().GetWorkspace().GetScreenSize(width, height);
