@@ -55,6 +55,7 @@ class GC_LobbyRoster
 	protected ref array<SCR_AIGroup> m_aGroupsByCallsign;
 	protected ref array<Faction> m_aFactions = {};
 	protected ref array<ref GC_Slot> m_aSlots = {};
+	protected ref map<string, int> m_mCommanderSlots = new map<string, int>();
 	protected ref array<RplId> m_aPendingGroupIds = {};
 	//! Snapshot presentation order, independent of entity streaming readiness.
 	protected ref array<RplId> m_aGroupOrder = {};
@@ -184,6 +185,11 @@ class GC_LobbyRoster
 		if (index < 0)
 			return false;
 
+		for (int i = m_mCommanderSlots.Count() - 1; i >= 0; i--)
+		{
+			if (m_mCommanderSlots.GetElement(i) == slot.GetID())
+				m_mCommanderSlots.Remove(m_mCommanderSlots.GetKey(i));
+		}
 		m_aSlots.RemoveOrdered(index);
 		return true;
 	}
@@ -311,9 +317,52 @@ class GC_LobbyRoster
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Same group order and stable slot-index order as the slotting roster.
+	void SetCommanderSlot(FactionKey key, int slotId)
+	{
+		m_mCommanderSlots.Set(key, slotId);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void SaveCommanders(ScriptBitWriter writer)
+	{
+		writer.WriteInt(m_mCommanderSlots.Count());
+		foreach (string key, int slotId : m_mCommanderSlots)
+		{
+			writer.WriteString(key);
+			writer.WriteInt(slotId);
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool LoadCommanders(ScriptBitReader reader)
+	{
+		int count;
+		if (!reader.ReadInt(count) || count < 0 || count > m_aSlots.Count())
+			return false;
+
+		for (int i; i < count; i++)
+		{
+			string key;
+			int slotId;
+			if (!reader.ReadString(key) || !reader.ReadInt(slotId) || !GetSlot(slotId))
+				return false;
+			SetCommanderSlot(key, slotId);
+		}
+		return true;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! A designation follows the slot through claim changes. Otherwise use roster order.
 	GC_Slot GetFactionCommanderSlot(FactionKey key)
 	{
+		int slotId;
+		if (m_mCommanderSlots.Find(key, slotId))
+		{
+			GC_Slot selected = GetSlot(slotId);
+			if (selected && selected.GetGroup() && selected.GetGroup().GetFaction() && selected.GetGroup().GetFaction().GetFactionKey() == key)
+				return selected;
+		}
+
 		foreach (SCR_AIGroup group : GetGroupsByCallsign())
 		{
 			if (!group || !group.GetFaction() || group.GetFaction().GetFactionKey() != key)
@@ -430,6 +479,7 @@ class GC_LobbyRoster
 		InvalidateCallsignOrder();
 		m_aFactions.Clear();
 		m_aSlots.Clear();
+		m_mCommanderSlots.Clear();
 		m_aPendingGroupIds.Clear();
 		m_aGroupOrder.Clear();
 		m_iJipResolveAttempt = 0;

@@ -1,5 +1,13 @@
 class GC_FactionWidgetComponent : SCR_ScriptedWidgetComponent
 {
+	static string GetLobbyFactionName(Faction faction)
+	{
+		UIInfo info = faction.GetUIInfo();
+		if (info)
+			return WidgetManager.Translate(info.GetName());
+		return WidgetManager.Translate(faction.GetFactionName());
+	}
+
 	protected FactionKey m_FactionKey;
 	protected GC_LobbyManager m_LobbyManager;
 
@@ -99,12 +107,7 @@ class GC_FactionWidgetComponent : SCR_ScriptedWidgetComponent
 
 		UIInfo factionUIInfo = faction.GetUIInfo();
 		if (text)
-		{
-			if (factionUIInfo)
-				text.SetText(WidgetManager.Translate(factionUIInfo.GetName()));
-			else
-				text.SetText(WidgetManager.Translate(faction.GetFactionName()));
-		}
+			text.SetText(GetLobbyFactionName(faction));
 
 		if (counter)
 		{

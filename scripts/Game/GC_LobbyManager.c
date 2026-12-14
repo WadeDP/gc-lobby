@@ -90,7 +90,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 	//! Authority-only policy for slots added after an all-slot action; -1 uses authoring.
 	protected int m_iNewSlotLockOverride = -1;
-	protected bool m_bPublishingSlotLocks;
+	protected bool m_bPublishingSlotBatch;
 
 	protected ref map<string, ref GC_FactionReadiness> m_mFactionReadiness = new map<string, ref GC_FactionReadiness>();
 	protected int m_iFactionReadinessRevision;
@@ -1965,7 +1965,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
         if (!slot || !m_Roster.GetSlots().Contains(slot))
             return;
 
-        if (Replication.IsServer() && !m_bPublishingSlotLocks)
+        if (Replication.IsServer() && !m_bPublishingSlotBatch)
             UpdateSlot(slot);
 
 		ReconcileFactionReadiness();
@@ -2050,6 +2050,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
                 return false;
         }
 
+		m_Roster.SaveCommanders(writer);
 		if (!m_VoiceState.Save(writer) || !GetBriefingCatalog().Save(writer) || !m_ParameterCatalog.Save(writer))
 			return false;
 
@@ -2134,6 +2135,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			m_Roster.AddSlot(slot);
 			SubscribeToSlotEvents(slot);
 		}
+
+		if (!m_Roster.LoadCommanders(reader))
+			return false;
 
 		if (!m_VoiceState.Load(reader))
 		{
@@ -2850,31 +2854,84 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		string outcome = "rejected-stale-target";
 		GC_Slot slot = GetSlot(slotId);
 		if (slot && slot.GetUUID() == expectedClaim && !expectedIdentity.IsEmpty() && GetConnectedPlayerIdByIdentity(expectedIdentity) == playerId)
-		{
-			outcome = "rejected-slot-unavailable";
-			SCR_EGameModeState phase = GetLobbyPhase();
-			SCR_AIGroup group = ResolveSlotGroup(slot);
-			if (!slot.IsKIA() && (!slot.HasClaim() || slot.GetPlayerId() == playerId) && group && group.GetFaction() && phase != SCR_EGameModeState.POSTGAME)
-			{
-				bool spawned = true;
-				if (phase == SCR_EGameModeState.BRIEFING || phase == SCR_EGameModeState.GAME)
-					spawned = SpawnSlotEntity(slot, true, group);
-				outcome = "failed-character-spawn";
-				if (spawned)
-				{
-					outcome = "failed-group-assignment";
-					if (ApplyPlayerSlotAssignment(playerId, slot, false, true))
-					{
-						outcome = "applied";
-						PlayerController controller = GetGame().GetPlayerManager().GetPlayerController(playerId);
-						if (phase == SCR_EGameModeState.GAME && (!controller || controller.GetControlledEntity() != slot.GetEntity()))
-							outcome = "assigned-character-entry-failed";
-					}
-				}
-			}
-		}
+			outcome = AssignAdminPlayer(playerId, slot, false);
 		GC_AdminActionLogger.Log(requesterId, "slot-assign", target, outcome, playerId, expectedIdentity);
 		return outcome;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected string AssignAdminPlayer(int playerId, GC_Slot slot, bool replaceCommander)
+	{
+		SCR_EGameModeState phase = GetLobbyPhase();
+		SCR_AIGroup group = ResolveSlotGroup(slot);
+		if (slot.IsKIA() || !group || !group.GetFaction() || phase == SCR_EGameModeState.POSTGAME
+			|| (!replaceCommander && slot.HasClaim() && slot.GetPlayerId() != playerId))
+			return "rejected-slot-unavailable";
+
+		if ((phase == SCR_EGameModeState.BRIEFING || phase == SCR_EGameModeState.GAME) && !SpawnSlotEntity(slot, true, group))
+			return "failed-character-spawn";
+		if (!ApplyPlayerSlotAssignment(playerId, slot, false, true, replaceCommander))
+			return "failed-group-assignment";
+
+		PlayerController controller = GetGame().GetPlayerManager().GetPlayerController(playerId);
+		if (phase == SCR_EGameModeState.GAME && (!controller || controller.GetControlledEntity() != slot.GetEntity()))
+			return "assigned-character-entry-failed";
+		return "applied";
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Slot actions designate a role. Player actions fill the displayed CO role only.
+	string ExecuteAdminCommander(int requesterId, string key, int slotId, UUID claim, int playerId, UUID identity)
+	{
+		string target = string.Format("faction=%1 slot=%2 player=%3", key, slotId, playerId);
+		if (!AuthorizeAdminAction(requesterId, "make-co", target))
+			return "rejected-not-logged-in";
+
+		string outcome = "rejected-stale-target";
+		GC_Slot slot = GetSlot(slotId);
+		Faction faction = GetRegisteredFaction(key);
+		if (slot && faction && slot.GetGroup() && slot.GetGroup().GetFaction() == faction
+			&& !slot.IsKIA() && GetLobbyPhase() != SCR_EGameModeState.POSTGAME)
+		{
+			if (playerId == 0 && identity.IsEmpty())
+				outcome = "applied";
+			else if (playerId > 0 && GetConnectedPlayerIdByIdentity(identity) == playerId
+				&& slot == GetFactionCommanderSlot(key) && slot.GetUUID() == claim)
+				outcome = AssignAdminPlayer(playerId, slot, true);
+
+			if (outcome == "applied" || outcome == "assigned-character-entry-failed")
+			{
+				ApplyCommanderSlot(key, slotId);
+				Rpc(RpcDo_CommanderSlot, key, slotId);
+			}
+		}
+		GC_AdminActionLogger.Log(requesterId, "make-co", target, outcome, playerId, identity);
+		return outcome;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void ApplyCommanderSlot(string key, int slotId)
+	{
+		GC_Slot previous = GetFactionCommanderSlot(key);
+		m_Roster.SetCommanderSlot(key, slotId);
+		GC_Slot selected = GetSlot(slotId);
+		if (previous == selected)
+			return;
+
+		array<GC_Slot> changed = {};
+		if (previous)
+			changed.Insert(previous);
+		if (selected)
+			changed.Insert(selected);
+		NotifySlotBatch(changed);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Broadcast)]
+	protected void RpcDo_CommanderSlot(string key, int slotId)
+	{
+		if (!Replication.IsServer() && GetManager() == this && !m_bShutdown)
+			ApplyCommanderSlot(key, slotId);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -3970,13 +4027,18 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			slot.SetAdminLocked(locked, false);
 			changed.Insert(slot);
 		}
-		// Preserve both direct slot subscribers and manager presentation events,
-		// without sending one complete-slot RPC for every lock in this batch.
-		m_bPublishingSlotLocks = true;
+		NotifySlotBatch(changed);
+		return !changed.IsEmpty();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! The batch has its own RPC. Refresh direct slot and manager subscribers together.
+	protected void NotifySlotBatch(array<GC_Slot> changed)
+	{
+		m_bPublishingSlotBatch = true;
 		foreach (GC_Slot changedSlot : changed)
 			changedSlot.m_OnChanged.Invoke(changedSlot);
-		m_bPublishingSlotLocks = false;
-		return !changed.IsEmpty();
+		m_bPublishingSlotBatch = false;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -5258,7 +5320,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 	//------------------------------------------------------------------------------------------------
 	//! Canonical claim/group/voice transition for both self-service and admin requests.
-	protected bool ApplyPlayerSlotAssignment(int playerId, GC_Slot targetSlot, bool toggleCurrent, bool immediateCatchUp)
+	protected bool ApplyPlayerSlotAssignment(int playerId, GC_Slot targetSlot, bool toggleCurrent, bool immediateCatchUp, bool replaceCommander = false)
 	{
 		SCR_EGameModeState phase = GetLobbyPhase();
 		int slotId = targetSlot.GetID();
@@ -5311,6 +5373,19 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
                 return false;
             }
         }
+
+		// Keep the incumbent until the incoming player's native group admission succeeds.
+		if (replaceCommander && targetSlot.HasClaim() && !ReleaseAdminSlotPlayer(targetSlot))
+		{
+			if (currentGroup != targetGroup)
+			{
+				targetGroup.RemovePlayer(playerId);
+				if (currentGroup)
+					currentGroup.AddPlayer(playerId);
+			}
+			SynchronizePlayerNativeMembership(playerId);
+			return false;
+		}
 
 		SynchronizePlayerNativeMembership(playerId);
 		if (currentSlot && currentSlot != targetSlot)
