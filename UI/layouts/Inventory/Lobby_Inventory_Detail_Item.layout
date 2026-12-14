@@ -3,9 +3,9 @@ SizeLayoutWidgetClass {
  AllowWidthOverride 1
  WidthOverride 160
  AllowHeightOverride 1
- HeightOverride 160
+ HeightOverride 124
  Slot WrapLayoutWidgetSlot "{6A32000000000031}" {
-  Padding 0 0 8 8
+  Padding 0 0 4 4
  }
  {
   OverlayWidgetClass "{6A32000000000032}" {
@@ -21,24 +21,15 @@ SizeLayoutWidgetClass {
       HorizontalAlign 3
       VerticalAlign 3
      }
-     Color 0.0048 0.0048 0.0048 0.55
+     Color 1 1 1 0.045
      style full
-    }
-    PanelWidgetClass "{6A32000000000036}" {
-     Name "Outline"
-     Slot OverlayWidgetSlot "{6A32000000000037}" {
-      HorizontalAlign 3
-      VerticalAlign 3
-     }
-     Color 1 1 1 0.12
-     style outline_2px
     }
     ItemPreviewWidgetClass "{6A32000000000038}" {
      Name "ItemPreview"
      Slot OverlayWidgetSlot "{6A32000000000039}" {
       HorizontalAlign 3
       VerticalAlign 3
-      Padding 8 8 8 28
+      Padding 8 2 8 34
      }
      "Ignore Cursor" 1
     }
@@ -49,7 +40,7 @@ SizeLayoutWidgetClass {
       VerticalAlign 2
      }
      AllowHeightOverride 1
-     HeightOverride 28
+     HeightOverride 34
      {
       OverlayWidgetClass "{6A32000000000046}" {
        Name "LabelOverlay"
@@ -58,15 +49,6 @@ SizeLayoutWidgetClass {
         VerticalAlign 3
        }
        {
-        PanelWidgetClass "{6A3200000000003E}" {
-         Name "LabelBackground"
-         Slot OverlayWidgetSlot "{6A3200000000003F}" {
-          HorizontalAlign 3
-          VerticalAlign 3
-         }
-         Color 0 0 0 0.72
-         style full
-        }
         TextWidgetClass "{6A3200000000003C}" {
          Name "ItemName"
          Slot OverlayWidgetSlot "{6A3200000000003D}" {
@@ -74,7 +56,9 @@ SizeLayoutWidgetClass {
           VerticalAlign 3
           Padding 5 1 5 1
          }
-         FontProperties FontProperties { OutlineSize 1 OutlineColor 0 0 0 1 }
+         Color 0.95 0.95 0.95 1
+         "Horizontal Alignment" Center
+         Wrap 1
          Text "ITEM"
          "Font Size" 16
          "Min Font Size" 14
@@ -106,7 +90,7 @@ SizeLayoutWidgetClass {
      Slot OverlayWidgetSlot "{6A32000000000041}" {
       HorizontalAlign 2
       VerticalAlign 0
-      Padding 0 5 5 0
+      Padding 0 3 3 0
      }
      "Is Visible" 0
      {
@@ -116,7 +100,7 @@ SizeLayoutWidgetClass {
         HorizontalAlign 3
         VerticalAlign 3
        }
-       Color 0 0 0 0.9
+       Color 0 0 0 0.70
        style full
       }
       TextWidgetClass "{6A32000000000044}" {
@@ -126,7 +110,7 @@ SizeLayoutWidgetClass {
         VerticalAlign 3
         Padding 6 2 6 2
        }
-       FontProperties FontProperties { OutlineSize 1 OutlineColor 0 0 0 1 }
+       Color 0.95 0.95 0.95 1
        Text "x2"
        "Font Size" 17
        "Min Font Size" 17

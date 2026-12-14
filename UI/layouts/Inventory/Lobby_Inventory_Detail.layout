@@ -47,7 +47,7 @@ FrameWidgetClass {
       VerticalAlign 3
      }
      "Ignore Cursor" 1
-     Color 0 0 0 0.62
+     Color 0 0 0 0.45
      style full
     }
    }
@@ -55,7 +55,7 @@ FrameWidgetClass {
   SizeLayoutWidgetClass "{6A32000000000015}" {
    Name "InventoryDetailBounds"
    Slot FrameWidgetSlot "{6A32000000000016}" {
-    Anchor 0.12 0.08 0.88 0.92
+    Anchor 0.09 0.025 0.91 0.975
     OffsetLeft 0
     OffsetTop 0
     OffsetRight 0
@@ -69,22 +69,14 @@ FrameWidgetClass {
       VerticalAlign 3
      }
      {
-      ImageWidgetClass "{6A32000000000019}" {
+      PanelWidgetClass "{6A32000000000019}" {
        Name "PanelBackground"
        Slot OverlayWidgetSlot "{6A3200000000001A}" {
         HorizontalAlign 3
         VerticalAlign 3
        }
-       Color 0.0048 0.0048 0.0048 0.99
-      }
-      PanelWidgetClass "{6A3200000000001B}" {
-       Name "PanelOutline"
-       Slot OverlayWidgetSlot "{6A3200000000001C}" {
-        HorizontalAlign 3
-        VerticalAlign 3
-       }
-       Color 1 1 1 0.35
-       style outline_2px
+       Color 0.018 0.018 0.018 0.84
+       style full
       }
       ButtonWidgetClass "{6A32000000000049}" {
        Name "InventoryPanelInputBlocker"
@@ -106,13 +98,13 @@ FrameWidgetClass {
        Slot OverlayWidgetSlot "{6A3200000000001E}" {
         HorizontalAlign 3
         VerticalAlign 3
-        Padding 20 16 20 20
+        Padding 20 10 16 12
        }
        {
         HorizontalLayoutWidgetClass "{6A3200000000001F}" {
          Name "InventoryDetailHeader"
          Slot LayoutSlot "{6A32000000000020}" {
-          Padding 0 0 0 12
+          Padding 0 0 4 4
          }
          {
           TextWidgetClass "{6A32000000000022}" {
@@ -121,8 +113,9 @@ FrameWidgetClass {
             SizeMode Fill
            }
            Text "INVENTORY"
-           FontProperties FontProperties { OutlineSize 1 OutlineColor 0 0 0 1 }
-           "Font Size" 30
+           Color 0.95 0.95 0.95 1
+           "Vertical Alignment" Center
+           "Font Size" 25
            "Min Font Size" 20
           }
           ButtonWidgetClass "{6A32000000000026}" {
@@ -133,9 +126,9 @@ FrameWidgetClass {
            Color 1 1 1 0
            components {
             SCR_ButtonBaseComponent "{6A32000000000028}" {
-             m_BackgroundDefault 0.07 0.1 0.11 0.95
-             m_BackgroundHovered 0.9 0.68 0.27 0.25
-             m_BackgroundClicked 0.9 0.68 0.27 0.6
+             m_BackgroundDefault 1 1 1 0
+             m_BackgroundHovered 1 1 1 0.12
+             m_BackgroundClicked 1 1 1 0.24
             }
            }
            {
@@ -143,7 +136,6 @@ FrameWidgetClass {
              Slot ButtonWidgetSlot "{6A3200000000002F}" {
               HorizontalAlign 3
               VerticalAlign 3
-              Padding 8 4 8 4
              }
              {
               PanelWidgetClass "{6A32000000000040}" {
@@ -152,7 +144,7 @@ FrameWidgetClass {
                 HorizontalAlign 3
                 VerticalAlign 3
                }
-               Color 0.07 0.1 0.11 0.95
+               Color 1 1 1 0
                style full
               }
               TextWidgetClass "{6A32000000000029}" {
@@ -160,11 +152,12 @@ FrameWidgetClass {
                Slot OverlayWidgetSlot "{6A32000000000042}" {
                 HorizontalAlign 1
                 VerticalAlign 1
+                Padding 12 5 12 5
                }
                Text "CLOSE"
-               FontProperties FontProperties { OutlineSize 1 OutlineColor 0 0 0 1 }
-               "Font Size" 16
-               "Min Font Size" 12
+               Color 0.95 0.95 0.95 1
+               "Font Size" 18
+               "Min Font Size" 16
               }
              }
             }
@@ -233,7 +226,7 @@ FrameWidgetClass {
           HorizontalAlign 3
           VerticalAlign 3
          }
-         Color 0.07 0.1 0.11 0.98
+         Color 0.018 0.018 0.018 0.98
          style full
         }
         PanelWidgetClass "{6A32000000000058}" {

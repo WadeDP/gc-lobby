@@ -453,11 +453,7 @@ class GC_LobbyInventoryDetailComponent : ScriptedWidgetComponent
 			return;
 		}
 
-		float previousX;
-		float previousY;
-		m_wScroll.GetSliderPos(previousX, previousY);
 		m_wScroll.SetSliderPos(0, 0);
-		if (previousX > 0.001 || previousY > 0.001)
 	}
 
 	protected void OnCloseClicked(SCR_ButtonBaseComponent button)
