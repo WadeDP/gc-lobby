@@ -198,6 +198,8 @@ class GC_LobbyInventoryDetailComponent : ScriptedWidgetComponent
 			groupedItemCounts[groupIndex] = groupedItemCounts[groupIndex] + 1;
 		}
 
+		IEntity primary, secondary;
+		GC_LobbyInventoryPreviewComponent.GetPreviewSlots(m_Character, primary, secondary);
 		for (int category = 0; category < GC_LobbyInventoryCategory.COUNT; category++)
 		{
 			Widget row;
@@ -216,7 +218,8 @@ class GC_LobbyInventoryDetailComponent : ScriptedWidgetComponent
 				if (!row)
 					break;
 
-				CreateItemCell(row, groupedItems[i], groupedItemCounts[i], groupedDisplayNames[i]);
+				bool wide = groupedItems[i] == primary || groupedItems[i] == secondary;
+				CreateItemCell(row, groupedItems[i], groupedItemCounts[i], groupedDisplayNames[i], wide);
 				categoryItemCount++;
 			}
 		}
@@ -278,14 +281,18 @@ class GC_LobbyInventoryDetailComponent : ScriptedWidgetComponent
 		return "OTHER";
 	}
 
-	protected void CreateItemCell(Widget row, IEntity item, int itemCount, string itemName)
+	protected void CreateItemCell(Widget row, IEntity item, int itemCount, string itemName, bool wide)
 	{
 		if (!row || !item)
 			return;
 
-		Widget cell = GetGame().GetWorkspace().CreateWidgets(CELL_LAYOUT, row);
+		SizeLayoutWidget cell = SizeLayoutWidget.Cast(GetGame().GetWorkspace().CreateWidgets(CELL_LAYOUT, row));
 		if (!cell)
 			return;
+
+		// Span two standard tiles including the gap between them.
+		if (wide)
+			cell.SetWidthOverride(2 * cell.GetWidthOverride() + 4);
 
 		ItemPreviewWidget preview = ItemPreviewWidget.Cast(cell.FindAnyWidget("ItemPreview"));
 		if (preview)
