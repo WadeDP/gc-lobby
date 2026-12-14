@@ -25,18 +25,9 @@ modded class SCR_ChatPanelManager
 		}
 
 		// Use the same channel and row style as player Admin chat, without impersonating a game player.
-		if (!m_ChatEntity || author.IsEmpty())
-			return;
-
-		for (int i = 0; i < m_ChatEntity.GetChannelsCount(); i++)
-		{
-			BaseChatChannel channel = m_ChatEntity.GetChannel(i);
-			if (GC_LobbyAdminChatChannel.Cast(channel))
-			{
-				OnNewMessage(new GC_DiscordAdminChatMessage(message, channel, -1, author));
-				return;
-			}
-		}
+		BaseChatChannel channel = GC_AdminChannel();
+		if (channel && !author.IsEmpty())
+			OnNewMessage(new GC_DiscordAdminChatMessage(message, channel, -1, author));
 	}
 }
 

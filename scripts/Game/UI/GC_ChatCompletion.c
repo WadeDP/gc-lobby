@@ -1,7 +1,7 @@
 //! Use the panel's actual message prefab without adding suggestions to chat history.
 modded class SCR_ChatMessageLineComponent
 {
-	void GC_SetSuggestion(string text, bool selected, SCR_ChatMessageStyle channel)
+	void GC_SetSuggestion(string text, bool selected, SCR_ChatMessageStyle channel, bool player)
 	{
 		Color tint = Color.White;
 		if (selected)
@@ -14,12 +14,15 @@ modded class SCR_ChatMessageLineComponent
 		m_Widgets.m_wBackgroundImage.SetColor(Color.FromRGBA(0, 0, 0, 220));
 		m_Widgets.m_wBadge.SetVisible(true);
 		m_Widgets.m_wBadge.SetColor(tint);
+		m_Widgets.m_wMessageText.SetFlags(WidgetFlags.NO_LOCALIZATION);
 		m_Widgets.m_wMessageText.SetText(text);
 		m_Widgets.m_wMessageText.SetColor(tint);
 		m_Widgets.m_wTypeImage.SetVisible(true);
 		m_Widgets.m_wTypeImage.SetColor(tint);
 		if (channel)
 			m_Widgets.m_wTypeImage.LoadImageFromSet(0, channel.m_IconImageset, channel.m_sIconName);
+		else if (player)
+			m_Widgets.m_wTypeImage.LoadImageFromSet(0, "{2EFEA2AF1F38E7F0}UI/Textures/Icons/icons_wrapperUI-64.imageset", "player");
 		else
 			m_Widgets.m_wTypeImage.LoadImageFromSet(0, "{2EFEA2AF1F38E7F0}UI/Textures/Icons/icons_wrapperUI-64.imageset", "gameMechanics");
 	}
@@ -36,6 +39,8 @@ class GC_ChatCompletion
 	protected Widget m_wList;
 	protected Widget m_wHiddenHints;
 	protected ResourceName m_sRowLayout;
+	protected string m_sBeforePlayer;
+	protected ref map<string, string> m_mPlayerIdentities = new map<string, string>();
 	protected int m_iSelected;
 	protected int m_iFirst;
 	protected static const int PAGE_SIZE = 5;
@@ -67,6 +72,8 @@ class GC_ChatCompletion
 	//------------------------------------------------------------------------------------------------
 	void Clear()
 	{
+		m_sBeforePlayer = string.Empty;
+		m_mPlayerIdentities.Clear();
 		m_aNames.Clear();
 		m_mChannels.Clear();
 		m_mLabels.Clear();
@@ -88,9 +95,69 @@ class GC_ChatCompletion
 	}
 
 	//------------------------------------------------------------------------------------------------
+	bool IsPlayerList()
+	{
+		return !m_sBeforePlayer.IsEmpty();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Take a roster snapshot once on entering a player argument, never while typing the body.
+	void CollectPlayers(string before)
+	{
+		if (before == m_sBeforePlayer)
+			return;
+
+		Clear();
+		m_sBeforePlayer = before;
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		PlayerManager players = GetGame().GetPlayerManager();
+		array<int> ids = {};
+		players.GetPlayers(ids);
+		foreach (int id : ids)
+		{
+			string name = players.GetPlayerName(id);
+			string key = name;
+			key.ToLower();
+			if (key.IsEmpty())
+				continue;
+
+			if (m_mLabels.Contains(key))
+			{
+				m_mLabels.Set(key, string.Empty);
+				continue;
+			}
+
+			m_mLabels.Insert(key, name);
+			m_mPlayerIdentities.Insert(key, manager.GetPlayerVoiceIdentity(id));
+			m_aNames.Insert(key);
+		}
+
+		m_aNames.Sort();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	string SelectedIdentity()
+	{
+		return m_mPlayerIdentities.Get(Selected());
+	}
+
+	//------------------------------------------------------------------------------------------------
+	string CompletedText()
+	{
+		if (IsPlayerList())
+			return m_sBeforePlayer + GC_ChatArguments.Quote(m_mLabels.Get(Selected())) + " ";
+
+		string command = Selected();
+		if (GC_ChatArguments.PlayerSlot(command) > 0)
+			return "/" + command + " ";
+
+		return "/" + command;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	bool NeedsCommands()
 	{
-		return m_mLabels.IsEmpty();
+		return !IsPlayerList() && m_mLabels.IsEmpty();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -105,7 +172,7 @@ class GC_ChatCompletion
 		m_iFirst = 0;
 		foreach (string name : m_aNames)
 		{
-			if (!name.StartsWith(prefix))
+			if (!name.StartsWith(prefix) || (IsPlayerList() && (m_mLabels.Get(name).IsEmpty() || m_mPlayerIdentities.Get(name).IsEmpty())))
 				continue;
 
 			if (previous == name)
@@ -185,10 +252,12 @@ class GC_ChatCompletion
 
 			string caption = "/" + name;
 			string label = m_mLabels.Get(name);
-			if (!label.IsEmpty())
+			if (IsPlayerList())
+				caption = label;
+			else if (!label.IsEmpty())
 				caption += "    " + label;
 
-			line.GC_SetSuggestion(caption, m_iFirst + i == m_iSelected, m_mChannels.Get(name));
+			line.GC_SetSuggestion(caption, m_iFirst + i == m_iSelected, m_mChannels.Get(name), IsPlayerList());
 		}
 	}
 }
@@ -198,6 +267,22 @@ class GC_ChatCompletion
 modded class SCR_ChatPanel
 {
 	protected ref GC_ChatCompletion m_GC_Completion;
+	protected string m_sGC_RecipientPrefix;
+	protected string m_sGC_RecipientIdentity;
+
+	//------------------------------------------------------------------------------------------------
+	//! Keep the selected account while editing the body, even if its display name is reused.
+	string GC_SelectedRecipient()
+	{
+		return m_sGC_RecipientIdentity;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_ClearRecipient()
+	{
+		m_sGC_RecipientPrefix = string.Empty;
+		m_sGC_RecipientIdentity = string.Empty;
+	}
 
 	//------------------------------------------------------------------------------------------------
 	protected void GC_CollectCommands()
@@ -227,7 +312,13 @@ modded class SCR_ChatPanel
 			return;
 
 		string draft = m_Widgets.m_MessageEditBox.GetText();
-		if (!draft.StartsWith("/") || draft.Contains(" "))
+		if (!m_sGC_RecipientPrefix.IsEmpty() && !draft.StartsWith(m_sGC_RecipientPrefix))
+			GC_ClearRecipient();
+
+		string before;
+		string prefix;
+		string command = GetCommand(draft);
+		if (!draft.StartsWith("/") || (draft.Contains(" ") && !GC_ChatArguments.PlayerPrefix(draft, command, before, prefix)))
 		{
 			if (m_GC_Completion && !m_GC_Completion.NeedsCommands())
 				m_GC_Completion.Clear();
@@ -238,10 +329,20 @@ modded class SCR_ChatPanel
 		if (!m_GC_Completion)
 			m_GC_Completion = new GC_ChatCompletion();
 
-		if (m_GC_Completion.NeedsCommands())
-			GC_CollectCommands();
+		if (!before.IsEmpty())
+			m_GC_Completion.CollectPlayers(before);
+		else
+		{
+			if (m_GC_Completion.IsPlayerList())
+				m_GC_Completion.Clear();
 
-		m_GC_Completion.Filter(GetCommand(draft), m_Widgets.m_EditOverlay, m_sChatMessageLineLayout);
+			if (m_GC_Completion.NeedsCommands())
+				GC_CollectCommands();
+
+			prefix = command;
+		}
+
+		m_GC_Completion.Filter(prefix, m_Widgets.m_EditOverlay, m_sChatMessageLineLayout);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -288,13 +389,23 @@ modded class SCR_ChatPanel
 		if (!GC_CanComplete())
 			return;
 
-		m_Widgets.m_MessageEditBox.SetText("/" + m_GC_Completion.Selected());
+		string completed = m_GC_Completion.CompletedText();
+		if (m_GC_Completion.IsPlayerList())
+		{
+			m_sGC_RecipientPrefix = completed;
+			m_sGC_RecipientIdentity = m_GC_Completion.SelectedIdentity();
+		}
+
+		m_Widgets.m_MessageEditBox.SetText(completed);
 		m_GC_Completion.Clear();
+		if (completed.EndsWith(" "))
+			Callback_OnEditBoxChange();
 	}
 
 	//------------------------------------------------------------------------------------------------
 	override void Internal_Close()
 	{
+		GC_ClearRecipient();
 		if (m_GC_Completion)
 			m_GC_Completion.Clear();
 

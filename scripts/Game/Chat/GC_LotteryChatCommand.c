@@ -14,8 +14,14 @@ modded class SCR_ChatPanelManager
 	void GC_CollectChatCommands(GC_ChatCompletion list)
 	{
 		list.Add(GC_LOTTERY_COMMAND, "Enter lottery");
+		if (SCR_Global.IsAdmin())
+			list.Add(GC_ChatArguments.PM, "Private message");
+
 		foreach (string name : GetAllRegisteredCommands())
-			list.Add(name);
+		{
+			if (name != GC_ChatArguments.PM)
+				list.Add(name);
+		}
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -32,6 +38,15 @@ modded class SCR_ChatPanelManager
 	//------------------------------------------------------------------------------------------------
 	override void Internal_OnChatCommand(SCR_ChatPanel panel, string command, string otherData)
 	{
+		if (command == GC_ChatArguments.PM && GC_LobbyManager.GetManager())
+		{
+			GC_LobbyPlayerController sender = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+			if (sender && panel)
+				sender.GC_RequestPrivateMessage(otherData, panel.GC_SelectedRecipient());
+
+			return;
+		}
+
 		if (command != GC_LOTTERY_COMMAND || !GC_LobbyManager.GetManager())
 		{
 			super.Internal_OnChatCommand(panel, command, otherData);
