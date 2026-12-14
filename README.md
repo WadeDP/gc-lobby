@@ -237,8 +237,12 @@ and role tips begin. Those tips have a **Skip tutorial** button.
 Moving the pointer or clicking elsewhere does not cancel the guide.
 Opening menu chat during the welcome or tutorial selects Admin. After skipping
 or completing the guide, menu chat opens on Global when available. Players
-can still switch channels. Clicking an already highlighted faction counts as
-a choice. If it has no joinable roles, the guide points to another opening.
+can still switch channels. The guide opens a faction with a joinable role,
+scrolls to the suggestion once and outlines the row. It prefers a rifleman
+within that faction. Leadership roles are a last resort across all eligible
+factions, with the faction commander last. Clicking any faction, including
+the highlighted one, keeps that choice. If another faction has a better
+opening, the guide points to its counter. Only a player action claims a slot.
 The spotlight stays on while reading or using chat. Players can go straight to
 a role. Once the server confirms a lobby role, the guide highlights it and
 shows **Role confirmed** until **Done** or leaving the lobby. Releasing the

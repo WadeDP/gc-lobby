@@ -270,6 +270,14 @@ FrameWidgetClass {
    "Ignore Cursor" 1
    {
     PanelWidgetClass {
+     Name "GuideRoleOutline"
+     Slot FrameWidgetSlot { Anchor 0 0 0 0 }
+     Color 0.99 0.73 0.28 1
+     style outline_4px
+     "Is Visible" 0
+     "Ignore Cursor" 1
+    }
+    PanelWidgetClass {
      Name "ShadeTop"
      Slot FrameWidgetSlot { Anchor 0 0 0 0 }
      Color 0 0 0 0.86

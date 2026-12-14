@@ -36,6 +36,10 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	protected Widget m_wGuideShade;
 	protected float m_fGuideLeft, m_fGuideRight, m_fGuideTop, m_fGuideBottom;
 	protected bool m_bTrackingGuide;
+	protected GC_Slot m_GuidePositionedSlot;
+	protected GC_Slot m_GuideSuggestion;
+	protected FactionKey m_GuideFaction;
+	protected float m_fSuggestionDelay;
 	protected string m_sGuideStep;
 	protected float m_fGuideDelay;
 
@@ -180,24 +184,44 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 		if (!m_bTrackingGuide)
 			HideGuide();
 		m_fGuideDelay = 0;
+		m_fSuggestionDelay = 0;
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected Widget VisibleGuideRole(GC_Slot claimed = null)
+	//! Scroll once per suggestion. Don't undo manual scrolling or expand collapsed groups.
+	protected Widget VisibleGuideRole(GC_Slot slot)
 	{
-		if (!m_wGroupScroll)
+		if (!slot || !m_wGroupScroll)
 			return null;
-		float x, y, width, height;
-		m_wGroupScroll.GetScreenPos(x, y);
-		m_wGroupScroll.GetScreenSize(width, height);
+
 		foreach (Widget card : m_aGroupCards)
 		{
 			GC_GroupWidgetComponent group = GC_GroupWidgetComponent.Cast(card.FindHandler(GC_GroupWidgetComponent));
-			if (!group)
+			if (!group || group.GetGroup() != slot.GetGroup())
 				continue;
-			Widget row = group.FindGuideRole(y, y + height, claimed);
-			if (row)
+			Widget row = group.FindGuideRole(slot);
+			if (!row)
+				return null;
+			float x, y, width, height, vx, vy, vw, vh;
+			row.GetScreenPos(x, y);
+			row.GetScreenSize(width, height);
+			m_wGroupScroll.GetScreenPos(vx, vy);
+			m_wGroupScroll.GetScreenSize(vw, vh);
+			if (height <= 0 || vh <= 0)
+				return null;
+			bool visible = y >= vy && y + height <= vy + vh;
+			if (slot != m_GuidePositionedSlot)
+			{
+				m_GuidePositionedSlot = slot;
+				if (!visible)
+				{
+					CancelPendingGroupScrollReset();
+					GC_FactionListComponent.RevealGuideItem(m_wGroupScroll, row);
+				}
+			}
+			if (visible)
 				return row;
+			return null;
 		}
 		return null;
 	}
@@ -278,6 +302,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 			return;
 		}
 
+		m_fSuggestionDelay -= delta;
 		m_fGuideDelay -= delta;
 		if (m_fGuideDelay > 0)
 			return;
@@ -290,9 +315,13 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 		}
 
 		int playerId = m_VoiceController.GetPlayerId();
-		int players, limit;
-		bool needsChoice = !m_VoiceController.GC_ChoseFaction() && m_LobbyManager.GetRegisteredFactions().Count() > 1;
 		GC_Slot claimed = m_LobbyManager.GetSlotByPlayerId(playerId);
+		if (!claimed && m_fSuggestionDelay <= 0)
+		{
+			m_GuideSuggestion = m_FactionList.FindGuideSlot(playerId, m_GuideFaction);
+			m_fSuggestionDelay = 0.5;
+		}
+		m_wGuideShade.FindAnyWidget("GuideRoleOutline").SetVisible(false);
 		Widget target;
 		string step = "#GC-Guide_Role";
 		string detail = "#GC-Guide_Empty";
@@ -303,32 +332,35 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 			target = VisibleGuideRole(claimed);
 			SpotlightGuide(m_wGroups, m_wGroupScroll);
 		}
-		else if (!needsChoice && m_FactionList.HasGuideOpening(m_SelectedFactionKey, playerId, players, limit))
+		else if (m_GuideSuggestion && m_GuideFaction == m_SelectedFactionKey)
 		{
-			target = VisibleGuideRole();
+			target = VisibleGuideRole(m_GuideSuggestion);
 			if (!target)
 				step = "#GC-Guide_Browse";
 			SpotlightGuide(m_wGroups, m_wGroupScroll);
 		}
 		else
 		{
-			bool hasOpening;
-			target = m_FactionList.FindGuideCounter(playerId, hasOpening, players, limit);
-			step = "#GC-Guide_Faction";
-			detail = WidgetManager.Translate("#GC-Guide_Count", players.ToString(), limit.ToString());
-			if (!needsChoice)
+			if (m_GuideSuggestion && !m_VoiceController.GC_ChoseFaction())
 			{
-				step = "#GC-Guide_Wait";
-				detail = "#GC-Guide_Faction";
+				HideGuide();
+				m_FactionList.ShowGuideFaction(m_GuideFaction);
+				return;
 			}
-			if (!target)
+			m_GuidePositionedSlot = null;
+			step = "#GC-Guide_Wait";
+			detail = "#GC-Guide_Unavailable";
+			if (m_GuideSuggestion)
 			{
+				target = m_FactionList.FindGuideCounter(m_GuideFaction);
 				step = "#GC-Guide_Scroll";
 				detail = "#GC-Guide_Faction";
-				if (!hasOpening)
+				if (target)
 				{
-					step = "#GC-Guide_Wait";
-					detail = "#GC-Guide_Unavailable";
+					int players, limit;
+					GC_FactionWidgetComponent.GetDisplayCounts(m_LobbyManager, m_GuideFaction, players, limit);
+					step = "#GC-Guide_Faction";
+					detail = WidgetManager.Translate("#GC-Guide_Count", players.ToString(), limit.ToString());
 				}
 			}
 			Widget flags = m_wRoot.FindAnyWidget("FactionContent");
@@ -353,6 +385,8 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 			float x, y, width, height;
 			target.GetScreenPos(x, y);
 			target.GetScreenSize(width, height);
+			if (step == "#GC-Guide_Role")
+				PlaceShade("GuideRoleOutline", workspace.DPIUnscale(x), workspace.DPIUnscale(y), workspace.DPIUnscale(width), workspace.DPIUnscale(height));
 			top = workspace.DPIUnscale(y + height * 0.5) - 64;
 		}
 		float panelTop = Math.Clamp(top, 4, workspace.DPIUnscale(workspace.GetHeight()) - 132);
@@ -601,6 +635,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 
     protected void OnFactionSelected(FactionKey factionKey)
     {
+		m_GuidePositionedSlot = null;
 		CancelPendingGroupScrollReset();
 		ResetGroupScrollPosition();
 		m_SelectedFactionKey = factionKey;

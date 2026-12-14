@@ -1,3 +1,14 @@
+enum GC_GuideRole
+{
+	NONE,
+	COMMANDER,
+	LEADER,
+	TEAM_LEADER,
+	MEMBER,
+	RIFLEMAN_ICON,
+	RIFLEMAN
+}
+
 class GC_FactionListComponent : SCR_ScriptedWidgetComponent
 {
     protected static const ResourceName FACTION_CARD_LAYOUT = "{BF292F3C1D6C5FB5}UI/layouts/Factions/Lobby_Faction.layout";
@@ -238,45 +249,140 @@ class GC_FactionListComponent : SCR_ScriptedWidgetComponent
 		m_mFactionCards.Clear();
     }
 
-	//! Counters show population and capacity. A free, joinable slot is the deciding check.
-	bool HasGuideOpening(FactionKey key, int playerId, out int players, out int limit)
-	{
-		if (!GC_FactionWidgetComponent.GetDisplayCounts(m_LobbyManager, key, players, limit) || players >= limit)
-			return false;
+	// Cache only authored display metadata. Claims and permissions always come from the roster.
+	protected ref map<ResourceName, GC_GuideRole> m_GuideRoles = new map<ResourceName, GC_GuideRole>();
 
+	protected GC_GuideRole GuideRole(GC_Slot slot, GC_Slot commander)
+	{
+		if (slot == commander)
+			return GC_GuideRole.COMMANDER;
+		if (slot.GetGroupSlotIndex() == 0)
+			return GC_GuideRole.LEADER;
+
+		ResourceName prefab = slot.GetAuthoredPrefab();
+		GC_GuideRole role;
+		if (m_GuideRoles.Find(prefab, role))
+			return role;
+
+		role = GC_GuideRole.MEMBER;
+		SCR_UIInfo info;
+		if (!prefab.IsEmpty())
+			info = GC_Slot.GetPrefabRoleInfo(prefab);
+		if (info)
+		{
+			string icon = info.GetIconSetName();
+			if (icon.IsEmpty())
+				icon = FilePath.StripExtension(FilePath.StripPath(info.GetIconPath()));
+			switch (icon)
+			{
+				case "EditableEntity_Character_Rifleman":
+					// Several specialist loadouts share the plain rifleman icon.
+					role = GC_GuideRole.RIFLEMAN_ICON;
+					if (info.GetName() == "#AR-Role_Rifleman")
+						role = GC_GuideRole.RIFLEMAN;
+					break;
+				case "EditableEntity_Character_Leader_Team":
+					role = GC_GuideRole.TEAM_LEADER;
+					break;
+				case "EditableEntity_Character_Leader":
+				case "EditableEntity_Character_Leader_Squad":
+				case "EditableEntity_Character_Officer":
+				case "EditableEntity_Character_SquadLeaderALT":
+					role = GC_GuideRole.LEADER;
+					break;
+			}
+		}
+		m_GuideRoles.Set(prefab, role);
+		return role;
+	}
+
+	protected GC_Slot BestGuideSlot(FactionKey key, int playerId, inout GC_GuideRole best)
+	{
+		int players, limit;
+		if (!GC_FactionWidgetComponent.GetDisplayCounts(m_LobbyManager, key, players, limit) || players >= limit)
+			return null;
+
+		GC_Slot result;
+		GC_Slot commander = m_LobbyManager.GetFactionCommanderSlot(key);
 		foreach (SCR_AIGroup group : m_LobbyManager.GetGroupsForFaction(key))
 		{
 			foreach (GC_Slot slot : m_LobbyManager.GetSlotsForGroup(group))
 			{
-				if (slot && !slot.IsAdminLocked() && slot.GetState() == GC_SlotState.FREE && slot.GetPlayerId() < 0 && !slot.IsAwaitingInitialJoin()
-					&& m_LobbyManager.CanPlayerRequestSlot(playerId, slot))
-					return true;
+				if (!slot || slot.GetState() != GC_SlotState.FREE || slot.HasClaim() || slot.IsAdminLocked() || slot.IsAwaitingInitialJoin())
+					continue;
+				GC_GuideRole role = GuideRole(slot, commander);
+				if (role <= best || !m_LobbyManager.CanPlayerRequestSlot(playerId, slot))
+					continue;
+				best = role;
+				result = slot;
+				if (role == GC_GuideRole.RIFLEMAN)
+					return result;
 			}
 		}
-		return false;
+		return result;
+	}
+
+	//! Keep this faction when possible, but never suggest leadership over an available member slot.
+	GC_Slot FindGuideSlot(int playerId, out FactionKey available)
+	{
+		GC_GuideRole best = GC_GuideRole.NONE;
+		available = m_SelectedFactionKey;
+		GC_Slot result = BestGuideSlot(available, playerId, best);
+		foreach (FactionKey key, Widget card : m_mFactionCards)
+		{
+			if (best >= GC_GuideRole.MEMBER)
+				break;
+			if (!card || key == m_SelectedFactionKey)
+				continue;
+			GC_Slot candidate = BestGuideSlot(key, playerId, best);
+			if (candidate)
+			{
+				result = candidate;
+				available = key;
+			}
+		}
+		return result;
+	}
+
+	void ShowGuideFaction(FactionKey key)
+	{
+		SetSelectedFaction(key);
+		Widget card = m_mFactionCards.Get(key);
+		ScrollLayoutWidget scroll = ScrollLayoutWidget.Cast(m_wContent.GetParent());
+		RevealGuideItem(scroll, card);
+	}
+
+	static void RevealGuideItem(ScrollLayoutWidget scroll, Widget card)
+	{
+		if (!scroll || !card)
+			return;
+		float x, y, w, h, vx, vy, vw, vh, sx, sy;
+		card.GetScreenPos(x, y);
+		card.GetScreenSize(w, h);
+		scroll.GetScreenPos(vx, vy);
+		scroll.GetScreenSize(vw, vh);
+		if (vh <= 0 || (y >= vy && y + h <= vy + vh))
+			return;
+		scroll.GetSliderPosPixels(sx, sy);
+		scroll.SetSliderPosPixels(sx, Math.Max(0, sy + y - vy - (vh - h) * 0.5));
 	}
 
 	//------------------------------------------------------------------------------------------------
-	Widget FindGuideCounter(int playerId, out bool hasOpening, out int players, out int limit)
+	Widget FindGuideCounter(FactionKey key)
 	{
-		hasOpening = false;
-		float x, top, width, height;
+		Widget card = m_mFactionCards.Get(key);
+		if (!card)
+			return null;
+		Widget counter = card.FindAnyWidget("Counter");
+		if (!counter)
+			return null;
+		float x, top, width, height, cx, cy, cw, ch;
 		m_wRoot.GetScreenPos(x, top);
 		m_wRoot.GetScreenSize(width, height);
-		foreach (FactionKey key, Widget card : m_mFactionCards)
-		{
-			if (!card || !HasGuideOpening(key, playerId, players, limit))
-				continue;
-			hasOpening = true;
-			Widget counter = card.FindAnyWidget("Counter");
-			if (!counter)
-				continue;
-			float cx, cy, cw, ch;
-			counter.GetScreenPos(cx, cy);
-			counter.GetScreenSize(cw, ch);
-			if (ch > 0 && cy >= top && cy + ch <= top + height)
-				return counter;
-		}
+		counter.GetScreenPos(cx, cy);
+		counter.GetScreenSize(cw, ch);
+		if (ch > 0 && cy >= top && cy + ch <= top + height)
+			return counter;
 		return null;
 	}
 }

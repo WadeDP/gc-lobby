@@ -385,42 +385,18 @@ class GC_GroupWidgetComponent : SCR_ScriptedWidgetComponent
 		m_OnSlotHoverEnded.Invoke(slot);
 	}
 
-	//! Use the same interaction gate as a click. Never point through the scroll mask.
-	Widget FindGuideRole(float top, float bottom, GC_Slot claimed = null)
+	//! Resolve the existing row without expanding a squad the player collapsed.
+	Widget FindGuideRole(GC_Slot slot)
 	{
-		if (IsCollapsed() || !m_wSlots)
+		if (!slot || slot.GetGroup() != m_Group || !m_wSlots || IsCollapsed())
 			return null;
 
-		float slotsX, slotsY, slotsWidth, slotsHeight;
-		m_wSlots.GetScreenPos(slotsX, slotsY);
-		m_wSlots.GetScreenSize(slotsWidth, slotsHeight);
-		if (slotsY >= bottom || slotsY + slotsHeight <= top)
-			return null;
-
-		// Prefer a row below the squad header and its adjacent management buttons.
-		Widget fallback;
 		foreach (Widget row : m_aSlotWidgets)
 		{
-			float x, y, width, height;
-			row.GetScreenPos(x, y);
-			row.GetScreenSize(width, height);
-			if (y < top || y + height > bottom || height <= 0)
-				continue;
 			GC_SlotButtonComponent button = GC_SlotButtonComponent.Cast(row.FindHandler(GC_SlotButtonComponent));
-			if (claimed)
-			{
-				if (button && button.GetSlot() == claimed)
-					return row;
-				continue;
-			}
-			if (!button || !button.GetSlot() || button.GetSlot().IsAdminLocked()
-				|| button.GetSlot().IsAwaitingInitialJoin() || !button.IsSlotInteractable())
-				continue;
-			if (y - top >= GetGame().GetWorkspace().DPIScale(186))
+			if (button && button.GetSlot() == slot)
 				return row;
-			if (!fallback)
-				fallback = row;
 		}
-		return fallback;
+		return null;
 	}
 }
