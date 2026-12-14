@@ -415,7 +415,9 @@ class GC_BriefingInteractiveRenderer
 
 	    actionLabel.SetText(label);
 	    actionLabel.SetExactFontSize(INLINE_BASE_FONT_SIZE * fontScale);
-	    SetInlineDecorationVisibility(actionRoot, underline, strike);
+		bool isMarker = !markerName.IsEmpty();
+		actionRoot.FindAnyWidget("BriefingMarkerIcon").SetVisible(isMarker);
+		SetInlineDecorationVisibility(actionRoot, underline || isMarker, strike);
 
 	    SCR_ButtonBaseComponent actionButtonComponent = SCR_ButtonBaseComponent.Cast(actionButton.FindHandler(SCR_ButtonBaseComponent));
 	    if (!actionButtonComponent)
