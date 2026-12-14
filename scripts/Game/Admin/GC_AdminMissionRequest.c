@@ -89,7 +89,7 @@ class GC_AdminMissionRequest
 				payload = catalog.Query(query, offset);
 			else
 				payload = catalog.Detail(m_sMission);
-			SendCached(payload);
+			SendPayload(payload, "served-from-catalog");
 			return;
 		}
 		if (!catalog || !catalog.AllowLegacyRead())
@@ -100,7 +100,7 @@ class GC_AdminMissionRequest
 		RequestWebsite(query, offset);
 	}
 
-	protected void SendCached(string payload)
+	protected void SendPayload(string payload, string outcome)
 	{
 		int length = payload.Length();
 		if (length == 0 || length > 524288)
@@ -123,7 +123,7 @@ class GC_AdminMissionRequest
 			start = end;
 		}
 		m_bBusy = false;
-		GC_AdminActionLogger.Log(m_iPlayer, "mission-" + m_sAction, m_sMission, "served-from-catalog");
+		GC_AdminActionLogger.Log(m_iPlayer, "mission-" + m_sAction, m_sMission, outcome);
 		m_Controller.GC_SendMissionPart(m_iRequest, "", "", true);
 	}
 
@@ -213,6 +213,7 @@ class GC_AdminMissionRequest
 			Fail("Invalid mission response.");
 			return;
 		}
+		string payload;
 		foreach (string part : chunks)
 		{
 			if (part.Length() > 3600)
@@ -220,24 +221,25 @@ class GC_AdminMissionRequest
 				Fail("Mission response exceeds transport limit.");
 				return;
 			}
+			payload += part;
 		}
-		foreach (string chunk : chunks)
-			m_Controller.GC_SendMissionPart(m_iRequest, chunk, "", false);
-		m_bBusy = false;
-		GC_AdminActionLogger.Log(m_iPlayer, "mission-" + m_sAction, m_sMission, "website-response-received");
+		string clean = GC_MissionClientPayload.Admin(payload, m_sAction, m_sMission, m_sLaunchId);
+		if (clean.IsEmpty())
+		{
+			Fail("Invalid mission response.");
+			return;
+		}
 		if (m_sAction == "launch")
-			AuditAcceptedLaunch(chunks);
-		m_Controller.GC_SendMissionPart(m_iRequest, "", "", true);
+			AuditAcceptedLaunch(payload);
+		SendPayload(clean, "website-response-received");
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void AuditAcceptedLaunch(array<string> chunks)
+	protected void AuditAcceptedLaunch(string payload)
 	{
-		if (chunks.Count() != 1)
-			return;
 		JsonLoadContext reply = new JsonLoadContext(false);
 		string state, requestId;
-		if (!reply.LoadFromString(chunks[0]) || !reply.ReadValue("requestId", requestId)
+		if (!reply.LoadFromString(payload) || !reply.ReadValue("requestId", requestId)
 			|| !reply.ReadValue("status", state))
 			return;
 		string expected = m_sLaunchId;

@@ -314,8 +314,38 @@ The standalone Workbench DLL installer and tools live in `external/source`:
 
 Test projects, captures and historical development notes are not release inputs.
 `resourceDatabase.rdb` is Workbench-generated local state, not authored content.
-Publish through Workbench and inspect the produced package before release;
-source-tree cleanup alone does not validate a Workshop package.
+### Workshop release checks
+
+Use Python 3.10+ and commit the intended changes first. Stage a fresh release
+outside the development checkout and outside auto-mounted addon directories.
+
+```powershell
+python external/source/workshop_release.py --stage D:\GCRelease\Lobby
+```
+
+The command exports only the game inputs from Git HEAD. It excludes external
+tools, Workbench plugins, local profiles and untracked files. It rejects an
+existing destination. Open the staged addon in an isolated Workbench setup
+with no other copy of its GUID loaded. Build from that directory. Publishing
+directly from the development checkout bypasses staging.
+
+Check the resulting Lobby archive before distribution. A nonzero exit blocks
+release. The checker reads PAC1 v3 and fails on unsupported formats.
+
+```powershell
+python external/source/workshop_release.py --check D:\GCRelease\packed\data.pak
+```
+
+### Website boundary
+
+Only a dedicated server may read website credentials from its private profile
+and contact the site over HTTPS. Keep profile files outside addon roots.
+Clients, including logged-in admins, use game RPCs. New website features must
+use the shared server connection, check permissions at execution and return
+only typed UI fields. Never put credentials in display text, URLs, logs,
+replicated fields or RPCs. Treat all display content as public. The package
+scan catches common mistakes and cannot recognize every possible secret.
+Legacy briefing links display their labels without opening a browser.
 
 ## Development content ownership
 
