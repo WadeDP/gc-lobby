@@ -273,6 +273,7 @@ StringTable {
   CustomStringTableItem "{E37A21004D9510F2}" { Id "GC-Vote_LaunchUnknown" Target_en_us "Mission launch could not be confirmed" }
   CustomStringTableItem "{E37A21004D9510F3}" { Id "GC-Vote_LaunchRunning" Target_en_us "Starting the winning mission…" }
   CustomStringTableItem "{E37A21004D95100B}" { Id "GC-Vote_Continue" Target_en_us "Debrief" }
+  CustomStringTableItem "{E37A21004D95101A}" { Id "GC-Vote_Reroll" Target_en_us "Re-roll" }
   CustomStringTableItem "{E37A21004D95100C}" { Id "GC-Vote_Closed" Target_en_us "Voting closed" }
   CustomStringTableItem "{E37A21004D95100D}" { Id "GC-Vote_Rules" Target_en_us "Most votes wins. Ties are decided randomly. You can change your vote." }
   CustomStringTableItem "{E37A21004D95100E}" { Id "GC-Vote_Selected" Target_en_us "Your vote" }

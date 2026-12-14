@@ -8,6 +8,7 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 	protected ref array<string> m_aRendered = {};
 	protected ref GC_CountdownAudio m_VoteAudio = new GC_CountdownAudio();
 	protected SCR_ButtonTextComponent m_Continue;
+	protected SCR_ButtonBaseComponent m_Reroll;
 	protected static const ResourceName CASTLE_THUMBNAIL = "{EC0B73DC1409A326}UI/Textures/MissionLoadingScreens/CAH_Castle_UI.edds";
 	protected static const ResourceName COAST_THUMBNAIL = "{2771A4843EF492BF}UI/Textures/MissionLoadingScreens/CAH_BriarsCoast_UI.edds";
 
@@ -28,7 +29,10 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 		m_Continue.SetText("#GC-Vote_Continue");
 		m_Continue.SetToggleable(false);
 		m_Continue.m_OnClicked.Insert(OnContinue);
-		for (int i; i < 6; i++)
+		Widget reroll = GetRootWidget().FindAnyWidget("VotingReroll");
+		m_Reroll = SCR_ButtonBaseComponent.Cast(reroll.FindHandler(SCR_ButtonBaseComponent));
+		m_Reroll.m_OnClicked.Insert(OnReroll);
+		for (int i; i < GC_MissionVote.MAX_MISSIONS; i++)
 		{
 			Widget card = GetGame().GetWorkspace().CreateWidgets("{E37A21004D950002}UI/layouts/Lobby_VoteCard.layout", GetRootWidget().FindAnyWidget("VotingCards"));
 			card.SetName("VoteCard" + i);
@@ -38,7 +42,8 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 			FrameSlot.SetAnchorMin(card, left / 1864.0, top / 772.0);
 			FrameSlot.SetAnchorMax(card, (left + 608) / 1864.0, (top + 342) / 772.0);
 			FrameSlot.SetOffsets(card, 0, 0, 0, 0);
-			SCR_ButtonBaseComponent button = SCR_ButtonBaseComponent.Cast(card.FindHandler(SCR_ButtonBaseComponent));
+			// Sibling buttons keep Details / Preview clicks out of the vote handler.
+			SCR_ButtonBaseComponent button = SCR_ButtonBaseComponent.Cast(card.FindAnyWidget("VoteBody").FindHandler(SCR_ButtonBaseComponent));
 			button.m_OnClicked.Insert(OnCard);
 			m_aCards.Insert(button);
 			SCR_ButtonTextComponent details = SCR_ButtonTextComponent.GetButtonText("DetailsButton", card);
@@ -55,15 +60,22 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 	//------------------------------------------------------------------------------------------------
 	protected void OnCard(SCR_ButtonBaseComponent button)
 	{
-		if (m_Controller && !button.GetRootWidget().FindAnyWidget("DescriptionScroll").IsVisible())
+		if (m_Controller)
 			m_Controller.GC_VoteForMission(m_aCards.Find(button));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnReroll(SCR_ButtonBaseComponent button)
+	{
+		if (m_Controller)
+			m_Controller.GC_VoteForMission(m_Controller.m_aGC_VoteCounts.Count() - 1);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	protected void OnDetails(SCR_ButtonBaseComponent button)
 	{
 		int index = m_aDetails.Find(SCR_ButtonTextComponent.Cast(button));
-		Widget card = m_aCards[index].GetRootWidget();
+		Widget card = m_aCards[index].GetRootWidget().GetParent();
 		ShowDetails(card, !card.FindAnyWidget("DescriptionScroll").IsVisible());
 	}
 
@@ -120,37 +132,52 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 	}
 
 	//------------------------------------------------------------------------------------------------
+	protected void RefreshChoice(SCR_ButtonBaseComponent button, int index, int seconds)
+	{
+		button.SetToggleable(true);
+		button.SetToggled(m_Controller.m_iGC_VoteSelected == index, false, false, true);
+		button.SetToggleable(false);
+		button.SetEnabled(!m_Controller.m_bGC_VoteClosed && seconds > 0);
+		int count = m_Controller.m_aGC_VoteCounts[index];
+		string votes = string.Format(WidgetManager.Translate("#GC-Vote_Votes"), count);
+		if (count == 1)
+			votes = "#GC-Vote_OneVote";
+		if (m_Controller.m_iGC_VoteWinner == index)
+			votes = WidgetManager.Translate("#GC-Vote_Winner");
+		TextWidget.Cast(button.GetRootWidget().FindAnyWidget("Votes")).SetText(votes);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void RefreshCards(int seconds)
 	{
 		string status = m_Controller.m_sGC_VoteStatus;
 		if (!m_Controller.m_aGC_VoteCards.IsEmpty() && !m_Controller.m_bGC_VoteClosed)
 			status = string.Empty;
 		TextWidget.Cast(GetRootWidget().FindAnyWidget("VotingStatus")).SetText(status);
+		int reroll = m_Controller.m_aGC_VoteCounts.Count() - 1;
+		bool showReroll = !m_Controller.m_bGC_VoteClosed && reroll > 0 && reroll == m_Controller.m_aGC_VoteCards.Count()
+			&& m_Controller.m_aGC_VoteCounts[reroll] >= 0;
+		m_Reroll.GetRootWidget().SetVisible(showReroll);
+		if (showReroll)
+			RefreshChoice(m_Reroll, reroll, seconds);
 		for (int i; i < m_aCards.Count(); i++)
 		{
-			Widget card = m_aCards[i].GetRootWidget();
-			bool visible = i < m_Controller.m_aGC_VoteCards.Count() && i < m_Controller.m_aGC_VoteCounts.Count()
+			Widget card = m_aCards[i].GetRootWidget().GetParent();
+			bool visible = i < m_Controller.m_aGC_VoteCards.Count() && i < reroll
 				&& !m_Controller.m_aGC_VoteCards[i].IsEmpty();
 			card.SetVisible(visible);
 			if (!visible)
+			{
+				m_aRendered[i] = "";
 				continue;
+			}
 			string row = m_Controller.m_aGC_VoteCards[i];
 			if (row != m_aRendered[i])
 			{
 				m_aRendered[i] = row;
 				RenderCard(card, row, i);
 			}
-			bool selected = m_Controller.m_iGC_VoteSelected == i;
-			m_aCards[i].SetToggleable(true);
-			m_aCards[i].SetToggled(selected, false, false, true);
-			m_aCards[i].SetToggleable(false);
-			m_aCards[i].SetEnabled(!m_Controller.m_bGC_VoteClosed && seconds > 0);
-			string votes = string.Format(WidgetManager.Translate("#GC-Vote_Votes"), m_Controller.m_aGC_VoteCounts[i]);
-			if (m_Controller.m_aGC_VoteCounts[i] == 1)
-				votes = "#GC-Vote_OneVote";
-			if (m_Controller.m_iGC_VoteWinner == i)
-				votes = WidgetManager.Translate("#GC-Vote_Winner");
-			TextWidget.Cast(card.FindAnyWidget("Votes")).SetText(votes);
+			RefreshChoice(m_aCards[i], i, seconds);
 		}
 	}
 
@@ -299,6 +326,7 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 		foreach (SCR_ButtonTextComponent details : m_aDetails)
 			details.m_OnClicked.Remove(OnDetails);
 		m_Continue.m_OnClicked.Remove(OnContinue);
+		m_Reroll.m_OnClicked.Remove(OnReroll);
 		super.OnMenuClose();
 	}
 }

@@ -1,76 +1,82 @@
-ButtonWidgetClass {
+FrameWidgetClass {
  Name "VoteCard"
- Color 1 1 1 0
- components {
-  GC_AdminTableRowComponent {
-   m_fAnimationTime 0.05
-   m_bCanBeToggled 0
-   m_BackgroundDefault 0 0 0 0
-   m_BackgroundHovered 1 1 1 0.12
-   m_BackgroundSelected 0.9 0.68 0.27 0.15
-   m_BackgroundSelectedHovered 0.9 0.68 0.27 0.22
-   m_BackgroundClicked 0.9 0.68 0.27 0.4
-  }
- }
  {
-  FrameWidgetClass {
-   Slot ButtonWidgetSlot { HorizontalAlign 3 VerticalAlign 3 }
-   "Ignore Cursor" 1
+  ButtonWidgetClass {
+   Name "VoteBody"
+   Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 }
+   Color 1 1 1 0
+   components {
+    GC_AdminTableRowComponent {
+     m_fAnimationTime 0.05
+     m_bCanBeToggled 0
+     m_BackgroundDefault 0 0 0 0
+     m_BackgroundHovered 1 1 1 0.12
+     m_BackgroundSelected 0.9 0.68 0.27 0.15
+     m_BackgroundSelectedHovered 0.9 0.68 0.27 0.22
+     m_BackgroundClicked 0.9 0.68 0.27 0.4
+    }
+   }
    {
-    PanelWidgetClass { Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Color .02 .02 .02 .78 style full "Ignore Cursor" 1 }
     FrameWidgetClass {
-     Name "ThumbnailFrame"
-     Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 }
-     Clipping True
+     Slot ButtonWidgetSlot { HorizontalAlign 3 VerticalAlign 3 }
      "Ignore Cursor" 1
      {
-      ScaleWidgetClass {
+      PanelWidgetClass { Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Color .02 .02 .02 .78 style full "Ignore Cursor" 1 }
+      FrameWidgetClass {
+       Name "ThumbnailFrame"
        Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 }
-       "Scale Mode" "Scale to fill"
+       Clipping True
        "Ignore Cursor" 1
-       { ImageWidgetClass { Name "Thumbnail" Slot AlignableSlot { HorizontalAlign 1 VerticalAlign 1 } "Ignore Cursor" 1 } }
-      }
-      PanelWidgetClass { Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Color 0 0 0 .52 style full "Ignore Cursor" 1 }
-     }
-    }
-    PanelWidgetClass { Name "TableBackground" Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Color 0 0 0 0 style full "Ignore Cursor" 1 }
-    PanelWidgetClass { Name "TableFocus" Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Color 1 1 1 0.08 style full "Ignore Cursor" 1 }
-    TextWidgetClass {
-     Name "MissionName"
-     Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 14 OffsetTop 12 OffsetRight 138 OffsetBottom -93 }
-     "Font Size" 30 Wrap 1 "Ignore Cursor" 0
-     Tooltip GC_AdminCellTooltip { m_sPresetsConfig "{D271A640B8000100}Configs/UI/AdminTableTooltips.conf" m_sPresetTag "Cell" }
-    }
-    TextWidgetClass { Name "Votes" Slot FrameWidgetSlot { Anchor .77 .04 1 .18 OffsetLeft 0 OffsetTop 0 OffsetRight 14 OffsetBottom 0 } "Font Size" 23 "Horizontal Alignment" Right "Ignore Cursor" 1 }
-    TextWidgetClass { Name "History" Slot FrameWidgetSlot { Anchor 1 1 1 1 OffsetLeft -220 OffsetTop -58 OffsetRight 14 OffsetBottom 8 } "Font Size" 19 "Horizontal Alignment" Right "Vertical Alignment" Center Wrap 1 "Ignore Cursor" 1 }
-    ButtonWidgetClass : "{E37A21004D950005}UI/layouts/Lobby_PostmatchButton.layout" {
-     Name "DetailsButton"
-     Slot FrameWidgetSlot { Anchor 1 0 1 0 OffsetLeft -126 OffsetTop 43 OffsetRight 12 OffsetBottom -91 }
-    }
-    ScrollLayoutWidgetClass {
-     Name "DescriptionScroll"
-     Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 14 OffsetTop 100 OffsetRight 14 OffsetBottom 14 }
-     "Scrollbar Always Visible" 0
-     {
-      SizeLayoutWidgetClass {
-       Name "DescriptionSize"
-       Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 0 }
-       AllowHeightOverride 1
-       HeightOverride 64
        {
-        TextWidgetClass { Name "Description" Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 3 } "Font Size" 23 Wrap 1 "Ignore Cursor" 1 }
+        ScaleWidgetClass {
+         Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 }
+         "Scale Mode" "Scale to fill"
+         "Ignore Cursor" 1
+         { ImageWidgetClass { Name "Thumbnail" Slot AlignableSlot { HorizontalAlign 1 VerticalAlign 1 } "Ignore Cursor" 1 } }
+        }
+        PanelWidgetClass { Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Color 0 0 0 .52 style full "Ignore Cursor" 1 }
        }
       }
+      PanelWidgetClass { Name "TableBackground" Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Color 0 0 0 0 style full "Ignore Cursor" 1 }
+      PanelWidgetClass { Name "TableFocus" Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Color 1 1 1 0.08 style full "Ignore Cursor" 1 }
+      TextWidgetClass {
+       Name "MissionName"
+       Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 14 OffsetTop 12 OffsetRight 138 OffsetBottom -93 }
+       "Font Size" 30 Wrap 1 "Ignore Cursor" 0
+       Tooltip GC_AdminCellTooltip { m_sPresetsConfig "{D271A640B8000100}Configs/UI/AdminTableTooltips.conf" m_sPresetTag "Cell" }
+      }
+      TextWidgetClass { Name "Votes" Slot FrameWidgetSlot { Anchor .77 .04 1 .18 OffsetLeft 0 OffsetTop 0 OffsetRight 14 OffsetBottom 0 } "Font Size" 23 "Horizontal Alignment" Right "Ignore Cursor" 1 }
+      TextWidgetClass { Name "History" Slot FrameWidgetSlot { Anchor 1 1 1 1 OffsetLeft -220 OffsetTop -58 OffsetRight 14 OffsetBottom 8 } "Font Size" 19 "Horizontal Alignment" Right "Vertical Alignment" Center Wrap 1 "Ignore Cursor" 1 }
+      ScrollLayoutWidgetClass {
+       Name "DescriptionScroll"
+       Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 14 OffsetTop 100 OffsetRight 14 OffsetBottom 14 }
+       "Scrollbar Always Visible" 0
+       {
+        SizeLayoutWidgetClass {
+         Name "DescriptionSize"
+         Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 0 }
+         AllowHeightOverride 1
+         HeightOverride 64
+         {
+          TextWidgetClass { Name "Description" Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 3 } "Font Size" 23 Wrap 1 "Ignore Cursor" 1 }
+         }
+        }
+       }
+      }
+      HorizontalLayoutWidgetClass {
+       Name "Tags"
+       Slot FrameWidgetSlot { Anchor 0 1 1 1 OffsetLeft 14 OffsetTop -48 OffsetRight 222 OffsetBottom 12 }
+       Clipping True
+       "Ignore Cursor" 1
+      }
+      PanelWidgetClass { Name "SelectionEdge" Slot FrameWidgetSlot { Anchor 0 0 0 1 OffsetLeft 0 OffsetTop 0 OffsetRight -4 OffsetBottom 0 } Color .9 .68 .27 1 style full "Is Visible" 0 "Ignore Cursor" 1 }
      }
     }
-    HorizontalLayoutWidgetClass {
-     Name "Tags"
-     Slot FrameWidgetSlot { Anchor 0 1 1 1 OffsetLeft 14 OffsetTop -48 OffsetRight 222 OffsetBottom 12 }
-     Clipping True
-     "Ignore Cursor" 1
-    }
-    PanelWidgetClass { Name "SelectionEdge" Slot FrameWidgetSlot { Anchor 0 0 0 1 OffsetLeft 0 OffsetTop 0 OffsetRight -4 OffsetBottom 0 } Color .9 .68 .27 1 style full "Is Visible" 0 "Ignore Cursor" 1 }
    }
+  }
+  ButtonWidgetClass : "{E37A21004D950005}UI/layouts/Lobby_PostmatchButton.layout" {
+   Name "DetailsButton"
+   Slot FrameWidgetSlot { Anchor 1 0 1 0 OffsetLeft -126 OffsetTop 43 OffsetRight 12 OffsetBottom -91 }
   }
  }
 }
