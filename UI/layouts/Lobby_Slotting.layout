@@ -319,6 +319,22 @@ FrameWidgetClass {
      m_BackgroundDefault 1 1 1 0.08
     }
    }
+   {
+    SizeLayoutWidgetClass "{7C41F8A018B24C01}" {
+     Prefab "{7C41F8A018B24C01}"
+     {
+      OverlayWidgetClass "{7C41F8A018B24C02}" {
+       Prefab "{7C41F8A018B24C02}"
+       {
+        TextWidgetClass "{7C41F8A018B24C05}" {
+         Prefab "{7C41F8A018B24C05}"
+         "Horizontal Alignment" Center
+        }
+       }
+      }
+     }
+    }
+   }
   }
   FrameWidgetClass {
    Name "FirstVisitGuide"
