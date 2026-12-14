@@ -7,10 +7,30 @@ class GC_DiscordChatMessage : SCR_ChatMessage
 modded class SCR_ChatPanelManager
 {
 	//------------------------------------------------------------------------------------------------
-	void GC_ShowDiscordChat(string message)
+	void GC_ShowDiscordChat(string message, bool admin, string author)
 	{
-		if (GC_LobbyManager.GetManager() && !message.IsEmpty())
+		if (!GC_LobbyManager.GetManager() || message.IsEmpty())
+			return;
+
+		if (!admin)
+		{
 			OnNewMessage(new GC_DiscordChatMessage(message));
+			return;
+		}
+
+		// Use the same channel and row style as player Admin chat, without impersonating a game player.
+		if (!m_ChatEntity || author.IsEmpty())
+			return;
+
+		for (int i = 0; i < m_ChatEntity.GetChannelsCount(); i++)
+		{
+			BaseChatChannel channel = m_ChatEntity.GetChannel(i);
+			if (GC_LobbyAdminChatChannel.Cast(channel))
+			{
+				OnNewMessage(new SCR_ChatMessageGeneral(message, channel, -1, "[Admin] " + author + " (Discord)"));
+				return;
+			}
+		}
 	}
 }
 
@@ -35,25 +55,25 @@ modded class GC_LobbyPlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void GC_SendDiscordChat(string message, bool admin = false)
+	void GC_SendDiscordChat(string message, bool admin = false, string author = "")
 	{
 		if (!Replication.IsServer() || !GC_LobbyManager.GetManager())
 			return;
 
 		if ((admin && CanReceiveAdminChat()) || (!admin && GC_CanReceiveGlobal()))
-			Rpc(GC_RpcDoDiscordChat, message, admin);
+			Rpc(GC_RpcDoDiscordChat, message, admin, author);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
-	protected void GC_RpcDoDiscordChat(string message, bool admin)
+	protected void GC_RpcDoDiscordChat(string message, bool admin, string author)
 	{
 		if (GetGame().GetPlayerController() != this || !GC_LobbyManager.GetManager() || (!admin && !GC_CanReceiveGlobal()))
 			return;
 
 		SCR_ChatPanelManager panel = SCR_ChatPanelManager.GetInstance();
 		if (panel)
-			panel.GC_ShowDiscordChat(message);
+			panel.GC_ShowDiscordChat(message, admin, author);
 	}
 }
 
@@ -346,7 +366,7 @@ modded class GC_LobbyManager
 
 			if (player.CanReceiveAdminChat())
 			{
-				player.GC_SendDiscordChat("[Admin] " + line.name + ": " + line.text, true);
+				player.GC_SendDiscordChat(line.text, true, line.name);
 				sent++;
 			}
 		}
