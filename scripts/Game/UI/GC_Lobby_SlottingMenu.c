@@ -30,9 +30,55 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	protected GC_LobbyPlayerController m_VoiceController;
 	protected RichTextWidget m_wVoiceBindings;
 	protected int m_iBriefingSlotOnOpen = -1;
+	protected bool m_bJoinSelection;
+
+	//------------------------------------------------------------------------------------------------
+	//! Initial replication can restore a reservation or a live body before the player chooses.
+	void BeginJoinSelection()
+	{
+		m_bJoinSelection = true;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool IsJoinSelection()
+	{
+		return m_bJoinSelection;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void SelectRole(GC_Slot slot)
+	{
+		if (!slot || !m_VoiceController || !m_LobbyManager || m_LobbyManager != GC_LobbyManager.GetManager())
+			return;
+
+		// On arrival, clicking the restored role enters it instead of releasing it.
+		if (m_bJoinSelection && slot.GetPlayerId() == m_VoiceController.GetPlayerId())
+		{
+			if (m_LobbyManager.GetLobbyPhase() == SCR_EGameModeState.BRIEFING)
+			{
+				m_bJoinSelection = false;
+				m_iBriefingSlotOnOpen = -1;
+				QueueBriefingCheck();
+				return;
+			}
+			if (m_LobbyManager.GetLobbyPhase() == SCR_EGameModeState.GAME)
+			{
+				m_bJoinSelection = false;
+				// The slot's replicated entity reference may still be streaming in.
+				IEntity body = m_VoiceController.GetControlledEntity();
+				if (body && !body.FindComponent(GC_LobbySpectatorBodyComponent))
+					Close();
+				return;
+			}
+		}
+
+		m_bJoinSelection = false;
+		m_VoiceController.RequestLobbySlot(slot.GetID());
+	}
 
     override void OnMenuOpen()
     {
+		m_bJoinSelection = false;
         if (SCR_Global.IsEditMode())
             return;
 
@@ -421,7 +467,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	//------------------------------------------------------------------------------------------------
 	protected void CheckBriefingSlot()
 	{
-		if (!IsFocused() || !m_LobbyManager || m_LobbyManager != GC_LobbyManager.GetManager()
+		if (m_bJoinSelection || !IsFocused() || !m_LobbyManager || m_LobbyManager != GC_LobbyManager.GetManager()
 			|| m_LobbyManager.GetLobbyPhase() != SCR_EGameModeState.BRIEFING)
 			return;
 

@@ -2368,8 +2368,22 @@ class GC_LobbyPlayerController : SCR_PlayerController
 
 		// Possession has succeeded on authority. Return the owner to gameplay
 		// only in the active match; lobby and briefing remain browsable.
-		if (!remainsSpectator && mode.GetState() == SCR_EGameModeState.GAME)
-			GetGame().GetMenuManager().CloseMenuByPreset(ChimeraMenuPreset.GC_Lobby_SlottingMenu);
+		if (!remainsSpectator)
+			CloseRosterAfterPossession(mode);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void CloseRosterAfterPossession(GC_LobbyGameMode mode)
+	{
+		if (!mode || mode.GetState() != SCR_EGameModeState.GAME || GetGame().GetPlayerController() != this)
+			return;
+
+		MenuManager menus = GetGame().GetMenuManager();
+		if (!menus)
+			return;
+		GC_Lobby_SlottingMenu roster = GC_Lobby_SlottingMenu.Cast(menus.FindMenuByPreset(ChimeraMenuPreset.GC_Lobby_SlottingMenu));
+		if (roster && !roster.IsJoinSelection())
+			roster.Close();
 	}
 
 	override void OnControlledEntityChanged(IEntity from, IEntity to)
@@ -2409,6 +2423,8 @@ class GC_LobbyPlayerController : SCR_PlayerController
 
 		BindLobbyVoiceActivity(to);
 		UpdateLocalLifeStateAudio();
+		if (to && !to.FindComponent(GC_LobbySpectatorBodyComponent))
+			CloseRosterAfterPossession(GC_LobbyGameMode.GetGameMode());
 
 		AttachEditorManager();
 		ReconcileSpectatorPresentation();
@@ -2815,6 +2831,11 @@ class GC_LobbyPlayerController : SCR_PlayerController
 
 		MenuManager menuManager = GetGame().GetMenuManager();
 		if (!menuManager)
+			return;
+
+		// Game navigation restores the spectator HUD once the roster is closed.
+		GC_Lobby_SlottingMenu roster = GC_Lobby_SlottingMenu.Cast(menuManager.FindMenuByPreset(ChimeraMenuPreset.GC_Lobby_SlottingMenu));
+		if (roster && roster.IsJoinSelection())
 			return;
 
 		m_SpectatorMenu = menuManager.OpenMenu(ChimeraMenuPreset.GC_Lobby_SpectatorMenu, 0, true);

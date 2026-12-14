@@ -339,8 +339,11 @@ class GC_LobbyGameMode : SCR_BaseGameMode
 		}
 
 		SCR_EGameModeState phase = GetState();
-		if (m_eLastPresentedPhase == -1)
+		bool joining = m_eLastPresentedPhase == -1;
+		if (joining)
 			PrintFormat("GC | Phase | local presentation ready: state=%1", GC_LobbyManager.GetPhaseName(phase));
+		else if (m_eLastPresentedPhase == phase)
+			return;
 		else if ((m_eLastPresentedPhase == SCR_EGameModeState.PREGAME && phase == SCR_EGameModeState.SLOTTING)
 			|| (m_eLastPresentedPhase == SCR_EGameModeState.SLOTTING && phase == SCR_EGameModeState.BRIEFING))
 		{
@@ -349,8 +352,9 @@ class GC_LobbyGameMode : SCR_BaseGameMode
 		}
 		m_eLastPresentedPhase = phase;
 
-		bool showSlotting = phase == SCR_EGameModeState.SLOTTING;
-		if (phase == SCR_EGameModeState.BRIEFING)
+		bool joinRoster = joining && (phase == SCR_EGameModeState.BRIEFING || phase == SCR_EGameModeState.GAME);
+		bool showSlotting = phase == SCR_EGameModeState.SLOTTING || joinRoster;
+		if (phase == SCR_EGameModeState.BRIEFING && !joining)
 		{
 			GC_LobbyManager lobbyManager = GC_LobbyManager.Cast(FindComponent(GC_LobbyManager));
 			showSlotting = !lobbyManager || !lobbyManager.GetBriefingSlot(localController.GetPlayerId());
@@ -377,8 +381,12 @@ class GC_LobbyGameMode : SCR_BaseGameMode
 			menuManager.OpenMenu(ChimeraMenuPreset.GC_Lobby_PreviewMenu, 0, true);
 		else if (showSlotting)
 		{
-			if (!menuManager.FindMenuByPreset(ChimeraMenuPreset.GC_Lobby_SlottingMenu))
-				menuManager.OpenMenu(ChimeraMenuPreset.GC_Lobby_SlottingMenu, 0, true);
+			MenuBase roster = menuManager.FindMenuByPreset(ChimeraMenuPreset.GC_Lobby_SlottingMenu);
+			if (!roster)
+				roster = menuManager.OpenMenu(ChimeraMenuPreset.GC_Lobby_SlottingMenu, 0, true);
+			GC_Lobby_SlottingMenu slotting = GC_Lobby_SlottingMenu.Cast(roster);
+			if (slotting && joinRoster)
+				slotting.BeginJoinSelection();
 		}
 		else if (phase == SCR_EGameModeState.POSTGAME)
 		{

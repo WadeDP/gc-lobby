@@ -56,7 +56,11 @@ class GC_SlotButtonComponent : SCR_ButtonBaseComponent
 			return true;
 
 		PlaySound(SCR_SoundEvent.CLICK);
-		playerController.RequestLobbySlot(m_Slot.GetID());
+		GC_Lobby_SlottingMenu roster = GC_Lobby_SlottingMenu.Cast(GetGame().GetMenuManager().GetTopMenu());
+		if (roster)
+			roster.SelectRole(m_Slot);
+		else
+			playerController.RequestLobbySlot(m_Slot.GetID());
 
 		// A mouse click may transfer focus and emit a transient leave. Keep the
 		// slot visibly hovered while that input sequence settles.
