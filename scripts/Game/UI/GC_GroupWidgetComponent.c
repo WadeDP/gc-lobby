@@ -43,6 +43,7 @@ class GC_GroupWidgetComponent : SCR_ScriptedWidgetComponent
 	protected GC_GroupHeaderContextComponent m_GroupHeaderContext;
 	protected GC_LobbyManager m_LobbyManager;
 	protected SCR_AIGroup m_Group;
+	protected GC_Slot m_PreviewedSlot;
 	protected ref array<Widget> m_aSlotWidgets = {};
 
 	//------------------------------------------------------------------------------------------------
@@ -97,8 +98,12 @@ class GC_GroupWidgetComponent : SCR_ScriptedWidgetComponent
 
 	//------------------------------------------------------------------------------------------------
 	//! Binds this presentation to one authoritative base-game group.
-	void SetGroup(SCR_AIGroup group)
+	void SetGroup(SCR_AIGroup group, GC_Slot previewedSlot = null)
 	{
+		m_PreviewedSlot = null;
+		if (previewedSlot && previewedSlot.GetGroup() == group)
+			m_PreviewedSlot = previewedSlot;
+
 		if (m_Group == group)
 		{
 			Refresh();
@@ -127,7 +132,7 @@ class GC_GroupWidgetComponent : SCR_ScriptedWidgetComponent
 		bool wasCollapsed = IsCollapsed();
 		if (collapsed && !IsCollapsed())
 		{
-			// Hidden rows must not retain keyboard focus or a loadout hover preview.
+			// Cancel focus and pending hovers while keeping the displayed preview.
 			WorkspaceWidget workspace = GetGame().GetWorkspace();
 			Widget focusedWidget = workspace.GetFocusedWidget();
 			while (focusedWidget)
@@ -161,6 +166,24 @@ class GC_GroupWidgetComponent : SCR_ScriptedWidgetComponent
 		return m_Group;
 	}
 
+	//------------------------------------------------------------------------------------------------
+	void SetPreviewedSlot(GC_Slot slot)
+	{
+		if (slot && slot.GetGroup() != m_Group)
+			slot = null;
+		if (m_PreviewedSlot == slot)
+			return;
+
+		m_PreviewedSlot = slot;
+		foreach (Widget row : m_aSlotWidgets)
+		{
+			GC_SlotButtonComponent button = GC_SlotButtonComponent.Cast(row.FindHandler(GC_SlotButtonComponent));
+			if (button)
+				button.SetPreviewed(slot && button.GetSlot() == slot);
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
 	//! Rebuilds slot rows from the lobby manager's derived slot index.
 	void Refresh()
 	{
@@ -190,6 +213,7 @@ class GC_GroupWidgetComponent : SCR_ScriptedWidgetComponent
 					slotButton.m_OnSlotHovered.Insert(OnSlotHovered);
 					slotButton.m_OnSlotHoverEnded.Insert(OnSlotHoverEnded);
 					slotButton.SetSlot(slot);
+					slotButton.SetPreviewed(slot == m_PreviewedSlot);
 				}
 
 				m_aSlotWidgets.Insert(slotWidget);
