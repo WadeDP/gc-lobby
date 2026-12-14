@@ -212,7 +212,7 @@ to 15 seconds and accepts 1–120 seconds. These settings cover game-server
 requests only. Bearer authentication, JSON schemas, retry policies and the
 external launch worker's own API remain unchanged.
 
-## First visit tips
+## Tutorial playtime
 
 The game server checks each authenticated connection with the website using
 the existing game-control key. It sends a fresh `visitId` UUID and the capture
@@ -221,12 +221,16 @@ Only HTTP 200 with `firstVisit: true` and the matching `visitId` triggers an
 empty notification to that player's client. Clients never make this request
 or receive the key, URL, visit record or response.
 
-The website needs migration 045, the correct `Ingest:ServerId` and retained
-history from a completed mission with players. Earlier visits absent from
-that history cannot be detected retroactively. A missing configuration,
-unknown baseline or unavailable website leaves slot selection unchanged.
+The website's `045_tutorial_playtime.sql` release uses `firstVisit` to mean
+the player has less than 15 minutes of recorded playtime on the configured
+`Ingest:ServerId`. It counts retained mission stats for that Reforger identity,
+including the latest available stats from the current mission. Deleted sessions
+are excluded. Upload delays can cause an extra prompt. Skipping or leaving
+doesn't prevent the welcome from appearing again on the next connection.
+At 900 seconds or more the welcome stops. The website needs a completed,
+fully captured mission with players as a baseline. Missing configuration,
+unknown history or an unavailable website leaves slot selection unchanged.
 
-The first connection counts even if the player leaves before the lobby opens.
 The welcome explains one-life play and Admin chat. Its Discord button opens
 the public invite from GC Core's pause menu only when the player selects it.
 The welcome can appear over any screen, including Preview. It waits for
