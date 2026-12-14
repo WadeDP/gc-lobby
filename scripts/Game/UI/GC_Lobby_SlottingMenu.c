@@ -24,6 +24,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
     protected GC_LobbyCharacterPreviewHelper m_CharacterWidgetHelper;
     protected IEntity m_PreviewEntity;
 	protected GC_Slot m_InspectedSlot;
+	protected GC_Slot m_PreviewedSlot;
 	protected GC_Slot m_PendingHoveredSlot;
 	protected bool m_bWasManipulatingPreview;
 	protected ref GC_LobbyMenuChat m_MenuChat;
@@ -210,6 +211,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 		}
 
         m_PreviewEntity = null;
+		m_PreviewedSlot = null;
 		m_InspectedSlot = null;
 		m_PendingHoveredSlot = null;
 		m_bWasManipulatingPreview = false;
@@ -490,7 +492,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 
 			groupWidget.m_OnSlotHovered.Insert(OnSlotHovered);
 			groupWidget.m_OnSlotHoverEnded.Insert(OnSlotHoverEnded);
-            groupWidget.SetGroup(group);
+			groupWidget.SetGroup(group, m_PreviewedSlot);
 			groupWidget.SetCollapsed(m_aCollapsedGroups.Contains(group));
 			groupWidget.m_OnCollapseChanged.Insert(UpdateSlotViewToggle);
             m_aGroupCards.Insert(groupCard);
@@ -701,20 +703,17 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 		if (!slot)
 			return;
 
-		ShowPrefabPreview(slot.GetResolvedPrefab());
-	}
-
-	protected void ShowPrefabPreview(ResourceName prefab)
-	{
 		if (!m_PreviewManager || !m_wPlayerRender)
 			return;
 
+		ResourceName prefab = slot.GetResolvedPrefab();
 		if (prefab == string.Empty)
 		{
 			HideLoadoutPreview();
 			return;
 		}
 
+		SetPreviewedSlot(slot);
 		ResetPreviewState();
 		CenterPlayerPreview();
 		m_wPlayerRender.SetVisible(true);
@@ -733,8 +732,25 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 		EnsurePreviewHelper();
 	}
 
+	//------------------------------------------------------------------------------------------------
+	protected void SetPreviewedSlot(GC_Slot slot)
+	{
+		if (m_PreviewedSlot == slot)
+			return;
+
+		m_PreviewedSlot = slot;
+		foreach (Widget card : m_aGroupCards)
+		{
+			GC_GroupWidgetComponent group = GC_GroupWidgetComponent.Cast(card.FindHandler(GC_GroupWidgetComponent));
+			if (group)
+				group.SetPreviewedSlot(slot);
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void HideLoadoutPreview()
 	{
+		SetPreviewedSlot(null);
 		ResetPreviewState();
 		if (m_InventoryPreview)
 			m_InventoryPreview.ResetPreview();

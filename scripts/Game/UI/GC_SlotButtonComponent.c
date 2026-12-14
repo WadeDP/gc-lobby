@@ -5,9 +5,8 @@ class GC_SlotButtonComponent : SCR_ButtonBaseComponent
 
 	protected GC_Slot m_Slot;
 	protected bool m_bSlotInteractable = true;
-	protected bool m_bSlotHovered;
+	protected bool m_bPreviewed;
 	protected bool m_bSlotFocused;
-	protected bool m_bClickHoverGrace;
 	protected ResourceName m_RoleInfoPrefab;
 	protected ref SCR_UIInfo m_RoleInfo;
 
@@ -28,8 +27,6 @@ class GC_SlotButtonComponent : SCR_ButtonBaseComponent
 
 	override void HandlerDeattached(Widget w)
 	{
-		CancelClickHoverGrace();
-
 		if (m_Slot)
 			m_OnSlotHoverEnded.Invoke(m_Slot);
 
@@ -58,14 +55,6 @@ class GC_SlotButtonComponent : SCR_ButtonBaseComponent
 		PlaySound(SCR_SoundEvent.CLICK);
 		playerController.RequestLobbySlot(m_Slot.GetID());
 
-		// A mouse click may transfer focus and emit a transient leave. Keep the
-		// slot visibly hovered while that input sequence settles.
-		CancelClickHoverGrace();
-		m_bSlotHovered = true;
-		UpdateSlotVisuals();
-		m_bClickHoverGrace = true;
-		GetGame().GetCallqueue().CallLater(EndClickHoverGrace, 1);
-
 		// The slot owns its click behavior. Consuming the event here avoids the
 		// base button's temporary clicked-color transition while the server
 		// processes the slot request.
@@ -74,45 +63,32 @@ class GC_SlotButtonComponent : SCR_ButtonBaseComponent
 
 	override bool OnMouseEnter(Widget w, int x, int y)
 	{
-		CancelClickHoverGrace();
-
 		if (m_Slot)
 			m_OnSlotHovered.Invoke(m_Slot);
 
 		if (!CanInteract())
 			return true;
 
-		m_bSlotHovered = true;
 		PlaySound(SCR_SoundEvent.SOUND_FE_BUTTON_HOVER);
-		UpdateSlotVisuals();
 		return true;
 	}
 
 	override bool OnMouseLeave(Widget w, Widget enterW, int x, int y)
 	{
-		// A click can emit a leave during the same input sequence even though
-		// the pointer never left the slot. Ignore only that one-frame event.
-		if (m_bClickHoverGrace)
-			return true;
-
 		if (m_Slot)
 			m_OnSlotHoverEnded.Invoke(m_Slot);
-
-		m_bSlotHovered = false;
-		UpdateSlotVisuals();
 
 		return true;
 	}
 
-	protected void EndClickHoverGrace()
+	//------------------------------------------------------------------------------------------------
+	void SetPreviewed(bool previewed)
 	{
-		m_bClickHoverGrace = false;
-	}
+		if (m_bPreviewed == previewed)
+			return;
 
-	protected void CancelClickHoverGrace()
-	{
-		GetGame().GetCallqueue().Remove(EndClickHoverGrace);
-		m_bClickHoverGrace = false;
+		m_bPreviewed = previewed;
+		UpdateSlotVisuals();
 	}
 
 	override bool OnFocus(Widget w, int x, int y)
@@ -155,8 +131,6 @@ class GC_SlotButtonComponent : SCR_ButtonBaseComponent
 	void SetSlotInteractable(bool interactable)
 	{
 		m_bSlotInteractable = interactable;
-		if (!interactable)
-			m_bSlotHovered = false;
 
 		UpdateSlotVisuals();
 	}
@@ -193,10 +167,12 @@ class GC_SlotButtonComponent : SCR_ButtonBaseComponent
 		ImageWidget background = ImageWidget.Cast(m_wRoot.FindAnyWidget("Background"));
 		if (background)
 		{
-			if (!CanInteract())
-				background.SetColor(GC_LobbyPalette.Surface(100));
-			else if (m_bSlotHovered || m_bSlotFocused)
+			if (m_bPreviewed)
 				background.SetColor(GC_LobbyPalette.Selection());
+			else if (!CanInteract())
+				background.SetColor(GC_LobbyPalette.Surface(100));
+			else if (m_bSlotFocused)
+				background.SetColor(GC_LobbyPalette.Text(45));
 			else
 				background.SetColor(GC_LobbyPalette.Surface(140));
 		}
