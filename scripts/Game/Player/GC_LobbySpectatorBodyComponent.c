@@ -12,19 +12,16 @@ class GC_LobbySpectatorBodyComponent : ScriptComponent
 	protected int m_iVoiceSignal = -1;
 	protected float m_fPreviousVoiceSignal;
 	protected static const float LOWERED_VOICE_MARKER = 2;
+	protected static const float SPECTATOR_VOICE_MARKER = 3;
 
 	//------------------------------------------------------------------------------------------------
 	//! Native VoN copies only a fixed set of sender signals into each stream. These
-	//! invisible bodies never enter vehicles. Only our receive graph interprets 2.
+	//! invisible bodies never enter vehicles. The receive graph bypasses radio
+	//! processing for both normal (3) and lowered (2) spectator speech.
 	void SetLobbyVoiceLowered(bool lowered)
 	{
-		if (!lowered)
-		{
-			RestoreVoiceSignal();
-			return;
-		}
 		SignalsManagerComponent signals = SignalsManagerComponent.Cast(GetOwner().FindComponent(SignalsManagerComponent));
-		if (!signals)
+		if (!signals || !GC_LobbyManager.GetManager())
 			return;
 		if (m_iVoiceSignal < 0)
 		{
@@ -33,9 +30,14 @@ class GC_LobbySpectatorBodyComponent : ScriptComponent
 				return;
 			m_fPreviousVoiceSignal = signals.GetSignalValue(m_iVoiceSignal);
 		}
-		signals.SetSignalValue(m_iVoiceSignal, LOWERED_VOICE_MARKER);
-		GetGame().GetCallqueue().Remove(RestoreVoiceSignal);
-		GetGame().GetCallqueue().CallLater(RestoreVoiceSignal, 250);
+		GetGame().GetCallqueue().Remove(SetLobbyVoiceLowered);
+		if (lowered)
+		{
+			signals.SetSignalValue(m_iVoiceSignal, LOWERED_VOICE_MARKER);
+			GetGame().GetCallqueue().CallLater(SetLobbyVoiceLowered, 250, false, false);
+		}
+		else
+			signals.SetSignalValue(m_iVoiceSignal, SPECTATOR_VOICE_MARKER);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -43,9 +45,9 @@ class GC_LobbySpectatorBodyComponent : ScriptComponent
 	{
 		if (m_iVoiceSignal < 0)
 			return;
-		GetGame().GetCallqueue().Remove(RestoreVoiceSignal);
+		GetGame().GetCallqueue().Remove(SetLobbyVoiceLowered);
 		SignalsManagerComponent signals = SignalsManagerComponent.Cast(GetOwner().FindComponent(SignalsManagerComponent));
-		if (signals && signals.GetSignalValue(m_iVoiceSignal) == LOWERED_VOICE_MARKER)
+		if (signals && (signals.GetSignalValue(m_iVoiceSignal) == LOWERED_VOICE_MARKER || signals.GetSignalValue(m_iVoiceSignal) == SPECTATOR_VOICE_MARKER))
 			signals.SetSignalValue(m_iVoiceSignal, m_fPreviousVoiceSignal);
 		m_iVoiceSignal = -1;
 	}
@@ -72,6 +74,7 @@ class GC_LobbySpectatorBodyComponent : ScriptComponent
 			return;
 		// Replicated character initialization restores visibility after EOnInit.
 		// The call queue also runs for remote proxies without frame callbacks.
+		SetLobbyVoiceLowered(false);
 		GetOwner().ClearFlags(EntityFlags.VISIBLE, true);
 		// Keep native storage and radio processing, but never expose an equipment
 		// inventory or drive this invisible body with ordinary character controls.

@@ -14,6 +14,7 @@ modded class GC_LobbyPlayerController
 	void GC_StopSpectatorBodyFollow()
 	{
 		GetGame().GetCallqueue().Remove(GC_UpdateSpectatorBodyPosition);
+		GC_LobbyPlayerController.Cast(this).GC_CancelSpectatorPlayerJump();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -22,15 +23,23 @@ modded class GC_LobbyPlayerController
 		IEntity body = GetControlledEntity();
 		if (!GC_LobbyPlayerController.Cast(this).GC_CanJumpSpectatorCamera() || !body || !body.FindComponent(GC_LobbySpectatorBodyComponent))
 			return;
+		int teammate;
+		if (GC_LobbyManager.GetManager().SpectatesTeammatesOnly())
+			teammate = GC_LobbyPlayerController.Cast(this).GC_UpdateTeammateCamera();
 		vector position = m_SpectatorCamera.GetOrigin();
-		if (vector.DistanceSq(body.GetOrigin(), position) <= 4)
+		if (teammate > 0 && m_SpectatorCamera.GetTarget())
+			position = m_SpectatorCamera.GetTarget().GetOrigin() + "0 1.6 0";
+		// During streaming the camera stays at the casualty. Ask the server to
+		// bring the listener to the requested teammate even if the camera is still.
+		bool streaming = teammate > 0 && !m_SpectatorCamera.GetTarget();
+		if (!streaming && vector.DistanceSq(body.GetOrigin(), position) <= 4)
 			return;
-		Rpc(GC_RpcAskSpectatorBodyPosition, Replication.FindItemId(body), position);
+		Rpc(GC_RpcAskSpectatorBodyPosition, Replication.FindItemId(body), position, teammate);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	[RplRpc(RplChannel.Unreliable, RplRcver.Server)]
-	protected void GC_RpcAskSpectatorBodyPosition(RplId bodyId, vector position)
+	protected void GC_RpcAskSpectatorBodyPosition(RplId bodyId, vector position, int teammate)
 	{
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
 		IEntity body = GetControlledEntity();
@@ -43,6 +52,18 @@ modded class GC_LobbyPlayerController
 		SCR_EGameModeState phase = manager.GetLobbyPhase();
 		if (phase != SCR_EGameModeState.GAME && phase != SCR_EGameModeState.BRIEFING)
 			return;
+		if (manager.SpectatesTeammatesOnly())
+		{
+			if (teammate > 0)
+			{
+				IEntity target = manager.GetSpectatorTarget(GetPlayerId(), teammate);
+				if (!target)
+					return;
+				position = target.GetOrigin() + "0 1.6 0";
+			}
+			else
+				position = GetSpectatorBodyPosition(manager);
+		}
 		if (!SCR_Global.IsPositionWithinTerrainBounds(position))
 			return;
 		float now = GetGame().GetWorld().GetWorldTime();

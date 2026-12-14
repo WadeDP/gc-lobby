@@ -123,6 +123,20 @@ class GC_SpectatorManualCamera : SCR_ManualCamera
 		if (!IsEligibleTarget(target) || !FindCameraComponent(SCR_AttachManualCameraComponent))
 			return false;
 
+		if (IsTeamView())
+			return TrySetMode(GC_ESpectatorCameraMode.FOLLOW, target);
+
+		vector cameraTransform[4];
+		if (!GetFollowTransform(target, cameraTransform))
+			return false;
+		SetFreeMode();
+		SetTransform(cameraTransform);
+		return TrySetMode(GC_ESpectatorCameraMode.FOLLOW, target);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected bool GetFollowTransform(IEntity target, out vector cameraTransform[4])
+	{
 		vector targetTransform[4];
 		target.GetWorldTransform(targetTransform);
 		vector backward = -targetTransform[2];
@@ -147,13 +161,51 @@ class GC_SpectatorManualCamera : SCR_ManualCamera
 		if (fraction * offset.Length() < 0.5)
 			return false;
 
-		vector cameraTransform[4];
 		vector position = focus + offset * fraction;
 		Math3D.AnglesToMatrix((focus - position).VectorToAngles(), cameraTransform);
 		cameraTransform[3] = position;
-		SetFreeMode();
-		SetTransform(cameraTransform);
-		return TrySetMode(GC_ESpectatorCameraMode.FOLLOW, target);
+		return true;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool IsTeamView()
+	{
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		return manager && manager.SpectatesTeammatesOnly();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected vector m_aBodyView[4];
+	protected SCR_RotateManualCameraComponent m_BodyLook;
+	protected bool m_bNetworkViewApplied;
+
+	void SetBodyView(vector transform[4])
+	{
+		Math3D.MatrixCopy(transform, m_aBodyView);
+		m_BodyLook = SCR_RotateManualCameraComponent.Cast(FindCameraComponent(SCR_RotateManualCameraComponent));
+		SetTransform(m_aBodyView);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void SetBodyPosition(vector position)
+	{
+		m_aBodyView[3] = position;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Only run stock yaw/pitch input. No movement, zoom, orbit, or teleport components.
+	protected void UpdateBodyView(float timeSlice)
+	{
+		InputManager input = GetGame().GetInputManager();
+		if (m_BodyLook && IsInputEnabled() && GC_Lobby_SpectatorMenu.Cast(GetGame().GetMenuManager().GetTopMenu())
+			&& (!input.IsUsingMouseAndKeyboard() || input.GetActionValue("ManualCameraRotate") > 0))
+		{
+			SCR_ManualCameraParam param = new SCR_ManualCameraParam(m_aBodyView, timeSlice, GetWorld(), GetVerticalFOV(), true, vector.Zero, EManualCameraFlag.ROTATE);
+			m_BodyLook.EOnCameraFrame(param);
+			param.ProcessTransform();
+			Math3D.MatrixCopy(param.transform, m_aBodyView);
+		}
+		SetTransform(m_aBodyView);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -161,6 +213,8 @@ class GC_SpectatorManualCamera : SCR_ManualCamera
 	{
 		if (mode == GC_ESpectatorCameraMode.FREE)
 		{
+			if (IsTeamView())
+				return false;
 			SetFreeMode();
 			return true;
 		}
@@ -186,7 +240,7 @@ class GC_SpectatorManualCamera : SCR_ManualCamera
 		// Follow uses the inherited manual-camera attachment pipeline. It keeps the
 		// camera's current world orientation and offset, then applies movement in the
 		// target-relative space without treating manual input as a detach request.
-		if (mode == GC_ESpectatorCameraMode.FOLLOW)
+		if (mode == GC_ESpectatorCameraMode.FOLLOW && !IsTeamView())
 		{
 			if (m_MovementInertia)
 				m_MovementInertia.SetEnabled(m_bMovementInertiaWasEnabled);
@@ -292,6 +346,7 @@ class GC_SpectatorManualCamera : SCR_ManualCamera
 			localController.RequestNetworkCameraStream(m_iTargetPlayerId);
 		}
 
+		m_bNetworkViewApplied = false;
 		UpdateAttachedTransform(0);
 		if (m_eMode != mode || m_Target != target)
 			return false;
@@ -311,6 +366,8 @@ class GC_SpectatorManualCamera : SCR_ManualCamera
 			attachComponent.Detach();
 
 		m_eMode = GC_ESpectatorCameraMode.FREE;
+		if (IsTeamView())
+			SetTransform(m_aBodyView);
 		m_Target = null;
 		m_iTargetPlayerId = -1;
 		m_iManualInputReleaseFrames = 0;
@@ -328,6 +385,8 @@ class GC_SpectatorManualCamera : SCR_ManualCamera
 	//! teleport component inherited from ManualCameraBase.
 	bool TeleportToWorldPosition(vector position, bool forceDefaultDistance = false)
 	{
+		if (IsTeamView())
+			return false;
 		SCR_TeleportToCursorManualCameraComponent teleportComponent = SCR_TeleportToCursorManualCameraComponent.Cast(FindCameraComponent(SCR_TeleportToCursorManualCameraComponent));
 		if (!teleportComponent)
 			return false;
@@ -340,7 +399,7 @@ class GC_SpectatorManualCamera : SCR_ManualCamera
 	//! roll while retaining the spectator's current horizontal heading.
 	bool TeleportToEntityEye(IEntity target)
 	{
-		if (!IsEligibleTarget(target))
+		if (IsTeamView() || !IsEligibleTarget(target))
 			return false;
 
 		Animation animation = target.GetAnimation();
@@ -552,11 +611,19 @@ class GC_SpectatorManualCamera : SCR_ManualCamera
 
 	override protected void EOnPostFrame(IEntity owner, float timeSlice)
 	{
-		super.EOnPostFrame(owner, timeSlice);
+		// Restricted views never run the native fly, attach or cursor-teleport stack,
+		// including the frames between losing a target and streaming its replacement.
+		bool locked = IsTeamView();
+		if (!locked)
+			super.EOnPostFrame(owner, timeSlice);
 		UpdateSpectatorNightMode();
 
 		if (m_eMode == GC_ESpectatorCameraMode.FREE)
+		{
+			if (locked)
+				UpdateBodyView(timeSlice);
 			return;
+		}
 
 		if (!IsEligibleTarget(m_Target))
 		{
@@ -568,6 +635,12 @@ class GC_SpectatorManualCamera : SCR_ManualCamera
 		if (m_iTargetPlayerId > 0 && (!playerManager || playerManager.GetPlayerControlledEntity(m_iTargetPlayerId) != m_Target))
 		{
 			SetFreeMode();
+			return;
+		}
+
+		if (locked)
+		{
+			UpdateAttachedTransform(timeSlice);
 			return;
 		}
 
@@ -638,9 +711,24 @@ class GC_SpectatorManualCamera : SCR_ManualCamera
 
 	protected void UpdateAttachedTransform(float timeSlice)
 	{
+		if (m_eMode == GC_ESpectatorCameraMode.FOLLOW)
+		{
+			vector thirdPerson[4];
+			if (GetFollowTransform(m_Target, thirdPerson))
+			{
+				SetTransform(thirdPerson);
+				return;
+			}
+			// In tight spaces use the shoulder pose instead of clipping through walls.
+		}
+
 		if (m_eMode == GC_ESpectatorCameraMode.NETWORK)
 		{
 			UpdateNetworkTransform(timeSlice);
+			// A sample can arrive before its view is usable. Do not ride the target's
+			// parent transform until the first valid network frame is actually applied.
+			if (!m_bNetworkViewApplied && IsTeamView())
+				SetWorldTransform(m_aBodyView);
 			return;
 		}
 
@@ -841,6 +929,7 @@ class GC_SpectatorManualCamera : SCR_ManualCamera
 		// Commit this frame's view before the optic reads it. The manual camera's
 		// component update ran before this network presentation update.
 		ApplyTransform(timeSlice);
+		m_bNetworkViewApplied = true;
 		GetWorldCameraTransform(m_aNetworkLastWorldView);
 
 		if (m_MirrorPIPSights && m_MirrorPIPSights.IsPIPEnabled())
@@ -1319,6 +1408,13 @@ class GC_SpectatorManualCamera : SCR_ManualCamera
 		if (!SCR_ChimeraCharacter.Cast(target) || target.FindComponent(GC_LobbySpectatorBodyComponent))
 			return false;
 
+		if (IsTeamView())
+		{
+			PlayerController viewer = GetGame().GetPlayerController();
+			int id = GetGame().GetPlayerManager().GetPlayerIdFromControlledEntity(target);
+			return viewer && id > 0 && GC_LobbyManager.GetManager().GetSpectatorTarget(viewer.GetPlayerId(), id) == target;
+		}
+
 		SCR_CharacterControllerComponent characterController = SCR_CharacterControllerComponent.Cast(target.FindComponent(SCR_CharacterControllerComponent));
 		if (!characterController || characterController.IsDead())
 			return false;
@@ -1368,14 +1464,29 @@ class GC_SpectatorCameraContextAction : GC_ContextMenuAction
 			return;
 
 		IEntity target = ResolveEligibleTarget(context);
-		if (target)
-			m_Camera.TrySetMode(m_eMode, target);
+		if (target && m_Camera.TrySetMode(m_eMode, target))
+		{
+			GC_LobbyPlayerController viewer = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+			if (viewer)
+			{
+				viewer.GC_CancelSpectatorPlayerJump();
+				viewer.GC_SelectSpectatorPlayer(GC_LobbyPlayerController.GC_GetSpectatorEntityPlayer(target));
+			}
+		}
 	}
 
 	protected IEntity ResolveEligibleTarget(GC_ContextMenuContext context)
 	{
-		if (!context)
+		if (!context || !m_Camera)
 			return null;
+
+		if (m_Camera.IsTeamView())
+		{
+			PlayerController viewer = GetGame().GetPlayerController();
+			if (!viewer || context.GetTargetType() != GC_EContextTargetType.PLAYER)
+				return null;
+			return GC_LobbyManager.GetManager().GetSpectatorTarget(viewer.GetPlayerId(), context.GetPlayerId());
+		}
 
 		if (m_eMode == GC_ESpectatorCameraMode.NETWORK && context.GetTargetType() != GC_EContextTargetType.PLAYER)
 			return null;

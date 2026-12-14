@@ -35,6 +35,7 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	protected GC_SpectatorManualCamera m_SpectatorCamera;
 	protected bool m_bLastCharacterViewValid;
 	protected vector m_vLastCharacterEyePosition;
+	protected vector m_vSpectatorBodyPosition;
 	protected vector m_vLastCharacterViewDirection;
 	protected ref GC_SpectatorCameraContextAction m_ShoulderCameraAction;
 	protected ref GC_SpectatorCameraContextAction m_FollowCameraAction;
@@ -1978,7 +1979,9 @@ class GC_LobbyPlayerController : SCR_PlayerController
 			return;
 
 		StopServerNetworkCameraStream();
-		if (targetPlayerId <= 0 || m_eLobbyPlayerState != GC_ELobbyPlayerState.SPECTATOR)
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (targetPlayerId <= 0 || m_eLobbyPlayerState != GC_ELobbyPlayerState.SPECTATOR
+			|| !manager || !manager.CanSpectatePlayer(GetPlayerId(), targetPlayerId))
 			return;
 
 		PlayerManager playerManager = GetGame().GetPlayerManager();
@@ -2169,13 +2172,17 @@ class GC_LobbyPlayerController : SCR_PlayerController
 
 		// The authority owns subscriptions. Upload one owner sample, then publish
 		// only to controllers that still observe this player as spectators.
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (!manager)
+			return;
 		foreach (int spectatorPlayerId : m_aNetworkCameraSpectators)
 		{
 			GC_LobbyPlayerController spectatorController = GC_LobbyPlayerController.Cast(playerManager.GetPlayerController(spectatorPlayerId));
 			if (!spectatorController || spectatorController.m_iServerNetworkCameraTargetPlayerId != GetPlayerId() || spectatorController.GetLobbyPlayerState() != GC_ELobbyPlayerState.SPECTATOR)
 				continue;
 
-			spectatorController.ServerSendNetworkCameraTransform(GetPlayerId(), characterId, sample);
+			if (manager.CanSpectatePlayer(spectatorPlayerId, GetPlayerId()))
+				spectatorController.ServerSendNetworkCameraTransform(GetPlayerId(), characterId, sample);
 		}
 	}
 
@@ -2312,6 +2319,9 @@ class GC_LobbyPlayerController : SCR_PlayerController
 			return;
 		}
 
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (!manager || manager.SpectatesTeammatesOnly())
+			return;
 		string data = GC_KilledFromSnapshot.Serialize(snapshot);
 		if (data.IsEmpty())
 			return;
@@ -2464,7 +2474,12 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		// A new character starts a new life; null and spectator transfers retain
 		// the previous view until spectator activation succeeds, in either RPC order.
 		if (to && !to.FindComponent(GC_LobbySpectatorBodyComponent))
+		{
 			m_bLastCharacterViewValid = false;
+			m_vSpectatorBodyPosition = vector.Zero;
+		}
+		else if (from && !from.FindComponent(GC_LobbySpectatorBodyComponent) && ChimeraCharacter.Cast(from))
+			m_vSpectatorBodyPosition = from.GetOrigin() + "0 1 0";
 
 		GC_LobbyPlayerController.Cast(this).GC_StopRadioListening();
 		StopLobbyVoice();
@@ -2697,6 +2712,19 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		}
 	}
 
+	//! Keep the last casualty position when a body streams out or is cleaned up.
+	protected vector GetSpectatorBodyPosition(GC_LobbyManager manager)
+	{
+		GC_Slot slot = manager.GetSlotByPlayerId(GetPlayerId());
+		if (slot && slot.IsKIA() && slot.GetEntity())
+			m_vSpectatorBodyPosition = slot.GetEntity().GetOrigin() + "0 1 0";
+		if (m_vSpectatorBodyPosition != vector.Zero)
+			return m_vSpectatorBodyPosition;
+		if (m_bLastCharacterViewValid)
+			return m_vLastCharacterEyePosition;
+		return manager.GetSpectatorMapCenter(1);
+	}
+
 	protected void CreateSpectatorCamera(vector position = vector.Zero, vector forward = vector.Zero, vector up = vector.Zero)
 	{
 		if (m_bEditorOpen || (m_EditorManager && m_EditorManager.IsOpened()))
@@ -2725,7 +2753,20 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		IEntity controlledEntity = GetControlledEntity();
 		if (controlledEntity)
 			controlledEntity.GetWorldTransform(spawnParams.Transform);
-		if (forward.LengthSq() > 0.5 && up.LengthSq() > 0.5)
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (manager.SpectatesTeammatesOnly())
+		{
+			// Start at the casualty, including when the previous network camera was deleted.
+			vector facing = "0 -25 0";
+			if (m_bLastCharacterViewValid)
+			{
+				vector lastAngles = m_vLastCharacterViewDirection.VectorToAngles();
+				facing[0] = lastAngles[0];
+			}
+			Math3D.AnglesToMatrix(facing, spawnParams.Transform);
+			spawnParams.Transform[3] = GetSpectatorBodyPosition(manager);
+		}
+		else if (forward.LengthSq() > 0.5 && up.LengthSq() > 0.5)
 		{
 			// Initialize native movement/inertia components at the recovered view;
 			// relocating a newly activated camera can otherwise impart velocity.
@@ -2739,6 +2780,11 @@ class GC_LobbyPlayerController : SCR_PlayerController
 			angles[2] = 0;
 			Math3D.AnglesToMatrix(angles, spawnParams.Transform);
 			spawnParams.Transform[3] = m_vLastCharacterEyePosition;
+		}
+		else
+		{
+			Math3D.AnglesToMatrix("0 -45 0", spawnParams.Transform);
+			spawnParams.Transform[3] = manager.GetSpectatorMapCenter();
 		}
 
 		IEntity cameraEntity = GetGame().SpawnEntityPrefabLocal(cameraResource, GetWorld(), spawnParams);
@@ -2760,6 +2806,8 @@ class GC_LobbyPlayerController : SCR_PlayerController
 			return;
 		}
 
+		if (manager.SpectatesTeammatesOnly())
+			m_SpectatorCamera.SetBodyView(spawnParams.Transform);
 		cameraManager.SetCamera(m_SpectatorCamera);
 		if (cameraManager.CurrentCamera() != m_SpectatorCamera)
 		{
@@ -2771,12 +2819,15 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		if (m_bSpectatorNightModeEnabled && !m_SpectatorCamera.SetSpectatorNightModeEnabled(true))
 			m_bSpectatorNightModeEnabled = false;
 
+		bool newView = forward.LengthSq() <= 0.5 || up.LengthSq() <= 0.5;
 		m_bLastCharacterViewValid = false;
 		SetBaseHUDVisible(m_bSpectatorInterfaceVisible);
 		CreateSpectatorMenu();
 		CreateSpectatorMarkerOverlay();
 		RegisterSpectatorCameraActions();
 		GC_LobbyPlayerController.Cast(this).GC_StartSpectatorBodyFollow();
+		if (newView || manager.SpectatesTeammatesOnly())
+			GC_LobbyPlayerController.Cast(this).GC_RequestSpectatorPlayerPosition(0);
 		PrintFormat("GC | Spectator | manual camera entered: player=%1", GetPlayerId());
 	}
 
@@ -2834,7 +2885,10 @@ class GC_LobbyPlayerController : SCR_PlayerController
 
 		if (!m_FollowCameraAction)
 		{
-			m_FollowCameraAction = new GC_SpectatorCameraContextAction(m_SpectatorCamera, GC_ESpectatorCameraMode.FOLLOW, "FOLLOW CAMERA");
+			string label = "FOLLOW CAMERA";
+			if (GC_LobbyManager.GetManager().SpectatesTeammatesOnly())
+				label = "THIRD PERSON";
+			m_FollowCameraAction = new GC_SpectatorCameraContextAction(m_SpectatorCamera, GC_ESpectatorCameraMode.FOLLOW, label);
 			GC_ContextMenuActionRegistry.Register(m_FollowCameraAction);
 		}
 
@@ -2880,7 +2934,7 @@ class GC_LobbyPlayerController : SCR_PlayerController
 
 	protected void CreateSpectatorMarkerOverlay()
 	{
-		if (!m_SpectatorCamera)
+		if (!m_SpectatorCamera || GC_LobbyManager.GetManager().SpectatesTeammatesOnly())
 			return;
 
 		if (!m_SpectatorMarkerOverlay)

@@ -43,7 +43,8 @@ modded class GC_LobbyPlayerController
 			return;
 		}
 		PlayerManager players = GetGame().GetPlayerManager();
-		if (target <= 0 || !players.IsPlayerConnected(target) || identity.IsEmpty() || SCR_PlayerIdentityUtils.GetPlayerIdentityId(target) != identity)
+		if (target <= 0 || !GC_LobbyManager.GetManager().CanSpectatePlayer(GetPlayerId(), target)
+			|| !players.IsPlayerConnected(target) || identity.IsEmpty() || SCR_PlayerIdentityUtils.GetPlayerIdentityId(target) != identity)
 			return;
 		IEntity character = players.GetPlayerControlledEntity(target);
 		array<BaseRadioComponent> radios;
@@ -107,6 +108,7 @@ modded class GC_LobbyPlayerController
 	{
 		PlayerManager players = GetGame().GetPlayerManager();
 		if (!GC_CanReceivePlayerRadios() || !players.IsPlayerConnected(m_iGC_ServerRadioTarget)
+			|| !GC_LobbyManager.GetManager().CanSpectatePlayer(GetPlayerId(), m_iGC_ServerRadioTarget)
 			|| SCR_PlayerIdentityUtils.GetPlayerIdentityId(m_iGC_ServerRadioTarget) != m_sGC_ServerRadioIdentity
 			|| players.GetPlayerControlledEntity(m_iGC_ServerRadioTarget) != m_GC_ServerRadioCharacter)
 		{

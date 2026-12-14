@@ -1,0 +1,82 @@
+ButtonWidgetClass {
+ Name "SpectatorOption"
+ Slot LayoutSlot { HorizontalAlign 3 VerticalAlign 0 Padding 0 0 0 2 }
+ Color 1 1 1 0
+ components {
+  GC_SpectatorOptionButtonComponent "{AE6ADE0290000001}" {
+   m_bShowBorderOnFocus 0
+   m_bShowBorderOnHover 0
+   m_bShowBackgroundOnFocus 0
+   m_bUseColorization 0
+  }
+ }
+ {
+  SizeLayoutWidgetClass "{AE6ADE0290000002}" {
+   Slot ButtonWidgetSlot { HorizontalAlign 3 VerticalAlign 3 }
+   AllowHeightOverride 1
+   HeightOverride 42
+   "Ignore Cursor" 1
+   {
+    OverlayWidgetClass "{AE6ADE0290000003}" {
+     Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 3 }
+     "Ignore Cursor" 1
+     {
+      ImageWidgetClass {
+       Name "HoverFill"
+       Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 }
+       Color 1 0.68 0.08 0.24
+       "Is Visible" 0
+       "Ignore Cursor" 1
+      }
+      TextWidgetClass "{AE6ADE0290000004}" {
+       Name "OptionLabel"
+       Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 Padding 14 0 130 0 }
+       "Font Size" 22
+       "Min Font Size" 18
+       "Vertical Alignment" Center
+       "Ignore Cursor" 1
+      }
+      ButtonWidgetClass "{AE6ADE0290000005}" : "{08CF3B69CB1ACBC4}UI/layouts/WidgetLibrary/Buttons/WLib_NavigationButton.layout" {
+       Name "KeyHint"
+       Slot OverlayWidgetSlot { HorizontalAlign 2 VerticalAlign 1 Padding 0 0 56 0 }
+       "Ignore Cursor" 1
+       "no focus" 1
+       components {
+        SCR_InputButtonComponent "{5D346C3DD81D95CD}" {
+         m_sLabel ""
+         m_ActionDefault 0.75 0.75 0.75 1
+         m_ActionHovered 1 1 1 1
+        }
+       }
+      }
+      SizeLayoutWidgetClass {
+       AllowWidthOverride 1
+       WidthOverride 22
+       AllowHeightOverride 1
+       HeightOverride 22
+       Slot OverlayWidgetSlot { HorizontalAlign 2 VerticalAlign 1 Padding 0 0 14 0 }
+       "Ignore Cursor" 1
+       {
+        OverlayWidgetClass {
+         Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 3 }
+         "Ignore Cursor" 1
+         {
+          PanelWidgetClass { Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 } Color 0.73 0.73 0.73 1 style outline_2px "Ignore Cursor" 1 }
+          ImageWidgetClass {
+           Name "Tick"
+           Slot OverlayWidgetSlot { HorizontalAlign 1 VerticalAlign 1 }
+           Color 1 0.68 0.08 1
+           Size 12 12
+           "Is Visible" 0
+           "Ignore Cursor" 1
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

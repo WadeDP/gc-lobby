@@ -1,18 +1,7 @@
 class GC_SpectatorOptionButtonComponent : SCR_ButtonBaseComponent
 {
-	ref ScriptInvoker m_OnHoverChanged = new ScriptInvoker();
-
-	override bool OnMouseEnter(Widget w, int x, int y)
-	{
-		m_OnHoverChanged.Invoke(true);
-		return super.OnMouseEnter(w, x, y);
-	}
-
-	override bool OnMouseLeave(Widget w, Widget enterW, int x, int y)
-	{
-		m_OnHoverChanged.Invoke(false);
-		return super.OnMouseLeave(w, enterW, x, y);
-	}
+	[Attribute("")]
+	string m_sDescription;
 }
 
 //! The base manual camera intentionally accepts input only while no menu is
@@ -21,12 +10,7 @@ class GC_SpectatorOptionButtonComponent : SCR_ButtonBaseComponent
 class GC_Lobby_SpectatorMenu : EditorMenuUI
 {
 	protected static const float OPTION_TOOLTIP_GAP = 16;
-	protected static const int OPTION_TOOLTIP_DELAY_MS = 1500;
-	protected static const string INTERFACE_OPTION_DESCRIPTION = "Hide the spectator interface, chat, notifications, and all other game HUD elements. Press the shown key to restore them.";
-	protected static const string NIGHT_MODE_OPTION_DESCRIPTION = "Brighten dark scenes locally using the same exposure behavior as the Game Master local light. This does not change lighting for other players.";
-	protected static const string PROJECTILE_TRACERS_OPTION_DESCRIPTION = "Draw client-local paths in the 3D world and on the spectator map for bullets and other projectiles fired by tracked characters and vehicles.";
-	protected static const string KILLED_FROM_OPTION_DESCRIPTION = "Show a client-local snapshot of the entity that killed you and trace its firing or explosive origin to the fatal impact point.";
-
+	protected static const int OPTION_TOOLTIP_DELAY_MS = 450;
 	protected InputManager m_InputManager;
 	protected SCR_MapEntity m_MapEntity;
 	protected Widget m_wMapFrame;
@@ -34,31 +18,15 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 	protected GC_SpectatorMarkerOverlay m_SpectatorMarkerOverlay;
 	protected bool m_bSpectatorMapOpen;
 	protected bool m_bInterfaceVisible = true;
-	protected GC_SpectatorOptionButtonComponent m_InterfaceOptionButton;
-	protected Widget m_wInterfaceOptionSource;
-	protected TextWidget m_wInterfaceOptionState;
-	protected Widget m_wInterfaceOptionStateBackground;
-	protected GC_SpectatorOptionButtonComponent m_NightModeOptionButton;
-	protected Widget m_wNightModeOptionSource;
-	protected TextWidget m_wNightModeOptionState;
-	protected Widget m_wNightModeOptionStateBackground;
-	protected GC_SpectatorOptionButtonComponent m_ProjectileTracersOptionButton;
-	protected Widget m_wProjectileTracersOptionSource;
-	protected TextWidget m_wProjectileTracersOptionState;
-	protected Widget m_wProjectileTracersOptionStateBackground;
-	protected GC_SpectatorOptionButtonComponent m_KilledFromOptionButton;
-	protected Widget m_wKilledFromOptionSource;
-	protected TextWidget m_wKilledFromOptionState;
-	protected Widget m_wKilledFromOptionStateBackground;
+	protected bool m_bTeamView;
+	protected ref array<GC_SpectatorOptionButtonComponent> m_aOptions = {};
 	protected Widget m_wOptionTooltipLayer;
 	protected Widget m_wOptionTooltip;
 	protected TextWidget m_wOptionTooltipText;
 	protected Widget m_wHoveredOptionSource;
 	protected string m_sHoveredOptionDescription;
-	protected bool m_bOptionHovered;
 	protected bool m_bEventLogEnabled;
 	protected GC_SpectatorEventLogComponent m_EventLog;
-	protected GC_SpectatorOptionButtonComponent m_EventLogButton;
 	protected Widget m_wEventPanel;
 	protected GC_SlideOutComponent m_OptionsDrawer;
 	protected GC_SlideOutComponent m_PlayerDrawer;
@@ -93,7 +61,7 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 			m_InputManager.AddActionListener("GC_ToggleSpectatorKilledFrom", EActionTrigger.DOWN, OnToggleKilledFrom);
 			m_InputManager.AddActionListener("GC_ToggleSpectatorMap", EActionTrigger.DOWN, OnToggleSpectatorMap);
 			m_InputManager.AddActionListener("MapSelect", EActionTrigger.DOWN, OnSpectatorMapSelect);
-			m_InputManager.AddActionListener("GC_SpectatorWorldClick", EActionTrigger.DOWN, ClearFocusFromWorldClick);
+			m_InputManager.AddActionListener("GC_SpectatorWorldClick", EActionTrigger.DOWN, OnWorldClick);
 			m_InputManager.AddActionListener("GC_SpectatorContextClick", EActionTrigger.UP, OpenMarkerContext);
 			m_InputManager.AddActionListener("ManualCameraLight", EActionTrigger.DOWN, OnToggleNightMode);
 			m_InputManager.AddActionListener("GC_SpectatorTeleport", EActionTrigger.DOWN, OnTeleportToCursor);
@@ -103,11 +71,25 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 		m_HealthController = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
 		if (m_HealthController)
 			m_HealthController.m_OnGC_SpectatorHealth.Insert(RefreshHealthOptions);
-		GC_SpectatorOptionButtonComponent.Cast(root.FindAnyWidget("SpectatorWorldHealthOptionButton").FindHandler(GC_SpectatorOptionButtonComponent)).m_OnClicked.Insert(OnToggleWorldHealth);
-		if (m_InputManager)
+		m_bTeamView = GC_LobbyManager.GetManager().SpectatesTeammatesOnly();
+		Widget rows = root.FindAnyWidget("SpectatorOptionsRows");
+		for (Widget row = rows.GetChildren(); row; row = row.GetSibling())
 		{
-			m_InputManager.AddActionListener("GC_ToggleSpectatorWorldHealth", EActionTrigger.DOWN, OnToggleWorldHealth);
+			GC_SpectatorOptionButtonComponent option = GC_SpectatorOptionButtonComponent.Cast(row.FindHandler(GC_SpectatorOptionButtonComponent));
+			if (!option)
+				continue;
+			if (m_bTeamView && row.GetName() != "SpectatorInterfaceOptionButton" && row.GetName() != "SpectatorNightModeOptionButton")
+			{
+				row.SetVisible(false);
+				continue;
+			}
+			option.m_OnClicked.Insert(OnOptionClicked);
+			m_aOptions.Insert(option);
 		}
+		if (m_bTeamView)
+			FrameSlot.SetSizeY(root.FindAnyWidget("SpectatorOptionsSlideOut"), 144);
+		if (m_InputManager)
+			m_InputManager.AddActionListener("GC_ToggleSpectatorWorldHealth", EActionTrigger.DOWN, OnToggleWorldHealth);
 		RefreshHealthOptions();
 		Widget eventPanel = root.FindAnyWidget("SpectatorEventLog");
 		m_wEventPanel = eventPanel;
@@ -119,26 +101,11 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 			m_PlayerDrawer = GC_SlideOutComponent.Cast(playerDrawer.FindHandler(GC_SlideOutComponent));
 		if (eventPanel)
 			m_EventLog = GC_SpectatorEventLogComponent.Cast(eventPanel.FindHandler(GC_SpectatorEventLogComponent));
-		Widget eventButton = root.FindAnyWidget("SpectatorEventLogOptionButton");
-		if (eventButton)
-		{
-			m_EventLogButton = GC_SpectatorOptionButtonComponent.Cast(eventButton.FindHandler(GC_SpectatorOptionButtonComponent));
-			m_EventLogButton.m_OnClicked.Insert(OnToggleEventLog);
-			m_EventLogButton.m_OnHoverChanged.Insert(OnEventLogHoverChanged);
-		}
 		if (m_EventLog)
 			m_EventLog.m_OnClose.Insert(OnToggleEventLog);
 		if (m_InputManager)
 			m_InputManager.AddActionListener("GC_ToggleSpectatorEventLog", EActionTrigger.DOWN, OnToggleEventLog);
-		Widget optionButton;
-		if (root)
-			optionButton = root.FindAnyWidget("SpectatorInterfaceOptionButton");
-		if (optionButton)
-		{
-			m_wInterfaceOptionSource = optionButton;
-			m_InterfaceOptionButton = GC_SpectatorOptionButtonComponent.Cast(optionButton.FindHandler(GC_SpectatorOptionButtonComponent));
-		}
-		if (root)
+		if (!m_bTeamView)
 		{
 			m_wMapFrame = root.FindAnyWidget("SpectatorMapFrame");
 			CanvasWidget mapCanvas = CanvasWidget.Cast(root.FindAnyWidget("LobbySpectatorMapCharacters"));
@@ -151,57 +118,10 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 				Print("GC | Spectator Map | overlay initialization failed", LogLevel.WARNING);
 				m_SpectatorMapOverlay = null;
 			}
-
-			Widget projectileTracersOptionButton = root.FindAnyWidget("SpectatorProjectileTracersOptionButton");
-			if (projectileTracersOptionButton)
-			{
-				m_wProjectileTracersOptionSource = projectileTracersOptionButton;
-				m_ProjectileTracersOptionButton = GC_SpectatorOptionButtonComponent.Cast(projectileTracersOptionButton.FindHandler(GC_SpectatorOptionButtonComponent));
-			}
-			m_wInterfaceOptionState = TextWidget.Cast(root.FindAnyWidget("SpectatorInterfaceOptionState"));
-			m_wInterfaceOptionStateBackground = root.FindAnyWidget("SpectatorInterfaceOptionStateBackground");
-			Widget nightModeOptionButton = root.FindAnyWidget("SpectatorNightModeOptionButton");
-			if (nightModeOptionButton)
-			{
-				m_wNightModeOptionSource = nightModeOptionButton;
-				m_NightModeOptionButton = GC_SpectatorOptionButtonComponent.Cast(nightModeOptionButton.FindHandler(GC_SpectatorOptionButtonComponent));
-			}
-			m_wNightModeOptionState = TextWidget.Cast(root.FindAnyWidget("SpectatorNightModeOptionState"));
-			m_wNightModeOptionStateBackground = root.FindAnyWidget("SpectatorNightModeOptionStateBackground");
-			m_wProjectileTracersOptionState = TextWidget.Cast(root.FindAnyWidget("SpectatorProjectileTracersOptionState"));
-			m_wProjectileTracersOptionStateBackground = root.FindAnyWidget("SpectatorProjectileTracersOptionStateBackground");
-			Widget killedFromOptionButton = root.FindAnyWidget("SpectatorKilledFromOptionButton");
-			if (killedFromOptionButton)
-			{
-				m_wKilledFromOptionSource = killedFromOptionButton;
-				m_KilledFromOptionButton = GC_SpectatorOptionButtonComponent.Cast(killedFromOptionButton.FindHandler(GC_SpectatorOptionButtonComponent));
-			}
-			m_wKilledFromOptionState = TextWidget.Cast(root.FindAnyWidget("SpectatorKilledFromOptionState"));
-			m_wKilledFromOptionStateBackground = root.FindAnyWidget("SpectatorKilledFromOptionStateBackground");
-			m_wOptionTooltipLayer = root.FindAnyWidget("SpectatorOptionTooltipLayer");
-			m_wOptionTooltip = root.FindAnyWidget("SpectatorOptionTooltip");
-			m_wOptionTooltipText = TextWidget.Cast(root.FindAnyWidget("SpectatorOptionTooltipText"));
 		}
-		if (m_InterfaceOptionButton)
-		{
-			m_InterfaceOptionButton.m_OnClicked.Insert(OnToggleSpectatorInterface);
-			m_InterfaceOptionButton.m_OnHoverChanged.Insert(OnInterfaceOptionHoverChanged);
-		}
-		if (m_ProjectileTracersOptionButton)
-		{
-			m_ProjectileTracersOptionButton.m_OnClicked.Insert(OnToggleProjectileTracers);
-			m_ProjectileTracersOptionButton.m_OnHoverChanged.Insert(OnProjectileTracersOptionHoverChanged);
-		}
-		if (m_NightModeOptionButton)
-		{
-			m_NightModeOptionButton.m_OnClicked.Insert(OnToggleNightMode);
-			m_NightModeOptionButton.m_OnHoverChanged.Insert(OnNightModeOptionHoverChanged);
-		}
-		if (m_KilledFromOptionButton)
-		{
-			m_KilledFromOptionButton.m_OnClicked.Insert(OnToggleKilledFrom);
-			m_KilledFromOptionButton.m_OnHoverChanged.Insert(OnKilledFromOptionHoverChanged);
-		}
+		m_wOptionTooltipLayer = root.FindAnyWidget("SpectatorOptionTooltipLayer");
+		m_wOptionTooltip = root.FindAnyWidget("SpectatorOptionTooltip");
+		m_wOptionTooltipText = TextWidget.Cast(root.FindAnyWidget("SpectatorOptionTooltipText"));
 		HideOptionTooltip();
 
 		GC_LobbyPlayerController playerController = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
@@ -248,17 +168,15 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 	{
 		if (m_HealthController)
 			m_HealthController.m_OnGC_SpectatorHealth.Remove(RefreshHealthOptions);
-		GC_SpectatorOptionButtonComponent.Cast(GetRootWidget().FindAnyWidget("SpectatorWorldHealthOptionButton").FindHandler(GC_SpectatorOptionButtonComponent)).m_OnClicked.Remove(OnToggleWorldHealth);
+		foreach (GC_SpectatorOptionButtonComponent option : m_aOptions)
+		{
+			option.m_OnClicked.Remove(OnOptionClicked);
+		}
+		m_aOptions.Clear();
 		if (m_InputManager)
 		{
 			m_InputManager.RemoveActionListener("GC_ToggleSpectatorWorldHealth", EActionTrigger.DOWN, OnToggleWorldHealth);
-		}
-		if (m_InputManager)
 			m_InputManager.RemoveActionListener("GC_ToggleSpectatorEventLog", EActionTrigger.DOWN, OnToggleEventLog);
-		if (m_EventLogButton)
-		{
-			m_EventLogButton.m_OnClicked.Remove(OnToggleEventLog);
-			m_EventLogButton.m_OnHoverChanged.Remove(OnEventLogHoverChanged);
 		}
 		if (m_EventLog)
 		{
@@ -276,26 +194,6 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 			m_SpectatorMapOverlay.Destroy();
 
 		GetGame().GetCallqueue().Remove(OpenPauseMenu);
-		if (m_InterfaceOptionButton)
-		{
-			m_InterfaceOptionButton.m_OnClicked.Remove(OnToggleSpectatorInterface);
-			m_InterfaceOptionButton.m_OnHoverChanged.Remove(OnInterfaceOptionHoverChanged);
-		}
-		if (m_ProjectileTracersOptionButton)
-		{
-			m_ProjectileTracersOptionButton.m_OnClicked.Remove(OnToggleProjectileTracers);
-			m_ProjectileTracersOptionButton.m_OnHoverChanged.Remove(OnProjectileTracersOptionHoverChanged);
-		}
-		if (m_NightModeOptionButton)
-		{
-			m_NightModeOptionButton.m_OnClicked.Remove(OnToggleNightMode);
-			m_NightModeOptionButton.m_OnHoverChanged.Remove(OnNightModeOptionHoverChanged);
-		}
-		if (m_KilledFromOptionButton)
-		{
-			m_KilledFromOptionButton.m_OnClicked.Remove(OnToggleKilledFrom);
-			m_KilledFromOptionButton.m_OnHoverChanged.Remove(OnKilledFromOptionHoverChanged);
-		}
 		if (m_InputManager)
 		{
 			m_InputManager.RemoveActionListener("GC_ToggleSpectatorInterface", EActionTrigger.DOWN, OnToggleSpectatorInterface);
@@ -303,7 +201,7 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 			m_InputManager.RemoveActionListener("GC_ToggleSpectatorKilledFrom", EActionTrigger.DOWN, OnToggleKilledFrom);
 			m_InputManager.RemoveActionListener("GC_ToggleSpectatorMap", EActionTrigger.DOWN, OnToggleSpectatorMap);
 			m_InputManager.RemoveActionListener("MapSelect", EActionTrigger.DOWN, OnSpectatorMapSelect);
-			m_InputManager.RemoveActionListener("GC_SpectatorWorldClick", EActionTrigger.DOWN, ClearFocusFromWorldClick);
+			m_InputManager.RemoveActionListener("GC_SpectatorWorldClick", EActionTrigger.DOWN, OnWorldClick);
 			m_InputManager.RemoveActionListener("GC_SpectatorContextClick", EActionTrigger.UP, OpenMarkerContext);
 			m_InputManager.RemoveActionListener("ManualCameraLight", EActionTrigger.DOWN, OnToggleNightMode);
 			m_InputManager.RemoveActionListener("GC_SpectatorTeleport", EActionTrigger.DOWN, OnTeleportToCursor);
@@ -314,22 +212,6 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 		m_wOptionTooltip = null;
 		m_wOptionTooltipLayer = null;
 		m_wHoveredOptionSource = null;
-		m_wProjectileTracersOptionStateBackground = null;
-		m_wProjectileTracersOptionState = null;
-		m_wProjectileTracersOptionSource = null;
-		m_ProjectileTracersOptionButton = null;
-		m_wNightModeOptionStateBackground = null;
-		m_wNightModeOptionState = null;
-		m_wNightModeOptionSource = null;
-		m_NightModeOptionButton = null;
-		m_wKilledFromOptionStateBackground = null;
-		m_wKilledFromOptionState = null;
-		m_wKilledFromOptionSource = null;
-		m_KilledFromOptionButton = null;
-		m_wInterfaceOptionStateBackground = null;
-		m_wInterfaceOptionState = null;
-		m_wInterfaceOptionSource = null;
-		m_InterfaceOptionButton = null;
 		m_SpectatorMarkerOverlay = null;
 		m_SpectatorMapOverlay = null;
 		m_wMapFrame = null;
@@ -344,6 +226,8 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 		if (!m_bInterfaceVisible)
 			return;
 
+		if (IsFocused())
+			UpdateOptionHover();
 		if (m_SpectatorMarkerOverlay)
 			m_SpectatorMarkerOverlay.Update();
 		if (!m_bSpectatorMapOpen || !IsFocused())
@@ -380,7 +264,7 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 		else
 			WidgetManager.SetCursor(-1);
 
-		UpdateBooleanOption(m_wInterfaceOptionState, m_wInterfaceOptionStateBackground, visible);
+		UpdateBooleanOption("Interface", visible);
 
 		Widget root = GetRootWidget();
 		if (root)
@@ -414,7 +298,7 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 
 	protected void OnToggleSpectatorMap()
 	{
-		if (!m_bInterfaceVisible || !IsFocused())
+		if (m_bTeamView || !m_bInterfaceVisible || !IsFocused())
 			return;
 
 		if (m_bSpectatorMapOpen)
@@ -503,6 +387,8 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 			return;
 
 		CloseSpectatorMap();
+		if (m_HealthController)
+			m_HealthController.GC_CancelSpectatorPlayerJump();
 		int playerId = GC_LobbyPlayerController.GC_GetSpectatorEntityPlayer(target);
 		if (m_HealthController && playerId > 0)
 			m_HealthController.GC_SelectSpectatorPlayer(playerId);
@@ -512,7 +398,7 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 	//! Native marker buttons consume mouse-down; resolve their hit on right release.
 	protected void OpenMarkerContext()
 	{
-		if (m_bSpectatorMapOpen || GetGame().GetMenuManager().GetTopMenu() != this || !GC_LobbyManager.GetManager())
+		if (m_bTeamView || m_bSpectatorMapOpen || GetGame().GetMenuManager().GetTopMenu() != this || !GC_LobbyManager.GetManager())
 			return;
 		Widget hit = WidgetManager.GetWidgetUnderCursor();
 		while (hit)
@@ -535,12 +421,13 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 		Print("GC | Spectator context | no marker under pointer");
 	}
 
-	//! Only empty world space clears focus; UI and world markers keep ownership of their clicks.
-	protected void ClearFocusFromWorldClick()
+	//------------------------------------------------------------------------------------------------
+	//! Resolve on press so moving markers cannot lose a click before mouse-up.
+	protected void OnWorldClick()
 	{
-		if (m_bSpectatorMapOpen || !m_InputManager || !m_InputManager.IsUsingMouseAndKeyboard())
+		if (m_bTeamView || !m_bInterfaceVisible || m_bSpectatorMapOpen || !m_InputManager || !m_InputManager.IsUsingMouseAndKeyboard())
 			return;
-		if (GetGame().GetMenuManager().GetTopMenu() != this || !m_HealthController || m_HealthController.GC_GetFocusedPlayer() <= 0)
+		if (GetGame().GetMenuManager().GetTopMenu() != this || !m_HealthController)
 			return;
 		int mouseX, mouseY;
 		WidgetManager.GetMousePos(mouseX, mouseY);
@@ -559,13 +446,43 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 		WidgetManager.ReportMouse(mouseX, mouseY, GetGame().GetWorkspace());
 		Widget hit = WidgetManager.GetWidgetUnderCursor();
 		if (hit && hit != GetRootWidget())
+		{
+			while (hit)
+			{
+				GC_SpectatorCharacterEditableEntityUIComponent marker = GC_SpectatorCharacterEditableEntityUIComponent.Cast(hit.FindHandler(GC_SpectatorCharacterEditableEntityUIComponent));
+				if (marker && marker.GetEntity())
+				{
+					FocusCharacter(marker.GetEntity().GetOwner());
+					return;
+				}
+				hit = hit.GetParent();
+			}
+			return;
+		}
+
+		// A visible character is also clickable below its floating marker.
+		TraceParam trace = TraceCursor();
+		if (trace && FocusCharacter(trace.TraceEnt))
 			return;
 		m_HealthController.GC_SelectSpectatorPlayer(0);
 	}
 
+	//------------------------------------------------------------------------------------------------
+	protected bool FocusCharacter(IEntity entity)
+	{
+		while (entity && !ChimeraCharacter.Cast(entity))
+			entity = entity.GetParent();
+		int playerId = GC_LobbyPlayerController.GC_GetSpectatorEntityPlayer(entity);
+		if (playerId <= 0)
+			return false;
+		m_HealthController.GC_CancelSpectatorPlayerJump();
+		m_HealthController.GC_SelectSpectatorPlayer(playerId);
+		return true;
+	}
+
 	void SetProjectileTracersEnabled(bool enabled)
 	{
-		UpdateBooleanOption(m_wProjectileTracersOptionState, m_wProjectileTracersOptionStateBackground, enabled);
+		UpdateBooleanOption("ProjectileTracers", enabled);
 	}
 
 	void SetMapProjectileTracer(GC_SpectatorProjectileTracer projectileTracer)
@@ -576,34 +493,52 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 
 	void SetNightModeEnabled(bool enabled)
 	{
-		UpdateBooleanOption(m_wNightModeOptionState, m_wNightModeOptionStateBackground, enabled);
+		UpdateBooleanOption("NightMode", enabled);
 	}
 
 	void SetKilledFromEnabled(bool enabled)
 	{
-		UpdateBooleanOption(m_wKilledFromOptionState, m_wKilledFromOptionStateBackground, enabled);
+		UpdateBooleanOption("KilledFrom", enabled);
 	}
 
-	protected void UpdateBooleanOption(TextWidget state, Widget background, bool enabled)
+	//------------------------------------------------------------------------------------------------
+	protected void UpdateBooleanOption(string name, bool enabled)
 	{
-		if (state)
+		Widget row = GetRootWidget().FindAnyWidget("Spectator" + name + "OptionButton");
+		row.FindAnyWidget("Tick").SetVisible(enabled);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnOptionClicked(SCR_ButtonBaseComponent button)
+	{
+		HideOptionTooltip();
+		switch (button.GetRootWidget().GetName())
 		{
-			if (enabled)
-				state.SetText("ON");
-			else
-				state.SetText("OFF");
-		}
-		if (background)
-		{
-			if (enabled)
-				background.SetColor(Color.FromRGBA(48, 148, 112, 255));
-			else
-				background.SetColor(Color.FromRGBA(82, 88, 90, 255));
+			case "SpectatorInterfaceOptionButton":
+				OnToggleSpectatorInterface();
+				break;
+			case "SpectatorNightModeOptionButton":
+				OnToggleNightMode();
+				break;
+			case "SpectatorProjectileTracersOptionButton":
+				OnToggleProjectileTracers();
+				break;
+			case "SpectatorKilledFromOptionButton":
+				OnToggleKilledFrom();
+				break;
+			case "SpectatorEventLogOptionButton":
+				OnToggleEventLog();
+				break;
+			case "SpectatorWorldHealthOptionButton":
+				OnToggleWorldHealth();
+				break;
 		}
 	}
 
 	protected void OnToggleProjectileTracers()
 	{
+		if (m_bTeamView)
+			return;
 		GC_LobbyPlayerController playerController = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
 		if (playerController)
 			playerController.ToggleSpectatorProjectileTracers();
@@ -618,6 +553,8 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 
 	protected void OnToggleKilledFrom()
 	{
+		if (m_bTeamView)
+			return;
 		GC_LobbyPlayerController playerController = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
 		if (playerController)
 			playerController.ToggleSpectatorKilledFrom();
@@ -626,14 +563,14 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 	//------------------------------------------------------------------------------------------------
 	void ShowFocusedPlayer()
 	{
-		if (m_EventLog)
+		if (!m_bTeamView && m_EventLog)
 			m_EventLog.ShowFocusedPlayer();
-		if (!m_bEventLogEnabled)
-			OnToggleEventLog();
 	}
 
 	protected void OnToggleWorldHealth()
 	{
+		if (m_bTeamView)
+			return;
 		if (m_HealthController)
 			m_HealthController.GC_ToggleWorldHealth();
 	}
@@ -643,42 +580,24 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 	{
 		if (!m_HealthController)
 			return;
-		Widget root = GetRootWidget();
-		UpdateBooleanOption(TextWidget.Cast(root.FindAnyWidget("SpectatorWorldHealthOptionState")), root.FindAnyWidget("SpectatorWorldHealthOptionStateBackground"), m_HealthController.GC_AreWorldHealthBarsEnabled());
+		UpdateBooleanOption("WorldHealth", m_HealthController.GC_AreWorldHealthBarsEnabled());
 	}
 
 	protected void OnToggleEventLog()
 	{
+		if (m_bTeamView)
+			return;
 		m_bEventLogEnabled = !m_bEventLogEnabled;
-		Widget root = GetRootWidget();
-		TextWidget state = TextWidget.Cast(root.FindAnyWidget("SpectatorEventLogOptionState"));
-		Widget background = root.FindAnyWidget("SpectatorEventLogOptionStateBackground");
-		if (state)
-		{
-			string label = "OFF";
-			if (m_bEventLogEnabled)
-				label = "ON";
-			state.SetText(label);
-		}
-		if (background)
-		{
-			Color color = Color.FromRGBA(60, 60, 60, 255);
-			if (m_bEventLogEnabled)
-				color = Color.FromRGBA(153, 119, 53, 255);
-			background.SetColor(color);
-		}
+		UpdateBooleanOption("EventLog", m_bEventLogEnabled);
 		if (m_EventLog)
 			m_EventLog.SetActive(m_bEventLogEnabled && m_bInterfaceVisible);
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void OnEventLogHoverChanged(bool hovered)
-	{
-		HandleOptionHover(GetRootWidget().FindAnyWidget("SpectatorEventLogOptionButton"), "Your combat history or everyone's live events.", hovered);
-	}
-
 	protected void OnTeleportToCursor()
 	{
+		if (m_bTeamView || !IsFocused() || !GC_LobbyManager.GetManager())
+			return;
 		BaseWorld world = GetGame().GetWorld();
 		CameraManager cameraManager = GetGame().GetCameraManager();
 		if (!world || !cameraManager)
@@ -689,8 +608,10 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 			return;
 
 		SCR_MapEntity mapEntity = SCR_MapEntity.GetMapInstance();
-		if (mapEntity && mapEntity.IsOpen())
+		if (m_bSpectatorMapOpen)
 		{
+			if (!mapEntity || !mapEntity.IsOpen() || mapEntity.GetMapConfig().RootWidgetRef != m_wMapFrame)
+				return;
 			int mouseX;
 			int mouseY;
 			WidgetManager.GetMousePos(mouseX, mouseY);
@@ -699,14 +620,28 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 			float worldZ;
 			mapEntity.ScreenToWorld(mouseX, mouseY, worldX, worldZ);
 
-			vector mapWorldPosition = {worldX, world.GetSurfaceY(worldX, worldZ), worldZ};
-			spectatorCamera.TeleportToWorldPosition(mapWorldPosition);
+			float height = Math.Max(world.GetSurfaceY(worldX, worldZ), world.GetOceanBaseHeight());
+			vector mapWorldPosition = {worldX, height, worldZ};
+			if (SCR_Global.IsPositionWithinTerrainBounds(mapWorldPosition) && spectatorCamera.TeleportToWorldPosition(mapWorldPosition))
+			{
+				m_HealthController.GC_CancelSpectatorPlayerJump();
+				CloseSpectatorMap();
+			}
 			return;
 		}
 
+		TraceParam trace = TraceCursor();
+		if (trace && spectatorCamera.TeleportToWorldPosition(trace.End, true))
+			m_HealthController.GC_CancelSpectatorPlayerJump();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected TraceParam TraceCursor()
+	{
 		WorkspaceWidget workspace = GetGame().GetWorkspace();
-		if (!workspace)
-			return;
+		BaseWorld world = GetGame().GetWorld();
+		if (!workspace || !world)
+			return null;
 
 		int cursorX;
 		int cursorY;
@@ -716,56 +651,38 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 		vector traceStart = workspace.ProjScreenToWorld(workspace.DPIUnscale(cursorX), workspace.DPIUnscale(cursorY), traceDirection, world, -1);
 		traceDirection *= 1000.0;
 
-		autoptr TraceParam trace = new TraceParam();
+		TraceParam trace = new TraceParam();
 		trace.Start = traceStart;
 		trace.End = traceStart + traceDirection;
-		trace.Flags = TraceFlags.ANY_CONTACT | TraceFlags.WORLD | TraceFlags.ENTS | TraceFlags.OCEAN;
+		trace.Flags = TraceFlags.WORLD | TraceFlags.ENTS | TraceFlags.OCEAN;
 		trace.LayerMask = EPhysicsLayerPresets.Projectile;
 
 		float traceDistance = world.TraceMove(trace, null);
-		vector cursorWorldPosition = traceStart + traceDirection * traceDistance;
-		spectatorCamera.TeleportToWorldPosition(cursorWorldPosition, true);
+		trace.End = traceStart + traceDirection * traceDistance;
+		return trace;
 	}
 
-	protected void OnInterfaceOptionHoverChanged(bool hovered)
+	//------------------------------------------------------------------------------------------------
+	protected void UpdateOptionHover()
 	{
-		HandleOptionHover(m_wInterfaceOptionSource, INTERFACE_OPTION_DESCRIPTION, hovered);
-	}
-
-	protected void OnProjectileTracersOptionHoverChanged(bool hovered)
-	{
-		HandleOptionHover(m_wProjectileTracersOptionSource, PROJECTILE_TRACERS_OPTION_DESCRIPTION, hovered);
-	}
-
-	protected void OnNightModeOptionHoverChanged(bool hovered)
-	{
-		HandleOptionHover(m_wNightModeOptionSource, NIGHT_MODE_OPTION_DESCRIPTION, hovered);
-	}
-
-	protected void OnKilledFromOptionHoverChanged(bool hovered)
-	{
-		HandleOptionHover(m_wKilledFromOptionSource, KILLED_FROM_OPTION_DESCRIPTION, hovered);
-	}
-
-	protected void HandleOptionHover(Widget source, string description, bool hovered)
-	{
-		m_bOptionHovered = hovered;
-		GetGame().GetCallqueue().Remove(ShowOptionTooltip);
-		if (hovered)
-		{
-			m_wHoveredOptionSource = source;
-			m_sHoveredOptionDescription = description;
-			GetGame().GetCallqueue().CallLater(ShowOptionTooltip, OPTION_TOOLTIP_DELAY_MS);
-		}
-		else
+		Widget source = WidgetManager.GetWidgetUnderCursor();
+		if (source == m_wHoveredOptionSource)
+			return;
+		if (m_wHoveredOptionSource)
 			HideOptionTooltip();
+		if (!source)
+			return;
+		GC_SpectatorOptionButtonComponent option = GC_SpectatorOptionButtonComponent.Cast(source.FindHandler(GC_SpectatorOptionButtonComponent));
+		if (!option)
+			return;
+		m_wHoveredOptionSource = source;
+		source.FindAnyWidget("HoverFill").SetVisible(true);
+		m_sHoveredOptionDescription = option.m_sDescription;
+		GetGame().GetCallqueue().CallLater(ShowOptionTooltip, OPTION_TOOLTIP_DELAY_MS);
 	}
 
 	protected void ShowOptionTooltip()
 	{
-		if (!m_bOptionHovered)
-			return;
-
 		if (!m_wHoveredOptionSource || !m_wOptionTooltipLayer || !m_wOptionTooltip || !m_wOptionTooltipText)
 			return;
 
@@ -777,7 +694,7 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 
 	protected void PositionOptionTooltip()
 	{
-		if (!m_bOptionHovered || !m_wHoveredOptionSource || !m_wOptionTooltipLayer || !m_wOptionTooltip)
+		if (!m_wHoveredOptionSource || !m_wOptionTooltipLayer || !m_wOptionTooltip)
 			return;
 
 		float layerX;
@@ -789,21 +706,16 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 		m_wOptionTooltipLayer.GetScreenPos(layerX, layerY);
 		m_wOptionTooltipLayer.GetScreenSize(layerWidth, layerHeight);
 		m_wOptionTooltip.GetScreenSize(tooltipWidth, tooltipHeight);
-		int mouseX;
-		int mouseY;
-		WidgetManager.GetMousePos(mouseX, mouseY);
+		float rowX, rowY;
+		m_wHoveredOptionSource.GetScreenPos(rowX, rowY);
 
 		WorkspaceWidget workspace = GetGame().GetWorkspace();
-		float localX = workspace.DPIUnscale(mouseX - layerX) + OPTION_TOOLTIP_GAP;
-		float localY = workspace.DPIUnscale(mouseY - layerY) + OPTION_TOOLTIP_GAP;
+		float localX = workspace.DPIUnscale(rowX - layerX - tooltipWidth) - OPTION_TOOLTIP_GAP;
+		float localY = workspace.DPIUnscale(rowY - layerY);
 		float localTooltipWidth = workspace.DPIUnscale(tooltipWidth);
 		float localTooltipHeight = workspace.DPIUnscale(tooltipHeight);
 		float availableWidth = workspace.DPIUnscale(layerWidth);
 		float availableHeight = workspace.DPIUnscale(layerHeight);
-		if (localX + localTooltipWidth > availableWidth)
-			localX = workspace.DPIUnscale(mouseX - layerX) - localTooltipWidth - OPTION_TOOLTIP_GAP;
-		if (localY + localTooltipHeight > availableHeight)
-			localY = workspace.DPIUnscale(mouseY - layerY) - localTooltipHeight - OPTION_TOOLTIP_GAP;
 		if (localX + localTooltipWidth > availableWidth)
 			localX = availableWidth - localTooltipWidth;
 		if (localX < 0)
@@ -818,7 +730,8 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 
 	protected void HideOptionTooltip()
 	{
-		m_bOptionHovered = false;
+		if (m_wHoveredOptionSource)
+			m_wHoveredOptionSource.FindAnyWidget("HoverFill").SetVisible(false);
 		m_wHoveredOptionSource = null;
 		m_sHoveredOptionDescription = string.Empty;
 		GetGame().GetCallqueue().Remove(ShowOptionTooltip);

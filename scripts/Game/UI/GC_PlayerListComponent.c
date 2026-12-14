@@ -328,6 +328,12 @@ class GC_PlayerListTabsComponent : SCR_ScriptedWidgetComponent
 		m_DeafenButton.m_OnClicked.Insert(OnDeafenClicked);
 		m_LobbyManager.m_OnVoiceAssignmentChanged.Insert(OnVoiceStateUpdated);
 		SetPlayerListActive(m_bPlayerListDefault);
+		if (m_bSpectatorFactions && m_LobbyManager.SpectatesTeammatesOnly())
+		{
+			voiceButtonWidget.SetVisible(false);
+			playerButtonWidget.SetVisible(false);
+			OnFactionTab(m_FactionListButton);
+		}
 		RefreshDeafenVisuals();
 	}
 
@@ -405,6 +411,8 @@ class GC_PlayerListTabsComponent : SCR_ScriptedWidgetComponent
 		m_wVoiceChannelList.SetVisible(false);
 		SetTabVisuals("VoiceChannelsButtonBackground", "VoiceChannelsButtonLabel", "VoiceChannelsButtonAccent", false);
 		SetTabVisuals("FactionListButtonBackground", "FactionListButtonLabel", "FactionListButtonAccent", true);
+		if (m_LobbyManager.SpectatesTeammatesOnly())
+			m_wRoot.FindAnyWidget("FactionListButtonBackground").SetColor(GC_LobbyPalette.Surface(235));
 		m_FactionList.SetActive(true);
 	}
 

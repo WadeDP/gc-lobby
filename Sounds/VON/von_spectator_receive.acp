@@ -9,7 +9,7 @@ AudioClass {
     1
    }
    outputsport {
-    3
+    3 5
    }
    inputvalues {
     0
@@ -18,7 +18,7 @@ AudioClass {
     0
    }
    inputvaluesmax {
-    2
+    3
    }
    path "{D392A10030000025}Sounds/VON/GC_FactionVoice.sig"
   }
@@ -66,6 +66,91 @@ AudioClass {
   }
  }
  filters {
+  FilterClass "91011" {
+   id 91011
+   name "Radio high pass"
+   version 5
+   tl -768 -512
+   ins {
+    ConnectionsClass "con:0" {
+     id 0
+     links {
+      ConnectionClass "91001:5" {
+       id 91001
+       port 5
+      }
+     }
+    }
+   }
+   pi {
+    1 0
+   }
+   pu {
+    1 0
+   }
+   wetDry 0
+   DSPObject BiquadDSPTypeClass dsp {
+    biquadType HighPass
+    fc 1200
+    Q 2
+   }
+  }
+  FilterClass "91012" {
+   id 91012
+   name "Radio clipper"
+   version 5
+   tl -768 -432
+   ins {
+    ConnectionsClass "con:0" {
+     id 0
+     links {
+      ConnectionClass "91001:5" {
+       id 91001
+       port 5
+      }
+     }
+    }
+   }
+   pi {
+    1 0
+   }
+   pu {
+    1 0
+   }
+   wetDry 0
+   DSPObject DistortionDSPTypeClass dsp {
+    distortionType HardClipper
+    drive 20
+   }
+  }
+  FilterClass "91013" {
+   id 91013
+   name "Radio low pass"
+   version 5
+   tl -768 -352
+   ins {
+    ConnectionsClass "con:0" {
+     id 0
+     links {
+      ConnectionClass "91001:5" {
+       id 91001
+       port 5
+      }
+     }
+    }
+   }
+   pi {
+    1 0
+   }
+   pu {
+    1 0
+   }
+   wetDry 0
+   DSPObject BiquadDSPTypeClass dsp {
+    fc 3600
+    Q 1.8
+   }
+  }
   FilterClass "39958" {
    id 39958
    name "Filter Compressor"
@@ -126,6 +211,45 @@ AudioClass {
   }
  }
  filter_chain {
+  FilterChainClass "91010" {
+   id 91010
+   name "Monitored radio"
+   version 5
+   tl -448 -384
+   ins {
+    ConnectionsClass "con:1" {
+     id 1
+     links {
+      ConnectionClass "91011:65" {
+       id 91011
+       port 65
+      }
+     }
+    }
+    ConnectionsClass "con:2" {
+     id 2
+     links {
+      ConnectionClass "91012:65" {
+       id 91012
+       port 65
+      }
+     }
+    }
+    ConnectionsClass "con:3" {
+     id 3
+     links {
+      ConnectionClass "91013:65" {
+       id 91013
+       port 65
+      }
+     }
+    }
+   }
+   pi {
+    14 0
+   }
+   ports 3
+  }
   FilterChainClass "53271" {
    id 53271
    name "FilterChain 52"
@@ -252,6 +376,15 @@ AudioClass {
       }
      }
     }
+    ConnectionsClass "con:1" {
+     id 1
+     links {
+      ConnectionClass "91010:65" {
+       id 91010
+       port 65
+      }
+     }
+    }
     ConnectionsClass "con:64" {
      id 64
      links {
@@ -263,7 +396,7 @@ AudioClass {
     }
    }
    pi {
-    1 0
+    3 0
    }
    pu {
     1 0

@@ -29,7 +29,8 @@ class GC_SpectatorRadioAction : GC_ContextMenuAction
 	{
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
 		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
-		return context && manager && manager.GetLobbyPhase() == SCR_EGameModeState.GAME && controller && controller.GC_CanJumpSpectatorCamera();
+		return context && manager && manager.GetLobbyPhase() == SCR_EGameModeState.GAME && controller && controller.GC_CanJumpSpectatorCamera()
+			&& (m_iOperation == 0 || manager.CanSpectatePlayer(controller.GetPlayerId(), context.GetPlayerId()));
 	}
 
 	override void Execute(GC_ContextMenuContext context)
@@ -45,6 +46,8 @@ class GC_SpectatorRadioAction : GC_ContextMenuAction
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
 		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
 		if (!context || context.GetPlayerId() <= 0 || !manager || manager.GetLobbyPhase() != SCR_EGameModeState.GAME || !controller || !controller.GC_CanJumpSpectatorCamera())
+			return;
+		if (!manager.CanSpectatePlayer(controller.GetPlayerId(), context.GetPlayerId()))
 			return;
 		array<BaseRadioComponent> radios;
 		GC_SpectatorRadio.GetRadios(context.GetEntity(), radios);
