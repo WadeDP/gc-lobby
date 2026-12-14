@@ -20,7 +20,7 @@ From the Workbench addons directory, run a fresh scoped scanner check and use it
 
 ```powershell
 $mission = 'Missions/Perfk/RaceDayRuha.conf'
-$cache = Join-Path $env:TEMP ('gc-preview-' + [guid]::NewGuid())
+$cache = Join-Path 'gc-reforger-missions/external' ('gc-preview-' + [guid]::NewGuid())
 python -B gc-lobby/external/source/mission-launcher/bulk_mission_metadata.py --check --mission $mission --cache-dir $cache
 if ($LASTEXITCODE -ne 0) { throw 'Resolve the scanner findings first' }
 $report = (Get-Item "$cache/*/report.json").FullName

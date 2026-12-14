@@ -16,6 +16,8 @@ For example, a delayed action firing immediately warrants checking `m_bScheduleA
 
 Read Missions `.github/pull_request_template.md`, Lobby `external/source/tools/Submission.md` and applicable AGENTS.md. Stay within the user's submission authorization.
 
+**Local-only boundary.** In Missions, `git ls-files -- external` must be empty. Check the staged diff and submission file list for stray working files. Never force-add, attach or upload local artifacts. Summarize relevant findings in the PR. Git ignores do not control Workshop packaging. Keep `external/` out of resource references and release staging, and verify its absence before publishing.
+
 1. Verify upstream owners and **dev** targets for `Global-Conflicts-ArmA/gc-reforger-missions`, `gc-reforger-units` and `gc-reforger-core`, plus `burn0ut7/gc-lobby` and `burn0ut7/gc-reforger-workshop`. Never silently substitute a default branch. Use scoped branches and contributor forks. No force pushes or direct shared-branch pushes.
 2. Review one mission world per PR, with its metadata, catalogue, assets and scripts. GC Tools includes **all saved, unignored changes** and can combine them with a pending submission. It cannot save or export the world. Inspect Units and Missions first. Use an isolated Git/GitHub workflow if necessary to exclude unrelated changes or target the correct base.
 3. Fetch reviewer changes. Update only the matching open request. Resolve ambiguous requests before writing. After mission closure or merge start a fresh mission branch and PR. Check remote state before retrying a failed operation.

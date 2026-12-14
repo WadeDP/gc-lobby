@@ -16,7 +16,7 @@ From the Workbench addons directory, replace the example header with the target'
 ```powershell
 $mission = 'Missions/anteante101/BlackestNight.conf'
 python "gc-lobby/external/skills/gc-missions/scripts/check_mission.py" "gc-reforger-missions/$mission"
-python -B gc-lobby/external/source/mission-launcher/bulk_mission_metadata.py --check --mission $mission
+python -B gc-lobby/external/source/mission-launcher/bulk_mission_metadata.py --check --mission $mission --cache-dir "gc-reforger-missions/external/metadata"
 ```
 
 - The skill check examines standard saved GC files for identity, layer presence, catalogue and roster issues. Exit 1 indicates an error. Review warnings individually. A count mismatch can be intentional for variants or an attendance cap. Reconcile it with actual live slotting. The script neither loads the engine nor evaluates inheritance.

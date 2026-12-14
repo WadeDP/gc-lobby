@@ -7,6 +7,8 @@ description: Design, build, port, test, review and submit Global Conflicts Arma 
 
 Use **$reforger** for source research, scripting, Workbench and live verification. Use Reforger MCP directly. Never use Computer Use or desktop-control substitutes. Preserve existing work and respect the requested scope.
 
+**Local files.** Keep all non-Reforger mission work (notes, documents, references, drafts, scratch scripts, screenshots, logs and reports) under one local folder, `gc-reforger-missions/external/`. Use per-mission subfolders as useful. Before writing, ensure the Missions root `.gitignore` contains `/external/`, verify with `git check-ignore` and create the folder if absent. Never use Lobby's tracked `external/` for these files. Keep required game assets, metadata and catalogues in their native locations.
+
 1. Start every design, build, port and review with [GC standards](references/standards.md). Apply them within the requested scope and follow relevant repo instructions. Establish the intended experience, author, terrain, player range and actual Dev checkouts. Prefer active source, resolved resources and live behavior when examples disagree.
 2. For a build, deliver a saved playable mission. Consult only the relevant sections of [Lobby and worlds](references/lobby.md), [units and AI](references/content.md), [mission logic](references/logic.md) and [mod selection](references/mods.md). Prefer existing capabilities.
 3. [Register and test](references/verification.md) the saved result. Verify actual slots, dependencies and dedicated gameplay. Check the result against the standards before delivery. Fix unexplained deviations in scope or flag them in a review. Retest changes and distinguish evidence from untested assumptions.
