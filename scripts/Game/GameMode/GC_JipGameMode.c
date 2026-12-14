@@ -1,6 +1,6 @@
 modded class GC_LobbyGameMode
 {
-	[Attribute("0", UIWidgets.ComboBox, "Join-in-progress teleport policy.", enums: ParamEnumArray.FromEnum(GC_EJipMode), category: "Join in progress")]
+	[Attribute("0", UIWidgets.ComboBox, "Late arrivals may join their squad once per player and slot. Manual gives 60 seconds. Automatic tries immediately. Off disables teleporting.", enums: {ParamEnum("Manual", "0"), ParamEnum("Automatic", "1"), ParamEnum("Off", "2")}, category: "Join in progress")]
 	protected GC_EJipMode m_eJipMode;
 
 	[Attribute(uiwidget: UIWidgets.Auto, desc: "Faction keys allowed to use JIP. Empty means all factions.", category: "Join in progress")]

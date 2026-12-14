@@ -1,0 +1,64 @@
+FrameWidgetClass {
+ Name "JipDisplay"
+ "Ignore Cursor" 1
+ {
+  FrameWidgetClass {
+   Name "JipNotice"
+   "Is Visible" 0
+   "Ignore Cursor" 1
+   Slot FrameWidgetSlot {
+    Anchor 0 1 0 1
+    OffsetLeft 32
+    OffsetTop -130
+    SizeX 460
+    OffsetRight -492
+    SizeY 78
+    OffsetBottom 52
+    Alignment 0 1
+   }
+   {
+    PanelWidgetClass {
+     Name "Background"
+     Slot FrameWidgetSlot {
+      Anchor 0 0 1 1
+      OffsetLeft 0
+      OffsetTop 0
+      OffsetRight 0
+      OffsetBottom 0
+     }
+     Color 0.026 0.032 0.038 0.88
+     style full
+     "Ignore Cursor" 1
+    }
+    RichTextWidgetClass {
+     Name "JipAction"
+     Slot FrameWidgetSlot {
+      Anchor 0 0 1 0
+      OffsetLeft 14
+      OffsetTop 5
+      OffsetRight 12
+      SizeY 34
+      OffsetBottom -39
+     }
+     "Font Size" 21
+     "Vertical Alignment" Center
+     "Ignore Cursor" 1
+    }
+    TextWidgetClass {
+     Name "JipMessage"
+     Slot FrameWidgetSlot {
+      Anchor 0 0 1 1
+      OffsetLeft 14
+      OffsetTop 38
+      OffsetRight 12
+      OffsetBottom 6
+     }
+     "Font Size" 19
+     Color 0.88 0.89 0.9 1
+     "Vertical Alignment" Center
+     "Ignore Cursor" 1
+    }
+   }
+  }
+ }
+}

@@ -536,7 +536,12 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		}
 
 		if (state == SCR_EGameModeState.GAME && Replication.IsServer())
+		{
+			GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
+			if (mode && mode.GetJip())
+				mode.GetJip().BeginMatch(this);
 			QueueCatchUpConnectedPlayers();
+		}
 
 		ReconcileFactionReadiness();
 		GetAdminSelectedPlayer();
@@ -802,8 +807,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
         GC_LobbyManager.Cast(this).GC_ObserveAdminLogin(playerId);
         GC_LobbyManager.Cast(this).GC_CheckLinkedAdmin(playerId);
         GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
-        if (mode && mode.GetJip())
-            mode.GetJip().Register(playerId);
         PrintFormat("GC | OnPlayerAuditSuccess: %1, connected!", playerId);
 
 		if (Replication.IsServer())
@@ -814,14 +817,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			QueuePlayerCatchUp(playerId);
 		}
 
-    }
-
-    override void OnPlayerConnected(int playerId)
-    {
-        GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
-        if (mode && mode.GetJip())
-            mode.GetJip().Connected(playerId);
-        super.OnPlayerConnected(playerId);
     }
 
     override void OnPlayerRegistered(int playerId)

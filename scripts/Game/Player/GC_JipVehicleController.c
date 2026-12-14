@@ -13,21 +13,24 @@ modded class GC_LobbyPlayerController
 	void GC_BeginJipVehicle(ChimeraCharacter character, IEntity target, IEntity vehicle)
 	{
 		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
-		if (!Replication.IsServer() || !mode || !mode.GetJip()
-			|| !mode.GetJip().ValidateVehicleMove(this, character, target, vehicle))
+		if (!Replication.IsServer() || !mode || !mode.GetJip())
 			return;
 		if (m_GC_JipVehicleMove)
 			m_GC_JipVehicleMove.Stop();
 		m_GC_JipVehicleMove = new GC_JipVehicleMove();
 		string result = m_GC_JipVehicleMove.Start(this, character, target, vehicle, ++m_iGC_JipVehicleSequence);
 		if (!result.IsEmpty())
-			GC_SendJipMessage(result);
+			mode.GetJip().CompleteMove(this, Replication.FindItemId(character), result);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	void GC_PrepareJipSeat(int sequence, RplId character, RplId owner, int seatId)
 	{
-		if (Replication.IsServer())
+		if (!Replication.IsServer())
+			return;
+		if (GetGame().GetPlayerController() == this)
+			GC_RpcPrepareJipSeat(sequence, character, owner, seatId);
+		else
 			Rpc(GC_RpcPrepareJipSeat, sequence, character, owner, seatId);
 	}
 
@@ -50,12 +53,17 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	protected void GC_WaitForJipSeat()
 	{
-		if (m_iGC_JipSeatSequence == 0 || !GC_LobbyGameMode.GetGameMode())
+		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
+		if (m_iGC_JipSeatSequence == 0 || !mode || mode.GetState() != SCR_EGameModeState.GAME
+			|| GetGame().GetPlayerController() != this)
 			return;
 		RplComponent owner = RplComponent.Cast(Replication.FindItem(m_GC_JipSeatOwner));
 		if (owner && owner.GetEntity())
 		{
-			Rpc(GC_RpcJipSeatReady, m_iGC_JipSeatSequence);
+			if (Replication.IsServer())
+				GC_RpcJipSeatReady(m_iGC_JipSeatSequence);
+			else
+				Rpc(GC_RpcJipSeatReady, m_iGC_JipSeatSequence);
 			return;
 		}
 		if (++m_iGC_JipSeatChecks < 40)
@@ -83,7 +91,11 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	void GC_ExecuteJipSeat(int sequence)
 	{
-		if (Replication.IsServer())
+		if (!Replication.IsServer())
+			return;
+		if (GetGame().GetPlayerController() == this)
+			GC_RpcExecuteJipSeat(sequence);
+		else
 			Rpc(GC_RpcExecuteJipSeat, sequence);
 	}
 
@@ -119,7 +131,11 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	void GC_CancelJipSeat(int sequence)
 	{
-		if (Replication.IsServer())
+		if (!Replication.IsServer())
+			return;
+		if (GetGame().GetPlayerController() == this)
+			GC_RpcCancelJipSeat(sequence);
+		else
 			Rpc(GC_RpcCancelJipSeat, sequence);
 	}
 

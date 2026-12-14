@@ -218,17 +218,20 @@ StringTable {
    Id "GC-Loadout_AllTeams"
    Target_en_us "Choose branch"
   }
-  CustomStringTableItem "{6B02000100000001}" { Id "GC-Jip_Title" Target_en_us "JOIN IN PROGRESS" }
-  CustomStringTableItem "{6B02000100000002}" { Id "GC-Jip_Offer" Target_en_us "Double-press J to join your group. Available once this mission." }
-  CustomStringTableItem "{6B02000100000003}" { Id "GC-Jip_Unavailable" Target_en_us "Join in progress is unavailable." }
-  CustomStringTableItem "{6B02000100000004}" { Id "GC-Jip_LeaveVehicle" Target_en_us "Leave your vehicle, then double-press J to join your group." }
-  CustomStringTableItem "{6B02000100000005}" { Id "GC-Jip_NoTarget" Target_en_us "No living group member is available. Double-press J to try again." }
-  CustomStringTableItem "{6B02000100000006}" { Id "GC-Jip_NoLanding" Target_en_us "No safe landing near your group. Double-press J to try again later." }
-  CustomStringTableItem "{6B02000100000007}" { Id "GC-Jip_Arrived" Target_en_us "Joined your group." }
-  CustomStringTableItem "{6B02000100000008}" { Id "GC-Jip_Unverified" Target_en_us "The move could not be confirmed. JIP remains pending." }
-  CustomStringTableItem "{6B02000100000009}" { Id "GC-Jip_Pending" Target_en_us "Your JIP move is already pending." }
-  CustomStringTableItem "{6B0200010000000A}" { Id "GC-Jip_VehicleFull" Target_en_us "Your group's vehicle has no available seat. Double-press J to try again in a little while." }
-  CustomStringTableItem "{6B0200010000000B}" { Id "GC-Jip_Retry" Target_en_us "Unable to board your group's vehicle. Double-press J to try again." }
+  CustomStringTableItem "{6B02000100000001}" { Id "GC-Jip_Title" Target_en_us "JIP" }
+  CustomStringTableItem "{6B02000100000002}" { Id "GC-Jip_Offer" Target_en_us "Join your squad on foot or in their vehicle." }
+  CustomStringTableItem "{6B02000100000003}" { Id "GC-Jip_Unavailable" Target_en_us "JIP is unavailable." }
+  CustomStringTableItem "{6B02000100000004}" { Id "GC-Jip_LeaveVehicle" Target_en_us "Exit your vehicle to join your squad." }
+  CustomStringTableItem "{6B02000100000005}" { Id "GC-Jip_NoTarget" Target_en_us "No squadmate is available yet." }
+  CustomStringTableItem "{6B02000100000006}" { Id "GC-Jip_NoLanding" Target_en_us "No safe landing near your squad." }
+  CustomStringTableItem "{6B02000100000007}" { Id "GC-Jip_Arrived" Target_en_us "Joined your squad." }
+  CustomStringTableItem "{6B02000100000008}" { Id "GC-Jip_Unverified" Target_en_us "JIP could not be confirmed." }
+  CustomStringTableItem "{6B02000100000009}" { Id "GC-Jip_Pending" Target_en_us "JIP in progress." }
+  CustomStringTableItem "{6B0200010000000A}" { Id "GC-Jip_VehicleFull" Target_en_us "Your squad’s vehicle is full." }
+  CustomStringTableItem "{6B0200010000000B}" { Id "GC-Jip_Retry" Target_en_us "Couldn’t board your squad’s vehicle." }
+  CustomStringTableItem "{6B0200010000000C}" { Id "GC-Jip_Prompt" Target_en_us "JIP     Double-tap %1     ·     %2 s" }
+  CustomStringTableItem "{6B0200010000000D}" { Id "GC-Jip_Expired" Target_en_us "JIP time expired." }
+  CustomStringTableItem "{6B0200010000000E}" { Id "GC-Jip_MoveFailed" Target_en_us "Couldn’t reach your squad. Try again." }
   CustomStringTableItem "{E37A21004D951000}" { Id "GC-Vote_NotConfigured" Target_en_us "Mission website settings are missing" }
   CustomStringTableItem "{E37A21004D951001}" { Id "GC-Vote_InvalidConfig" Target_en_us "Mission website settings are invalid" }
   CustomStringTableItem "{E37A21004D951002}" { Id "GC-Vote_Loading" Target_en_us "Loading mission choices…" }

@@ -12,6 +12,25 @@ ID/mount is `GlobalConflictsLobbyDev`; its addon GUID remains `6A115D5DFF7ED870`
 Existing resource GUIDs, profile paths, database schema, `Lobby2` tool argument
 keys and the `LOBBY2` compatibility define retain their existing contracts.
 
+## Join in progress
+
+Set **Join in progress** on the GC Lobby game mode. **Manual** is the default.
+Players who take a live role during the match have 60 seconds to double-tap
+**J** (rebind under **Global Conflicts**). **Automatic** tries once as soon
+as the character is ready. **Off** disables teleporting without blocking joins.
+The mission's faction list, opening time and cutoff still apply.
+
+JIP targets a living squad leader or another available squadmate. If the
+target is in a vehicle, JIP needs an accessible seat. A failed attempt gives
+the player a reason and a fresh 60 seconds to retry manually. A move whose
+outcome cannot be verified is closed to prevent duplicate teleports.
+
+The server tracks each account and slot together for the mission. Returning
+to a slot preserves its original deadline or used status. A different player
+or a different slot gets a separate opportunity. Players already deployed
+at match start get no JIP for that role. Session logs record JIP under slot
+events with the slot ID, mode and outcome.
+
 ## Mission images
 
 Use a **1920 × 1080 (16:9)** landscape image. In World Editor, open **GC → Create Mission Data**

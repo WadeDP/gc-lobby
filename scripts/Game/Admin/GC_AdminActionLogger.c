@@ -18,7 +18,7 @@ class GC_AdminActionLogger
 		if (Replication.IsServer() && logs)
 		{
 			string type = "admin";
-			if (action == "slot-self-select")
+			if (action == "slot-self-select" || action == "jip")
 				type = "slot";
 			// A recycled player ID must never attribute an earlier action to a new account.
 			if (targetId > 0 && (!GetGame().GetPlayerManager().IsPlayerConnected(targetId)

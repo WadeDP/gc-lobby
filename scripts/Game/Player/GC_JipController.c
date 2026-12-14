@@ -9,7 +9,11 @@ modded class GC_LobbyPlayerController
 	protected int m_iGC_JipChecks;
 	protected InputManager m_GC_JipInput;
 	protected bool m_bGC_JipAuto;
-	protected int m_iGC_JipPresentationChecks;
+	protected int m_iGC_JipOffer;
+	protected WorldTimestamp m_GC_JipDeadline;
+	protected Widget m_GC_JipPopup;
+	protected static const ResourceName GC_JIP_LAYOUT = "{6B020A1000000005}UI/layouts/Mission/Lobby_Jip.layout";
+	protected vector m_vGC_JipStart;
 
 	//------------------------------------------------------------------------------------------------
 	override protected void OnInit(IEntity owner)
@@ -26,7 +30,8 @@ modded class GC_LobbyPlayerController
 	void GC_OnJipPressed()
 	{
 		if (GetGame().GetPlayerController() != this || !GC_LobbyGameMode.GetGameMode()
-			|| !GetControlledEntity() || GetGame().GetMenuManager().IsAnyMenuOpen())
+			|| m_iGC_JipOffer <= 0 || !GetControlledEntity() || GetGame().GetMenuManager().IsAnyMenuOpen()
+			|| Replication.FindItemId(GetControlledEntity()) != m_GC_JipOfferCharacter)
 			return;
 		float now = GetGame().GetWorld().GetWorldTime();
 		if (now - m_fGC_LastJipPress <= 400)
@@ -44,14 +49,14 @@ modded class GC_LobbyPlayerController
 		if (GetGame().GetPlayerController() != this)
 			return;
 		if (Replication.IsServer())
-			GC_RpcAskJip();
+			GC_RpcAskJip(m_iGC_JipOffer);
 		else
-			Rpc(GC_RpcAskJip);
+			Rpc(GC_RpcAskJip, m_iGC_JipOffer);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
-	protected void GC_RpcAskJip()
+	protected void GC_RpcAskJip(int offer)
 	{
 		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
 		if (!Replication.IsServer() || !mode || !mode.GetJip())
@@ -60,63 +65,106 @@ modded class GC_LobbyPlayerController
 		if (now - m_fGC_LastJipRequest < 1000)
 			return;
 		m_fGC_LastJipRequest = now;
-		mode.GetJip().Request(this);
+		mode.GetJip().Request(this, offer);
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void GC_SendJipMessage(string message, RplId character = RplId.Invalid())
+	void GC_SendJipMessage(string message)
 	{
-		if (Replication.IsServer())
-			Rpc(GC_RpcDoJipMessage, message, character, false);
+		GC_SendJipOffer(message, RplId.Invalid(), false, null, 0);
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void GC_SendJipOffer(RplId character, bool automatic)
+	void GC_SendJipOffer(string message, RplId character, bool automatic, WorldTimestamp deadline, int offer)
 	{
-		if (Replication.IsServer())
-			Rpc(GC_RpcDoJipMessage, "#GC-Jip_Offer", character, automatic);
+		if (!Replication.IsServer())
+			return;
+		if (GetGame().GetPlayerController() == this)
+			GC_RpcDoJipMessage(message, character, automatic, deadline, offer);
+		else
+			Rpc(GC_RpcDoJipMessage, message, character, automatic, deadline, offer);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
-	protected void GC_RpcDoJipMessage(string message, RplId character, bool automatic)
+	protected void GC_RpcDoJipMessage(string message, RplId character, bool automatic, WorldTimestamp deadline, int offer)
 	{
 		if (GetGame().GetPlayerController() != this || !GC_LobbyGameMode.GetGameMode())
 			return;
+		GC_HideJipPopup();
 		m_sGC_JipMessage = message;
 		m_GC_JipOfferCharacter = character;
 		m_bGC_JipAuto = automatic;
-		m_iGC_JipPresentationChecks = 0;
+		m_GC_JipDeadline = deadline;
+		m_iGC_JipOffer = offer;
+		m_fGC_LastJipPress = -1000;
+		if (!deadline)
+		{
+			ChimeraWorld world = GetGame().GetWorld();
+			m_GC_JipDeadline = world.GetServerTimestamp().PlusSeconds(5);
+		}
 		GetGame().GetCallqueue().Remove(GC_PresentJipMessage);
-		GC_PresentJipMessage();
+		if (!message.IsEmpty())
+			GetGame().GetCallqueue().CallLater(GC_PresentJipMessage, 50);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_HideJipPopup()
+	{
+		if (m_GC_JipPopup)
+			m_GC_JipPopup.SetVisible(false);
+		m_GC_JipPopup = null;
 	}
 
 	//------------------------------------------------------------------------------------------------
 	protected void GC_PresentJipMessage()
 	{
 		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
-		if (!mode || mode.GetState() == SCR_EGameModeState.POSTGAME || GetGame().GetPlayerController() != this)
+		ChimeraWorld world = GetGame().GetWorld();
+		int seconds = Math.Ceil(m_GC_JipDeadline.DiffSeconds(world.GetServerTimestamp()));
+		if (!mode || mode.GetState() == SCR_EGameModeState.POSTGAME || GetGame().GetPlayerController() != this || seconds <= 0)
+		{
+			GC_HideJipPopup();
+			m_iGC_JipOffer = 0;
 			return;
+		}
 		IEntity character = GetControlledEntity();
-		if (++m_iGC_JipPresentationChecks > 120)
-			return;
 		if (mode.GetState() != SCR_EGameModeState.GAME || ArmaReforgerLoadingAnim.IsOpen()
-			|| !character || !SCR_PopUpNotification.GetInstance()
+			|| !character || GetGame().GetMenuManager().FindMenuByPreset(ChimeraMenuPreset.GC_Lobby_SlottingMenu)
 			|| (m_GC_JipOfferCharacter.IsValid() && Replication.FindItemId(character) != m_GC_JipOfferCharacter))
 		{
+			GC_HideJipPopup();
 			GetGame().GetCallqueue().CallLater(GC_PresentJipMessage, 500);
 			return;
 		}
-		// Possession can replicate after the offer. Auto uses the same server
-		// request only once the owning client actually has its bound character.
 		if (m_bGC_JipAuto)
 		{
 			m_bGC_JipAuto = false;
 			GC_RequestJip();
 			return;
 		}
-		string text = "<color rgba=\"235,235,235,255\">" + WidgetManager.Translate(m_sGC_JipMessage) + "</color>";
-		SCR_PopUpNotification.GetInstance().PopupMsg(text, 12, "#GC-Jip_Title");
+
+		GetGame().GetCallqueue().CallLater(GC_PresentJipMessage, 500);
+		if (!m_GC_JipPopup)
+		{
+			SCR_HUDManagerComponent hud = SCR_HUDManagerComponent.GetHUDManager();
+			if (!hud)
+				return;
+			SCR_InfoDisplay display = hud.FindInfoDisplayByResourceName(GC_JIP_LAYOUT);
+			if (!display || !display.GetRootWidget())
+				return;
+			m_GC_JipPopup = display.GetRootWidget().FindAnyWidget("JipNotice");
+			if (!m_GC_JipPopup)
+				return;
+			TextWidget message = TextWidget.Cast(m_GC_JipPopup.FindAnyWidget("JipMessage"));
+			message.SetText(m_sGC_JipMessage);
+			m_GC_JipPopup.SetVisible(true);
+		}
+		RichTextWidget prompt = RichTextWidget.Cast(m_GC_JipPopup.FindAnyWidget("JipAction"));
+		if (m_iGC_JipOffer > 0)
+			prompt.SetText(WidgetManager.Translate("#GC-Jip_Prompt", "<action name='GC_Jip'/>", seconds.ToString()));
+		else
+			prompt.SetText("#GC-Jip_Title");
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -124,10 +172,15 @@ modded class GC_LobbyPlayerController
 	{
 		if (!Replication.IsServer() || !GC_LobbyGameMode.GetGameMode())
 			return;
+		GetGame().GetCallqueue().Remove(GC_ObserveJip);
 		m_GC_JipMovingCharacter = character;
 		m_vGC_JipDestination = position;
+		m_vGC_JipStart = GetControlledEntity().GetOrigin();
 		m_iGC_JipChecks = 0;
-		Rpc(GC_RpcDoJipTeleport, character, position, stance);
+		if (GetGame().GetPlayerController() == this)
+			GC_RpcDoJipTeleport(character, position, stance);
+		else
+			Rpc(GC_RpcDoJipTeleport, character, position, stance);
 		GetGame().GetCallqueue().CallLater(GC_ObserveJip, 500);
 	}
 
@@ -158,8 +211,7 @@ modded class GC_LobbyPlayerController
 		{
 			if (vector.DistanceSq(character.GetOrigin(), m_vGC_JipDestination) <= 9)
 			{
-				GC_LobbyGameMode.GetGameMode().GetJip().CompleteMove(this, m_GC_JipMovingCharacter, true);
-				GC_SendJipMessage("#GC-Jip_Arrived");
+				GC_LobbyGameMode.GetGameMode().GetJip().CompleteMove(this, m_GC_JipMovingCharacter, "#GC-Jip_Arrived");
 				return;
 			}
 			if (++m_iGC_JipChecks < 10)
@@ -168,12 +220,18 @@ modded class GC_LobbyPlayerController
 				return;
 			}
 		}
-		GC_SendJipMessage("#GC-Jip_Unverified");
+		string outcome = "#GC-Jip_Unverified";
+		if (character && Replication.FindItemId(character) == m_GC_JipMovingCharacter
+			&& vector.DistanceSq(character.GetOrigin(), m_vGC_JipStart) < 1)
+			outcome = "#GC-Jip_MoveFailed";
+		GetGame().GetCallqueue().Remove(GC_ObserveJip);
+		GC_LobbyGameMode.GetGameMode().GetJip().CompleteMove(this, m_GC_JipMovingCharacter, outcome);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	override void ShutdownLobbyPresentation()
 	{
+		GC_HideJipPopup();
 		GC_StopJipPresentation();
 		super.ShutdownLobbyPresentation();
 	}
@@ -188,6 +246,7 @@ modded class GC_LobbyPlayerController
 			if (m_GC_JipInput)
 				m_GC_JipInput.RemoveActionListener("GC_Jip", EActionTrigger.DOWN, GC_OnJipPressed);
 		}
+		m_iGC_JipOffer = 0;
 		m_GC_JipInput = null;
 		m_sGC_JipMessage = string.Empty;
 		m_GC_JipOfferCharacter = RplId.Invalid();

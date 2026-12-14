@@ -69,16 +69,16 @@ class GC_JipVehicleMove
 		m_SeatReplication = RplComponent.Cast(m_Seat.GetOwner().FindComponent(RplComponent));
 		m_CharacterId = Replication.FindItemId(character);
 		m_Identity = controller.GetRplIdentity();
-		if (!m_VehicleReplication || !m_SeatReplication || !m_CharacterId.IsValid() || !m_Identity.IsValid())
+		bool local = GetGame().GetPlayerController() == controller;
+		if (!m_VehicleReplication || !m_SeatReplication || !m_CharacterId.IsValid() || (!local && !m_Identity.IsValid()))
 			return "#GC-Jip_Retry";
 		m_Seat.SetReserved(character);
 		if (!m_Seat.IsReservedBy(character))
 			return "#GC-Jip_VehicleFull";
 		m_bActive = true;
-		GC_LobbyGameMode.GetGameMode().GetJip().SetMovePending(controller, m_CharacterId);
 		// Same per-connection stream-out suppression used by native GM/markers.
 		// Preload only the destination nodes; never move the source just to stream them.
-		if (m_Identity != RplIdentity.Local())
+		if (!local && m_Identity != RplIdentity.Local())
 		{
 			m_VehicleReplication.EnableStreamingConNode(m_Identity, false);
 			if (m_SeatReplication != m_VehicleReplication)
@@ -98,10 +98,11 @@ class GC_JipVehicleMove
 		if (!Validate() || !m_Seat || !m_Seat.IsReservedBy(m_Character)
 			|| m_Seat.IsOccupied() || !m_Seat.IsCompartmentAccessible() || m_Seat.IsGetInLockedFor(m_Character))
 		{
-			Finish(false, true, "#GC-Jip_Retry");
+			Finish("#GC-Jip_Retry");
 			return;
 		}
 		m_bSubmitted = true;
+		GC_LobbyGameMode.GetGameMode().GetJip().SeatSubmitted(m_Controller);
 		m_iChecks = 0;
 		m_Controller.GC_ExecuteJipSeat(sequence);
 	}
@@ -111,7 +112,7 @@ class GC_JipVehicleMove
 	void Rejected(int sequence)
 	{
 		if (m_bActive && !m_bSubmitted && sequence == m_iSequence)
-			Finish(false, true, "#GC-Jip_Retry");
+			Finish("#GC-Jip_Retry");
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -123,30 +124,28 @@ class GC_JipVehicleMove
 			&& CompartmentAccessComponent.GetVehicleIn(m_Character) == m_Vehicle
 			&& m_Seat && m_Seat.GetOccupant() == m_Character)
 		{
-			Finish(true, true, "#GC-Jip_Arrived");
+			Finish("#GC-Jip_Arrived");
 			return;
 		}
 		if (!m_Controller || !m_Character || !m_Vehicle
 			|| m_Controller.GetControlledEntity() != m_Character || !GC_LobbyGameMode.GetGameMode()
 			|| ++m_iChecks >= 40)
 		{
-			if (m_bSubmitted)
-				Finish(false, false, "#GC-Jip_Unverified");
+			if (m_bSubmitted && (!m_Character || CompartmentAccessComponent.GetVehicleIn(m_Character)))
+				Finish("#GC-Jip_Unverified");
 			else
-				Finish(false, true, "#GC-Jip_Retry");
+				Finish("#GC-Jip_Retry");
 		}
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void Finish(bool success, bool resolved, string message)
+	protected void Finish(string message)
 	{
 		Stop();
 		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
 		if (!m_Controller || !mode || !mode.GetJip())
 			return;
-		if (resolved)
-			mode.GetJip().CompleteMove(m_Controller, m_CharacterId, success);
-		m_Controller.GC_SendJipMessage(message);
+		mode.GetJip().CompleteMove(m_Controller, m_CharacterId, message);
 	}
 
 	//------------------------------------------------------------------------------------------------
