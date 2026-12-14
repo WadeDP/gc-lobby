@@ -2,21 +2,26 @@ class GC_VoteCandidate
 {
 	string m_sRow;
 	string m_sMode;
+	int m_iMinimum;
 	int m_iCapacity;
 	int m_iDistance;
 }
 
-//! The server owns a single ballot for POSTGAME. Catalogue credentials never leave authority.
+//! The server owns each POSTGAME round. Catalogue credentials never leave authority.
 class GC_MissionVote
 {
+	static const int MAX_MISSIONS = 6;
+	protected static const int REROLL_SECONDS = 60;
+
 	protected GC_LobbyManager m_Manager;
 	protected RestContext m_Context;
 	protected ref GC_WebsiteRoutes m_Routes = new GC_WebsiteRoutes();
 	protected ref RestCallback m_Callback;
 	protected ref RestCallback m_LaunchCallback;
-	protected ref array<string> m_aCandidates = {};
+	protected ref array<ref GC_VoteCandidate> m_aCandidates = {};
 	protected ref set<string> m_CandidateIds = new set<string>();
-	protected ref array<string> m_aRows = {};
+	protected ref array<ref GC_VoteCandidate> m_aChoices = {};
+	// After the mission counts, the last slot holds re-roll votes (-1 if unavailable).
 	protected ref array<int> m_aCounts = {};
 	protected ref map<string, int> m_mBallots = new map<string, int>();
 	protected string m_sRound;
@@ -98,16 +103,7 @@ class GC_MissionVote
 			GC_AdminActionLogger.Log(0, "vote-catalog", "offset=" + m_iOffset, m_sStatus);
 			return;
 		}
-		foreach (string row : rows)
-		{
-			string id;
-			JsonLoadContext item = new JsonLoadContext(false);
-			if (row.Length() > 3800 || !item.LoadFromString(row) || !item.ReadValue("id", id)
-				|| !GC_MissionServerConnection.IsRequestId(id) || m_CandidateIds.Contains(id))
-				continue;
-			m_CandidateIds.Insert(id);
-			m_aCandidates.Insert(row);
-		}
+		AddCandidates(rows);
 		if (next >= 0)
 		{
 			if (next != m_iOffset + 25)
@@ -134,15 +130,28 @@ class GC_MissionVote
 		if (!IsCurrent() || m_bStarted || m_Manager.GetLobbyPhase() != SCR_EGameModeState.POSTGAME)
 			return;
 		m_bStarted = true;
-		m_sRound = PersistenceIdUtils.Generate();
-		m_sRound.ToLower();
-		ChimeraWorld world = GetGame().GetWorld();
 		float duration = Math.Max(0, 120 - Math.Max(0, m_Manager.GetPhaseElapsedTime()));
-		m_Deadline = world.GetServerTimestamp().PlusSeconds(duration);
-		GetGame().GetCallqueue().CallLater(CloseBallot, Math.Max(1, Math.Ceil(duration * 1000)));
+		// The original two-minute vote has an early decision at one minute.
+		StartRound(duration, REROLL_SECONDS);
 		BeginBallot();
 	}
 
+	//------------------------------------------------------------------------------------------------
+	protected void StartRound(float duration, int secondsBeforeClose)
+	{
+		GetGame().GetCallqueue().Remove(PublishCounts);
+		m_bCountsQueued = false;
+		m_mBallots.Clear();
+		m_iRevision = 0;
+		m_bPublished = false;
+		m_sRound = PersistenceIdUtils.Generate();
+		m_sRound.ToLower();
+		ChimeraWorld world = GetGame().GetWorld();
+		m_Deadline = world.GetServerTimestamp().PlusSeconds(duration);
+		GetGame().GetCallqueue().CallLater(CheckBallot, Math.Max(1, Math.Ceil((duration - secondsBeforeClose) * 1000)), false, secondsBeforeClose);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void BeginBallot()
 	{
 		if (!IsCurrent() || m_bClosed || m_Manager.GetLobbyPhase() != SCR_EGameModeState.POSTGAME)
@@ -151,9 +160,11 @@ class GC_MissionVote
 		GC_MissionCatalog catalog = m_Manager.GC_GetMissionCatalog();
 		if (catalog)
 			catalog.m_OnSettled.Remove(BeginBallot);
-		if (catalog && catalog.CopyBallots(m_aCandidates))
+		array<string> rows = {};
+		if (catalog && catalog.CopyBallots(rows))
 		{
 			m_bFetchingCatalog = false;
+			AddCandidates(rows);
 			SelectCandidates();
 			return;
 		}
@@ -174,15 +185,41 @@ class GC_MissionVote
 	}
 
 	//------------------------------------------------------------------------------------------------
+	protected void AddCandidates(array<string> rows)
+	{
+		foreach (string row : rows)
+		{
+			JsonLoadContext json = new JsonLoadContext(false);
+			string id;
+			if (row.Length() > 3800 || !json.LoadFromString(row) || !json.ReadValue("id", id))
+				continue;
+			id.ToLower();
+			if (m_CandidateIds.Contains(id))
+				continue;
+			string clean = GC_MissionClientPayload.Mission(json, "vote");
+			if (clean.IsEmpty() || clean.Length() > 3800)
+				continue;
+
+			GC_VoteCandidate candidate = new GC_VoteCandidate();
+			candidate.m_sRow = clean;
+			candidate.m_sMode = GetMissionType(json);
+			json.ReadValue("minPlayers", candidate.m_iMinimum);
+			json.ReadValue("maxPlayers", candidate.m_iCapacity);
+			m_CandidateIds.Insert(id);
+			m_aCandidates.Insert(candidate);
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void SelectCandidates()
 	{
-		if (m_bClosed || !m_aRows.IsEmpty())
+		if (m_bClosed)
 			return;
 		array<int> players = {};
 		GetGame().GetPlayerManager().GetPlayers(players);
 		SelectForPopulation(players.Count());
 		Publish();
-		GC_AdminActionLogger.Log(0, "vote-catalog", string.Format("eligible=%1 players=%2 choices=%3", m_aCandidates.Count(), players.Count(), m_aRows.Count()), m_sStatus);
+		GC_AdminActionLogger.Log(0, "vote-catalog", string.Format("eligible=%1 players=%2 choices=%3", m_aCandidates.Count(), players.Count(), m_aChoices.Count()), m_sStatus);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -194,24 +231,18 @@ class GC_MissionVote
 		int upper = Math.Max(players + players / 5, Math.Min(25, players + 15));
 
 		array<ref GC_VoteCandidate> available = {};
-		foreach (string row : m_aCandidates)
+		// One candidate per mission ID. Only the immediately preceding ballot is excluded.
+		foreach (GC_VoteCandidate candidate : m_aCandidates)
 		{
-			JsonLoadContext json = new JsonLoadContext(false);
-			int maximum, minimum;
-			if (!json.LoadFromString(row))
+			if (m_aChoices.Contains(candidate))
 				continue;
-			json.ReadValue("maxPlayers", maximum);
-			json.ReadValue("minPlayers", minimum);
 
-			GC_VoteCandidate candidate = new GC_VoteCandidate();
-			candidate.m_sRow = row;
-			candidate.m_sMode = GetMissionType(json);
-			candidate.m_iCapacity = maximum;
+			int maximum = candidate.m_iCapacity;
 			// A missing capacity is a last resort. Authored limits never disqualify a mission.
 			if (maximum <= 0)
 				candidate.m_iDistance = int.MAX;
 			else
-				candidate.m_iDistance = Math.Max(Math.Max(0, minimum - players), Math.Max(lower - maximum, maximum - upper));
+				candidate.m_iDistance = Math.Max(Math.Max(0, candidate.m_iMinimum - players), Math.Max(lower - maximum, maximum - upper));
 			available.Insert(candidate);
 		}
 
@@ -220,22 +251,20 @@ class GC_MissionVote
 		array<ref GC_VoteCandidate> selected = {};
 		foreach (int turn, string mode : requests)
 			PickCandidate(available, selected, players, mode, turn < 2);
-		while (selected.Count() < 6 && !available.IsEmpty())
+		while (selected.Count() < MAX_MISSIONS && !available.IsEmpty())
 			PickCandidate(available, selected, players, "", selected.Count() % 2 == 0);
 
-		foreach (GC_VoteCandidate choice : selected)
+		m_aChoices = selected;
+		m_aCounts.Clear();
+		m_aCounts.Resize(selected.Count());
+		if (!selected.IsEmpty())
 		{
-			JsonLoadContext card = new JsonLoadContext(false);
-			if (!card.LoadFromString(choice.m_sRow))
-				continue;
-			string clean = GC_MissionClientPayload.Mission(card, "vote");
-			if (clean.IsEmpty() || clean.Length() > 3800)
-				continue;
-			m_aRows.Insert(clean);
-			m_aCounts.Insert(0);
-		}
-		if (!m_aRows.IsEmpty())
+			if (m_aCandidates.Count() > selected.Count())
+				m_aCounts.Insert(0);
+			else
+				m_aCounts.Insert(-1);
 			m_sStatus = "#GC-Vote_Choose";
+		}
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -315,7 +344,7 @@ class GC_MissionVote
 	//------------------------------------------------------------------------------------------------
 	protected bool HasCandidate(int index)
 	{
-		return index >= 0 && index < m_aRows.Count() && !m_aRows[index].IsEmpty();
+		return index >= 0 && index < m_aChoices.Count();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -331,7 +360,8 @@ class GC_MissionVote
 	void CastVote(GC_LobbyPlayerController controller, string round, int choice)
 	{
 		if (!IsCurrent() || !m_bStarted || m_bClosed || Remaining() <= 0 || round != m_sRound
-			|| m_Manager.GetLobbyPhase() != SCR_EGameModeState.POSTGAME || !HasCandidate(choice))
+			|| m_Manager.GetLobbyPhase() != SCR_EGameModeState.POSTGAME
+			|| choice < 0 || choice >= m_aCounts.Count() || m_aCounts[choice] < 0)
 			return;
 		int playerId = controller.GetPlayerId();
 		if (!GetGame().GetPlayerManager().IsPlayerConnected(playerId)
@@ -407,13 +437,27 @@ class GC_MissionVote
 		controller.GC_SendVoteState(m_sRound, m_sStatus, m_Deadline, m_aCounts, selected, m_iWinner, m_bClosed, m_iRevision);
 		if (knownRound != m_sRound)
 		{
-			foreach (int index, string row : m_aRows)
-				controller.GC_SendVoteCard(m_sRound, index, row);
+			foreach (int index, GC_VoteCandidate choice : m_aChoices)
+				controller.GC_SendVoteCard(m_sRound, index, choice.m_sRow);
 		}
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void CloseBallot()
+	protected bool RerollLeads()
+	{
+		if (m_aChoices.IsEmpty())
+			return false;
+		int votes = m_aCounts[m_aChoices.Count()];
+		for (int i; i < m_aChoices.Count(); i++)
+		{
+			if (m_aCounts[i] >= votes)
+				return false;
+		}
+		return true;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void CheckBallot(int secondsBeforeClose)
 	{
 		if (!IsCurrent() || m_Manager.GetLobbyPhase() != SCR_EGameModeState.POSTGAME)
 		{
@@ -422,19 +466,26 @@ class GC_MissionVote
 		}
 		if (m_bClosed)
 			return;
-		if (Remaining() > 0)
+		ChimeraWorld world = GetGame().GetWorld();
+		float remaining = m_Deadline.DiffSeconds(world.GetServerTimestamp());
+		if (remaining > secondsBeforeClose)
 		{
-			ChimeraWorld world = GetGame().GetWorld();
-			GetGame().GetCallqueue().CallLater(CloseBallot, Math.Max(1, Math.Ceil(m_Deadline.DiffSeconds(world.GetServerTimestamp()) * 1000)));
+			GetGame().GetCallqueue().CallLater(CheckBallot, Math.Ceil((remaining - secondsBeforeClose) * 1000), false, secondsBeforeClose);
+			return;
+		}
+		if (RerollLeads())
+		{
+			StartRound(REROLL_SECONDS, 0);
+			SelectCandidates();
+			return;
+		}
+		if (remaining > 0)
+		{
+			GetGame().GetCallqueue().CallLater(CheckBallot, Math.Ceil(remaining * 1000), false, 0);
 			return;
 		}
 		m_bClosed = true;
 		GetGame().GetCallqueue().Remove(PublishCounts);
-		if (m_aRows.IsEmpty())
-		{
-			SetStatus("#GC-Vote_EndedEmpty");
-			return;
-		}
 		m_iWinner = PickWinner();
 		if (m_iWinner < 0)
 		{
@@ -473,7 +524,7 @@ class GC_MissionVote
 		if (!IsCurrent() || m_Manager.GetLobbyPhase() != SCR_EGameModeState.POSTGAME || !m_bClosed || !HasCandidate(m_iWinner))
 			return;
 		JsonLoadContext json = new JsonLoadContext(false);
-		if (!json.LoadFromString(m_aRows[m_iWinner]) || !json.ReadValue("id", m_sWinnerId)
+		if (!json.LoadFromString(m_aChoices[m_iWinner].m_sRow) || !json.ReadValue("id", m_sWinnerId)
 			|| !GC_MissionServerConnection.IsRequestId(m_sWinnerId))
 		{
 			SetStatus("#GC-Vote_LoadFailed");
@@ -594,7 +645,7 @@ class GC_MissionVote
 		m_bStopped = true;
 		if (GetGame())
 		{
-			GetGame().GetCallqueue().Remove(CloseBallot);
+			GetGame().GetCallqueue().Remove(CheckBallot);
 			GetGame().GetCallqueue().Remove(PublishCounts);
 			if (m_Manager && m_Manager.GC_GetMissionCatalog())
 				m_Manager.GC_GetMissionCatalog().m_OnSettled.Remove(BeginBallot);
