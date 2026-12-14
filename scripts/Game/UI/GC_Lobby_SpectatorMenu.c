@@ -93,12 +93,8 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 		RefreshHealthOptions();
 		Widget eventPanel = root.FindAnyWidget("SpectatorEventLog");
 		m_wEventPanel = eventPanel;
-		Widget optionsDrawer = root.FindAnyWidget("SpectatorOptionsSlideOut");
-		if (optionsDrawer)
-			m_OptionsDrawer = GC_SlideOutComponent.Cast(optionsDrawer.FindHandler(GC_SlideOutComponent));
-		Widget playerDrawer = root.FindAnyWidget("SpectatorPlayerSlideOut");
-		if (playerDrawer)
-			m_PlayerDrawer = GC_SlideOutComponent.Cast(playerDrawer.FindHandler(GC_SlideOutComponent));
+		m_OptionsDrawer = InitializeDrawer(root.FindAnyWidget("SpectatorOptionsSlideOut"));
+		m_PlayerDrawer = InitializeDrawer(root.FindAnyWidget("SpectatorPlayerSlideOut"));
 		if (eventPanel)
 			m_EventLog = GC_SpectatorEventLogComponent.Cast(eventPanel.FindHandler(GC_SpectatorEventLogComponent));
 		if (m_EventLog)
@@ -129,6 +125,20 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 		SetNightModeEnabled(playerController && playerController.IsSpectatorNightModeEnabled());
 		SetProjectileTracersEnabled(playerController && playerController.AreSpectatorProjectileTracersEnabled());
 		SetKilledFromEnabled(playerController && playerController.IsSpectatorKilledFromEnabled());
+	}
+
+	protected GC_SlideOutComponent InitializeDrawer(Widget root)
+	{
+		if (!root)
+			return null;
+		GC_SlideOutComponent drawer = GC_SlideOutComponent.Cast(root.FindHandler(GC_SlideOutComponent));
+		if (drawer)
+		{
+			// Keep the edge discoverable while closed, then stay out of the world view.
+			drawer.ConfigureHandle(0.6, 0.3, 0.25, ">");
+			drawer.CollapseOnOpen();
+		}
+		return drawer;
 	}
 
 	override void OnMenuFocusGained()
