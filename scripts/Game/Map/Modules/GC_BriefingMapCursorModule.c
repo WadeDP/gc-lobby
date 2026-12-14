@@ -3,9 +3,13 @@ class GC_BriefingMapCursorModule : SCR_MapCursorModule
 {
 	protected bool m_bMenuFocused;
 	protected Widget m_wMapFrame;
+	protected GC_LobbyPlayerController m_WelcomeOwner;
 
 	void SetMenuFocused(bool focused)
 	{
+		if (focused && m_WelcomeOwner && m_WelcomeOwner.GC_WelcomeCurrent())
+			focused = false;
+
 		if (m_bMenuFocused == focused)
 			return;
 
@@ -13,7 +17,10 @@ class GC_BriefingMapCursorModule : SCR_MapCursorModule
 		if (focused)
 			super.OnPauseMenuClosed();
 		else
+		{
 			super.OnPauseMenuOpened();
+			SetCrosshairGridVisible(false);
+		}
 	}
 
 	// Pause can close into Admin Tools while the underlying map is still covered.
@@ -27,9 +34,27 @@ class GC_BriefingMapCursorModule : SCR_MapCursorModule
 	{
 		super.OnMapOpen(config);
 		m_wMapFrame = config.RootWidgetRef.FindAnyWidget("MapFrame");
+		m_WelcomeOwner = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		if (m_WelcomeOwner)
+			m_WelcomeOwner.m_OnGC_FirstVisit.Insert(RefreshWelcomeFocus);
 		m_bMenuFocused = true;
+		RefreshWelcomeFocus();
+	}
+
+	// The workspace welcome can cover Preview without changing the top menu.
+	protected void RefreshWelcomeFocus()
+	{
 		MenuBase top = GetGame().GetMenuManager().GetTopMenu();
-		SetMenuFocused(top && top.GetRootWidget() == config.RootWidgetRef);
+		SetMenuFocused(top && m_wMapFrame && top.GetRootWidget() == m_wMapFrame.GetParent());
+	}
+
+	override void OnMapClose(MapConfiguration config)
+	{
+		if (m_WelcomeOwner)
+			m_WelcomeOwner.m_OnGC_FirstVisit.Remove(RefreshWelcomeFocus);
+		m_WelcomeOwner = null;
+		m_wMapFrame = null;
+		super.OnMapClose(config);
 	}
 
 	//------------------------------------------------------------------------------------------------

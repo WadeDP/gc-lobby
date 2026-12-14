@@ -33,6 +33,7 @@ modded class GC_LobbyPlayerController
 			return;
 		m_bGC_FirstVisit = true;
 		GC_ShowWelcome();
+		m_OnGC_FirstVisit.Invoke();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -49,7 +50,7 @@ modded class GC_LobbyPlayerController
 
 	//------------------------------------------------------------------------------------------------
 	//! One connection owns the welcome. Changing the active menu cannot restart or dismiss it.
-	protected bool GC_WelcomeCurrent()
+	bool GC_WelcomeCurrent()
 	{
 		return m_wGC_Welcome && !m_bGC_TutorialStarted && GetGame().GetPlayerController() == this && GC_LobbyGameMode.GetGameMode();
 	}
@@ -106,6 +107,7 @@ modded class GC_LobbyPlayerController
 			return;
 		GC_DismissRosterTips();
 		GC_CloseWelcome();
+		m_OnGC_FirstVisit.Invoke();
 	}
 
 	//------------------------------------------------------------------------------------------------
