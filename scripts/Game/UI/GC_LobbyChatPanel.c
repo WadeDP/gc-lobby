@@ -118,9 +118,61 @@ modded class SCR_ChatPanel
 //! it hardcodes the chat atlas and exposes no per-message icon invoker.
 modded class SCR_ChatMessageLineComponent
 {
+	protected Widget m_wGC_AdminLine;
+	protected TextWidget m_wGC_AdminSender;
+	protected TextWidget m_wGC_AdminBody;
+
+	//------------------------------------------------------------------------------------------------
+	//! Native history reuses each line for other channels and empty slots.
+	protected void GC_ResetAdminLine()
+	{
+		if (!m_wGC_AdminLine || !m_wGC_AdminLine.IsVisible())
+			return;
+
+		m_wGC_AdminLine.SetVisible(false);
+		m_Widgets.m_wMessageText.GetParent().SetVisible(true);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override void SetEmptyMessage()
+	{
+		GC_ResetAdminLine();
+		super.SetEmptyMessage();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Native chat has one plain text widget. Keep user content literal in both fields.
+	protected void GC_ShowAdminLine(SCR_ChatMessageGeneral message, Color channelColor)
+	{
+		m_Widgets.m_wMessageText.SetColor(channelColor);
+		if (!m_wGC_AdminLine)
+		{
+			m_wGC_AdminLine = GetGame().GetWorkspace().CreateWidgets("{6AC1DC8D3F502148}UI/layouts/Lobby_AdminChatLine.layout", m_Widgets.m_wMessageText.GetParent().GetParent());
+			if (!m_wGC_AdminLine)
+				return;
+
+			m_wGC_AdminSender = TextWidget.Cast(m_wGC_AdminLine.FindAnyWidget("Sender"));
+			m_wGC_AdminBody = TextWidget.Cast(m_wGC_AdminLine.FindAnyWidget("Body"));
+			m_wGC_AdminSender.SetFlags(WidgetFlags.NO_LOCALIZATION);
+			m_wGC_AdminBody.SetFlags(WidgetFlags.NO_LOCALIZATION);
+		}
+
+		Color senderColor = channelColor;
+		if (GC_DiscordAdminChatMessage.Cast(message) || (message.m_iSenderId > 0 && SCR_Global.IsAdmin(message.m_iSenderId)))
+			senderColor = GC_LobbyPalette.AdminName();
+
+		m_wGC_AdminSender.SetColor(senderColor);
+		m_wGC_AdminSender.SetText(message.m_sSenderName + ":");
+		m_wGC_AdminBody.SetColor(channelColor);
+		m_wGC_AdminBody.SetText(message.m_sMessage);
+		m_Widgets.m_wMessageText.GetParent().SetVisible(false);
+		m_wGC_AdminLine.SetVisible(true);
+	}
+
 	//------------------------------------------------------------------------------------------------
 	override void SetMessage(notnull SCR_ChatMessage msg, notnull SCR_ChatMessageStyle style)
 	{
+		GC_ResetAdminLine();
 		if (GC_LotteryChatMessage.Cast(msg) && GC_LobbyManager.GetManager())
 		{
 			super.SetMessage(msg, style);
@@ -153,5 +205,6 @@ modded class SCR_ChatMessageLineComponent
 		CHAT_IMAGESET = style.m_IconImageset;
 		super.SetMessage(msg, style);
 		CHAT_IMAGESET = previousImageset;
+		GC_ShowAdminLine(general, style.m_Color);
 	}
 }

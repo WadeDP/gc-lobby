@@ -3,6 +3,12 @@ class GC_DiscordChatMessage : SCR_ChatMessage
 	void GC_DiscordChatMessage(string message) {}
 }
 
+//! Keep authorized relay authors distinct from anonymous system rows.
+class GC_DiscordAdminChatMessage : SCR_ChatMessageGeneral
+{
+	void GC_DiscordAdminChatMessage(string message, BaseChatChannel channel, int senderId, string senderName) {}
+}
+
 //! Server-originated rows use native history without resubmitting text to a channel.
 modded class SCR_ChatPanelManager
 {
@@ -27,7 +33,7 @@ modded class SCR_ChatPanelManager
 			BaseChatChannel channel = m_ChatEntity.GetChannel(i);
 			if (GC_LobbyAdminChatChannel.Cast(channel))
 			{
-				OnNewMessage(new SCR_ChatMessageGeneral(message, channel, -1, "[Admin] " + author));
+				OnNewMessage(new GC_DiscordAdminChatMessage(message, channel, -1, author));
 				return;
 			}
 		}
@@ -190,10 +196,9 @@ modded class GC_LobbyManager
 			return;
 
 		// Capture the server identity now, before a disconnect or player ID reuse.
+		line.steamId = GC_PlayerPlatformIdentity.SteamId(sender.GetPlayerId());
 		if (admin)
 			line.player = sender.GC_ChatPlayer(true);
-		else
-			line.steamId = GC_PlayerPlatformIdentity.SteamId(sender.GetPlayerId());
 
 		line.text = message;
 		line.queued = System.GetUnixTime();

@@ -1,0 +1,65 @@
+SizeLayoutWidgetClass {
+ Name "AdminChatWidth"
+ Slot LayoutSlot {
+  Padding 2 5 5 4
+  SizeMode Fill
+ }
+ AllowMinDesiredWidth 1
+ MinDesiredWidth 150
+ AllowMaxDesiredWidth 1
+ MaxDesiredWidth 431
+ {
+  HorizontalLayoutWidgetClass {
+   Name "AdminChatLine"
+   Slot OverlayWidgetSlot {
+    HorizontalAlign 3
+    VerticalAlign 3
+   }
+   {
+    SizeLayoutWidgetClass {
+     Name "SenderWidth"
+     Slot LayoutSlot {
+      Padding 0 0 4 0
+     }
+     AllowMaxDesiredWidth 1
+     MaxDesiredWidth 160
+     {
+      TextWidgetClass {
+       Name "Sender"
+       Slot OverlayWidgetSlot {
+        HorizontalAlign 3
+        VerticalAlign 0
+       }
+       "Font Size" 15
+       "Min Font Size" 15
+       Wrap 1
+       FontProperties FontProperties {
+        Font "{3E7733BAC8C831F6}UI/Fonts/RobotoCondensed/RobotoCondensed_Regular.fnt"
+        OutlineSize 2
+        ShadowSize 6
+        ShadowColor 0 0 0 0.5
+       }
+      }
+     }
+    }
+    TextWidgetClass {
+     Name "Body"
+     Slot LayoutSlot {
+      SizeMode Fill
+      HorizontalAlign 3
+      VerticalAlign 0
+     }
+     "Font Size" 15
+     "Min Font Size" 15
+     Wrap 1
+     FontProperties FontProperties {
+      Font "{3E7733BAC8C831F6}UI/Fonts/RobotoCondensed/RobotoCondensed_Regular.fnt"
+      OutlineSize 2
+      ShadowSize 6
+      ShadowColor 0 0 0 0.5
+     }
+    }
+   }
+  }
+ }
+}
