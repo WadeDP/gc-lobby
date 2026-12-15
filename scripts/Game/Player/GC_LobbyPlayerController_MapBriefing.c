@@ -43,6 +43,8 @@ modded class GC_LobbyPlayerController
 			if (titles)
 				titles.LayoutOnOpen();
 		}
+		if (m_bGC_MapBriefingPinned && m_GC_MapBriefingView)
+			m_GC_MapBriefingView.LayoutRestoredTab();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -141,13 +143,25 @@ modded class GC_LobbyPlayerController
 		}
 		m_wGC_ToolFrames = null;
 		m_wGC_ToolContainer = null;
-		if (m_wGC_HorizontalTools)
-			m_wGC_HorizontalTools.RemoveFromHierarchy();
 		if (m_wGC_VerticalTools && m_wGC_VerticalTools.GetName() == "GC_OriginalToolColumn")
 		{
+			// The drawing tool still updates its button later in the same close event.
+			// Return native buttons to their original parent before removing our row.
+			if (m_wGC_HorizontalTools)
+			{
+				Widget button = m_wGC_HorizontalTools.GetChildren();
+				while (button)
+				{
+					Widget next = button.GetSibling();
+					m_wGC_VerticalTools.AddChild(button);
+					button = next;
+				}
+			}
 			m_wGC_VerticalTools.SetName("ToolMenuHoriz");
 			m_wGC_VerticalTools.SetVisible(true);
 		}
+		if (m_wGC_HorizontalTools && !m_wGC_HorizontalTools.GetChildren())
+			m_wGC_HorizontalTools.RemoveFromHierarchy();
 		m_wGC_HorizontalTools = null;
 		m_wGC_VerticalTools = null;
 		if (m_wGC_MapBriefing)

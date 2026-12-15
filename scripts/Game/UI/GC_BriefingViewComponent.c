@@ -225,6 +225,20 @@ class GC_BriefingViewComponent : SCR_ScriptedWidgetComponent
 		RefreshBriefings();
 	}
 
+	//------------------------------------------------------------------------------------------------
+	//! The map has already laid out the restored page. Show it before the first paint,
+	//! keeping the queued measurement for rich text and images that settle later.
+	void LayoutRestoredTab()
+	{
+		if (!m_wDocumentPanel || !m_wDocumentPanel.IsVisible() || !m_wSectionContentSize || !m_wViewSize)
+			return;
+
+		ResizeBlockImages();
+		m_wSectionContentSize.SetHeightOverride(MeasureSectionContentHeight());
+		m_wViewSize.Update();
+		CommitSectionLayout();
+	}
+
     protected void OnTitleSelected(GC_BriefingTitleRowComponent row)
     {
 		if (m_ScenarioTab)
