@@ -6,7 +6,7 @@ import unittest
 from argparse import Namespace
 from pathlib import Path
 
-from build_mission_package import Index, build, save_runtime_roots
+from build_mission_package import Index, build, read_project, save_runtime_roots
 
 
 def addon(path, key, resources, dependencies=()):
@@ -36,6 +36,16 @@ def addon(path, key, resources, dependencies=()):
 
 
 class WorldDependencyTests(unittest.TestCase):
+    def test_unused_dependency_slot_preserves_neighbors_and_rejects_bad_ids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "Terrain"
+            deps = ("AAAAAAAAAAAAAAAA", "", "BBBBBBBBBBBBBBBB")
+            addon(folder, "1111111111111111", {}, deps)
+            self.assertEqual(read_project(folder)[2], {deps[0], deps[2]})
+            addon(Path(tmp) / "Invalid", "2222222222222222", {}, ("bad",))
+            with self.assertRaisesRegex(ValueError, "Invalid addon GUID"):
+                read_project(Path(tmp) / "Invalid")
+
     def test_packed_terrain_parent_requires_identity_and_payload(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp) / "Terrain"

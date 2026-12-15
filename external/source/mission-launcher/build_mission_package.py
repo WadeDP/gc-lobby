@@ -62,7 +62,9 @@ def read_project(folder):
     return (
         guid(field(data, "GUID")),
         field(data, "ID"),
-        {guid(unquote(v)) for v in field(data, "Dependencies", True)},
+        # Some Workshop projects serialize an unused dependency slot as "".
+        # Keep validating every nonempty ID and the project GUID itself.
+        {guid(unquote(v)) for v in field(data, "Dependencies", True) if v != '""'},
     )
 
 
