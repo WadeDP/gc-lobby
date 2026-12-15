@@ -1,6 +1,141 @@
 GC_LobbyGameMode GC_MissionTemplate : "{A79C4E0A43DEB821}Prefabs/MP/Modes/GC_LobbyGameMode.et" {
  components {
   GC_LobbyManager "{6A137A39106A4973}" {
+   m_aParameters {
+    GC_LobbyStringParameterDefinition "{6A16111700000001}" {
+     m_sOwnerFactionKey "US"
+     m_sParameterKey "callsign"
+     m_sLabel "Survey callsign"
+     m_sDefaultValue "Beacon"
+     m_iMaximumLength 24
+    }
+    GC_LobbySelectionParameterDefinition "{6A16111700000002}" {
+     m_sOwnerFactionKey "US"
+     m_sParameterKey "area"
+     m_sLabel "Survey area"
+     m_sDefaultKey "coast"
+     m_aOptions {
+      GC_LobbyParameterOption "{6A16111800020000}" { m_sLabel "North coast" m_sKey "coast" }
+      GC_LobbyParameterOption "{6A16111800020001}" { m_sLabel "Airfield" m_sKey "airfield" }
+      GC_LobbyParameterOption "{6A16111800020002}" { m_sLabel "Harbor" m_sKey "harbor" }
+     }
+    }
+    GC_LobbyIntegerParameterDefinition "{6A16111700000003}" {
+     m_sOwnerFactionKey "US"
+     m_sParameterKey "teams"
+     m_sLabel "Survey teams"
+     m_iDefaultValue 3
+     m_iMinimum 1
+     m_iMaximum 8
+     m_iStep 1
+     m_ePresentation SPIN_BOX
+    }
+    GC_LobbyIntegerParameterDefinition "{6A16111700000004}" {
+     m_sOwnerFactionKey "US"
+     m_sParameterKey "progress"
+     m_sLabel "Survey progress (%)"
+     m_iDefaultValue 65
+     m_iMinimum 0
+     m_iMaximum 100
+     m_iStep 5
+     m_ePresentation SLIDER
+    }
+    GC_LobbyBoolParameterDefinition "{6A16111700000005}" {
+     m_sOwnerFactionKey "US"
+     m_sParameterKey "notes"
+     m_sLabel "Include field notes"
+     m_bDefaultValue 1
+    }
+    GC_LobbySelectionParameterDefinition "{6A16111700000006}" {
+     m_sOwnerFactionKey "US"
+     m_sParameterKey "detail"
+     m_sLabel "Map detail"
+     m_bCycleOptions 1
+     m_sDefaultKey "standard"
+     m_aOptions {
+      GC_LobbyParameterOption "{6A16111800060000}" { m_sLabel "Low" m_sKey "low" }
+      GC_LobbyParameterOption "{6A16111800060001}" { m_sLabel "Standard" m_sKey "standard" }
+      GC_LobbyParameterOption "{6A16111800060002}" { m_sLabel "High" m_sKey "high" }
+     }
+    }
+    GC_LobbyIntegerParameterDefinition "{6A16111700000007}" {
+     m_sOwnerFactionKey "US"
+     m_sParameterKey "reference"
+     m_sLabel "Reference number"
+     m_iDefaultValue 104
+     m_iMinimum 1
+     m_iMaximum 9999
+     m_iStep 1
+     m_ePresentation EDIT_BOX
+    }
+    GC_LobbyFloatParameterDefinition "{6A16111700000008}" {
+     m_sOwnerFactionKey "US"
+     m_sParameterKey "length"
+     m_sLabel "Route length (km)"
+     m_fDefaultValue 3.75
+     m_fMinimum 0
+     m_fMaximum 50
+     m_fStep 0.25
+     m_iPrecision 2
+     m_ePresentation EDIT_BOX
+    }
+    GC_LobbyFloatParameterDefinition "{6A16111700000009}" {
+     m_sOwnerFactionKey "US"
+     m_sParameterKey "spacing"
+     m_sLabel "Sample spacing (km)"
+     m_fDefaultValue 0.5
+     m_fMinimum 0.25
+     m_fMaximum 5
+     m_fStep 0.25
+     m_iPrecision 2
+     m_ePresentation SPIN_BOX
+    }
+    GC_LobbyFloatParameterDefinition "{6A1611170000000A}" {
+     m_sOwnerFactionKey "US"
+     m_sParameterKey "scale"
+     m_sLabel "Map scale multiplier"
+     m_fDefaultValue 1.5
+     m_fMinimum 0.5
+     m_fMaximum 3
+     m_fStep 0.25
+     m_iPrecision 2
+     m_ePresentation SLIDER
+    }
+    GC_LobbySelectionParameterDefinition "{6A1611170000000B}" {
+     m_sOwnerFactionKey "USSR"
+     m_sParameterKey "delivery"
+     m_sLabel "Delivery method"
+     m_sDefaultKey "road"
+     m_aOptions {
+      GC_LobbyParameterOption "{6A161118000B0000}" { m_sLabel "By road" m_sKey "road" }
+      GC_LobbyParameterOption "{6A161118000B0001}" { m_sLabel "By sea" m_sKey "sea" }
+      GC_LobbyParameterOption "{6A161118000B0002}" { m_sLabel "By air" m_sKey "air" }
+     }
+    }
+    GC_LobbyStringParameterDefinition "{6A1611170000000C}" {
+     m_sOwnerFactionKey "USSR"
+     m_sParameterKey "depot"
+     m_sLabel "Depot name"
+     m_sDefaultValue "Birch"
+     m_iMaximumLength 32
+    }
+    GC_LobbyIntegerParameterDefinition "{6A1611170000000D}" {
+     m_sOwnerFactionKey "USSR"
+     m_sParameterKey "crates"
+     m_sLabel "Supply crates"
+     m_iDefaultValue 12
+     m_iMinimum 2
+     m_iMaximum 40
+     m_iStep 2
+     m_ePresentation SPIN_BOX
+    }
+    GC_LobbyBoolParameterDefinition "{6A1611170000000E}" {
+     m_sOwnerFactionKey "USSR"
+     m_sParameterKey "returns"
+     m_sLabel "Return empty containers"
+     m_bDefaultValue 0
+    }
+   }
    m_aBriefings {
     GC_Briefing "{6A16111600000001}" {
      m_iOrder 1

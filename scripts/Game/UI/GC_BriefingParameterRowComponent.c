@@ -1,3 +1,33 @@
+//! SCR_EventHandlerComponent emits just the widget. The native slider
+//! subscribes a two-argument callback whose optional bool fails invoker checks.
+//! Adapt only parameter sliders and retain native sound, focus and final events.
+class GC_ParameterSliderComponent : SCR_SliderComponent
+{
+	override void HandlerAttached(Widget w)
+	{
+		super.HandlerAttached(w);
+		if (!m_Handler)
+			return;
+
+		m_Handler.GetOnChange().Remove(OnValueChanged);
+		m_Handler.GetOnChange().Insert(OnParameterSliderChange);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override void HandlerDeattached(Widget w)
+	{
+		if (m_Handler)
+			m_Handler.GetOnChange().Remove(OnParameterSliderChange);
+		super.HandlerDeattached(w);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnParameterSliderChange(Widget w)
+	{
+		OnValueChanged(w, true);
+	}
+}
+
 //! Draft controls remain mounted while switching factions.
 class GC_BriefingParameterRowComponent : SCR_ScriptedWidgetComponent
 {

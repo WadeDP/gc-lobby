@@ -164,6 +164,7 @@ VerticalLayoutWidgetClass {
                   VerticalAlign 3
                  }
                  {
+                  PanelWidgetClass { Name "Border" Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 } Color 1 1 1 0.45 Opacity 0 style outline_2px "Ignore Cursor" 1 }
                   OverlayWidgetClass {
                    Name "OverlayText"
                    Slot OverlayWidgetSlot {
@@ -210,20 +211,22 @@ VerticalLayoutWidgetClass {
               }
              }
             }
-            SizeLayoutWidgetClass {
+            OverlayWidgetClass {
              Name "ParameterValueSliderControl"
              Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 }
-              "Is Visible" 0
+             "Is Visible" 0
              components {
-              SCR_SliderComponent "{6A4D00000000000D}" {
+              GC_ParameterSliderComponent "{6A4D00000000000D}" {
                m_iDecimalPrecision 2
                m_bRoundValue 1
               }
              }
              {
+              PanelWidgetClass { Name "Background" Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 } Color 0.04 0.04 0.04 0.98 style full "Ignore Cursor" 1 }
+              PanelWidgetClass { Name "Border" Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 } Color 1 1 1 0.45 Opacity 0 style outline_2px "Ignore Cursor" 1 }
               HorizontalLayoutWidgetClass {
                Name "ParameterValueSliderLine"
-               Slot AlignableSlot {
+               Slot OverlayWidgetSlot {
                 HorizontalAlign 3
                 VerticalAlign 3
                }
