@@ -54,7 +54,11 @@ Read the unassigned preview and each side's pages in display order. Can the play
 
 Check `scripts/Game/Briefing/GC_Briefing.c`. `DEFAULT` without keys includes everyone. With `m_aFactionKeys` it targets listed factions. `LISTED_AND_UNASSIGNED` with no keys reaches only unassigned viewers. `ASSIGNED` reaches any assigned faction regardless of list. `HIDDEN` suppresses the entry. `m_eShowAtGameModeState` sets an inclusive phase threshold. `m_bInvertGameModeState` hides from that phase onward.
 
-Use `MapMarker.et` with `GC_BriefingMarkerComponent`. Check imageset quad, label, rotation, color and size. Link the exact entity name via `<marker name="RelayPoint">View relay</marker>`. Escape serialized quotes. For private intel set `m_bRestrictToListedFactions`, `m_aFactionKeys`, `m_bHideWithoutFaction` and phase gating. `GC_MapMarkerVisibilityAction` updates named markers while respecting phase rules. Test links, readability and disclosure separately for unassigned, each side, spectators and late joiners.
+### Marker links and live checks
+
+- Default to plain text. Keep the task and friendly composition readable without a link. If a map link is useful, use the exact entity name and put the interactive text inside a single plain paragraph, for example `<p>Meet at the <marker name="RelayPoint">relay</marker>.</p>`. Escape quotes in serialized resources. A bare marker outside `<p>…</p>` can replace the entire page with “Invalid GC Lobby briefing interaction tag.” Check `scripts/Game/UI/Briefing/GC_BriefingInteractiveRenderer.c` when troubleshooting.
+- Use `MapMarker.et` with `GC_BriefingMarkerComponent`. Check imageset quad, label, rotation, color and size. For private intel set `m_bRestrictToListedFactions`, `m_aFactionKeys`, `m_bHideWithoutFaction` and phase gating. `GC_MapMarkerVisibilityAction` updates named markers while respecting phase rules.
+- After external edits, preserve unsaved work, reopen the saved world from the intended addon and start a fresh Play session. Check the actual tab list against the saved orders and audience. Unexpected old tabs mean the loaded version or inherited pages need investigation. Select each visible page and inspect its rendered body. Exercise links, check logs for interaction errors and confirm no briefing reveals event times, barrage placement or other surprises. Check unassigned, faction, spectator and late-join views as relevant. State any missing live coverage.
 
 ## Examples to consult
 
