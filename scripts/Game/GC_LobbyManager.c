@@ -54,6 +54,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	protected const int PLAYER_CATCHUP_RETRY_MS = 250;
 	protected const int PLAYER_CATCHUP_MAX_RETRIES = 8;
 	protected const int PLAYER_CATCHUP_BATCH_SIZE = 4;
+	protected const int PLAYER_HANDOFF_INTERVAL_MS = 50;
+	protected const int SPECTATOR_RETIRE_DELAY_MS = 2000;
 	protected const int ROLE_PRESENTATION_RETRY_MS = 100;
 	protected const int ROLE_PRESENTATION_MAX_RETRIES = 20;
 
@@ -1251,6 +1253,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		}
 
 		PrintFormat("GC | Lifecycle | processing catch-up queue: count=%1", m_aPendingPlayerCatchUps.Count());
+		int delay = 1;
 		int started = System.GetTickCount();
 		for (int processed; processed < PLAYER_CATCHUP_BATCH_SIZE && !m_aPendingPlayerCatchUps.IsEmpty() && (processed == 0 || System.GetTickCount(started) < 2); processed++)
 		{
@@ -1274,11 +1277,18 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			}
 
 			m_mPlayerCatchUpAttempts.Remove(playerId);
+			IEntity previous = controller.GetControlledEntity();
 			if (!TryEnterStagedSlot(playerId, controller))
 				CatchUpPlayer(playerId);
+
+			// Space out actual control changes, keeping the normal budget for roster-only work.
+			if (GetLobbyPhase() == SCR_EGameModeState.GAME && controller && controller.GetControlledEntity() != previous)
+			{
+				delay = PLAYER_HANDOFF_INTERVAL_MS;
+				break;
+			}
 		}
 
-		int delay = 1;
 		if (m_aPendingPlayerCatchUps.IsEmpty())
 		{
 			m_aPendingPlayerCatchUps.Copy(m_aRetryPlayerCatchUps);
@@ -1331,12 +1341,39 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		}
 		if (spectator && spectator != slot.GetEntity())
 		{
-			SCR_EntityHelper.DeleteEntityAndChildren(spectator);
+			// Detach now so a death or reconnect cannot reuse the outgoing body.
+			// Give replication time to process possession before removing its old hierarchy.
 			m_mLobbySpectators.Remove(playerId);
+			PrintFormat("GC | Lifecycle | handoff: player=%1 slot=%2 spectator=%3", playerId, slot.GetID(), spectator);
+			GetGame().GetCallqueue().CallLater(RetireSpectatorBody, SPECTATOR_RETIRE_DELAY_MS, false, spectator);
 		}
 
 		slot.SetState(GC_SlotState.LOCKED);
 		return true;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void RetireSpectatorBody(IEntity body)
+	{
+		if (m_bShutdown || !Replication.IsServer() || GetManager() != this || !body || !body.FindComponent(GC_LobbySpectatorBodyComponent))
+			return;
+
+		foreach (int playerId, IEntity active : m_mLobbySpectators)
+		{
+			if (active == body)
+				return;
+		}
+		foreach (UUID identity, IEntity reserved : m_mReservedSpectators)
+		{
+			if (reserved == body)
+				return;
+		}
+
+		if (GetGame().GetPlayerManager().GetPlayerIdFromControlledEntity(body) > 0 || SCR_PossessingManagerComponent.GetPlayerIdFromMainEntity(body) > 0)
+			return;
+
+		PrintFormat("GC | Lifecycle | retiring spectator: %1", body);
+		SCR_EntityHelper.DeleteEntityAndChildren(body);
 	}
 
 	protected bool SpawnSlotEntity(GC_Slot slot, bool force, SCR_AIGroup expectedGroup = null, EntitySpawnParams spawnOverride = null)
@@ -5700,6 +5737,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		GetGame().GetCallqueue().Remove(ResolvePendingJipReferences);
 		GetGame().GetCallqueue().Remove(ProcessBriefingSlotSpawns);
 		GetGame().GetCallqueue().Remove(ProcessPlayerCatchUps);
+		GetGame().GetCallqueue().Remove(RetireSpectatorBody);
 		m_aPendingBriefingSpawns.Clear();
 		m_aPendingPlayerCatchUps.Clear();
 		m_aRetryPlayerCatchUps.Clear();
