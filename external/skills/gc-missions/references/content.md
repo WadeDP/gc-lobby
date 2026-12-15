@@ -17,10 +17,21 @@ List each side's groups, actual player roles, crews, transport seats and optiona
 - For a justified shared contribution, use common group and character bases, role-specific children and a crewless alternative where AI vehicles are separate. Keep new faction data in a faction config and register its reference in the owning shared addon. Never add mission-wide faction manager overrides as a shortcut. See [submission](submission.md).
 - For comms inspect Units `Prefabs/Items/Equipment/Radios/` and `scripts/Game/Components/Gadgets/GC_SCR_RadioComponent_M.c`. Check `m_bTuneToSquadFrequency` on the actual inherited radio. Verify squad and command communication, affiliation and channel separation on peers. Do not infer auto-tuning or channel count from advertised range. Match Comsig to what players actually receive.
 
+## Static AI sentries
+
+Use `GC_StaticSentryComponent` when a guard must stay at a specific window, inside a guard shack or on a tower platform. Use **Defend** when the group can move around the area.
+
+1. Place an individual `SCR_ChimeraCharacter` on the intended floor and set its initial facing. Check that the character can see through the opening and has room to turn.
+2. On that character instance, enable **Enable AI** on `ChimeraAIControlComponent` (`EnableAI 1`). Add `GC_StaticSentryComponent` from **GC Lobby → Mission** to the same character. Repeat for each fixed post. Leave the shared prefab and group unchanged.
+3. Keep the standard AI behavior tree. No waypoint is required. In GC Lobby the server locks movement while AI controls the character. Native AI still detects threats, turns and fires. The lock releases when AI is disabled or a player takes control.
+4. In Play, check the guard's position before and during contact. Confirm it can turn and return fire through the opening, then reacquire a target after losing sight of it. If the sill or railing blocks the view, adjust the placement and retest.
+
+For a saved example, search for `GC_StaticSentryComponent` in `gc-reforger-missions/worlds/Til/OwlsPrey/OwlsPrey_Layers/ai.layer`.
+
 ## Placement and optional features
 
 - **Formation.** Inspect `AIFormationComponent.DefaultFormation` and terrain clearance from the first member outward. Arland uses File. Check valid keys on the active provider. Inspect the entire footprint for clipping, collisions, setup enrollment, AO and vehicle seats after deployment.
-- **AI.** Choose behavior for the group's job. For example, use Patrol with Cycle for a moving group, Defend for a guard, or Wait followed by Move for a timed change. Inspect actual waypoint completion, radius and priority. For event-driven changes, `GC_AssignWaypointsAction` requires the exact group name and ordered waypoint entity names. A missing waypoint can leave orders unchanged. Watch the group complete its route and react in live play. Check navigation, crew, delayed activations and server load.
+- **AI groups.** Use Patrol with Cycle for a moving group, Defend for an area guard, or Wait followed by Move for a timed change. For a fixed post, use a [static AI sentry](#static-ai-sentries). Inspect actual waypoint completion, radius and priority. For event-driven changes, `GC_AssignWaypointsAction` requires the exact group name and ordered waypoint entity names. A missing waypoint can leave orders unchanged. Watch the group complete its route and react in live play. Check navigation, crew, delayed activations and server load.
 - **Vehicle labels.** Use only supported variants. Edit the existing `RHS_GroupMaterialController` texture indices and randomization for deterministic numbers. Avoid duplicate controllers. Where appropriate align labels with the faction's callsign convention and check them on a remote client. Ignore the wiki's PS index instructions.
 - **Storage.** For finite items inspect a plain editable storage prefab's inventory, actions, replication and sound. Use `SCR_UniversalInventoryStorageComponent` multi-slots with `InventoryStorageSlot`, item prefab and quantity. Inspect existing vehicle storage first. Use a configured arsenal only for deliberate category access with the intended supply policy. Verify capacity, limits and replicated removal.
 - **Support.** Inspect available support-station prefabs, service components, range and supply costs. Verify each promised service with the actual vehicles on a client. Extra provider components need explicit dependency coverage. Treat wiki recipes for optional mods as version-specific.

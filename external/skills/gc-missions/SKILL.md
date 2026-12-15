@@ -9,23 +9,22 @@ Use **$reforger** for source research, scripting, Workbench and live verificatio
 
 **Local files.** Keep all non-Reforger mission work (notes, documents, references, drafts, scratch scripts, screenshots, logs and reports) under one local folder, `gc-reforger-missions/external/`. Use per-mission subfolders as useful. Before writing, ensure the Missions root `.gitignore` contains `/external/`, verify with `git check-ignore` and create the folder if absent. Never use Lobby's tracked `external/` for these files. Keep required game assets, metadata and catalogues in their native locations.
 
-## Route the task before acting
+## Task routing
 
-Start every design, build, port and review with [GC standards](references/standards.md). Match the work to every applicable row and read the relevant sections before acting. Check the table again when the task changes. Reuse current guidance already read. For example, adding a playable role requires the roster, dependency and verification guides. For Workbench or scripting, also follow the routing table in **$reforger**.
+Read all matching sections before acting and revisit the table when scope changes. Keep links current.
 
-| When you need to | Read | What to use |
-| --- | --- | --- |
-| Design, build, port or review a mission | [GC standards](references/standards.md) | Balance, player range, author, terrain, naming, project ownership and review criteria. |
-| Set up the world, map, setup zones or AO | [Lobby and worlds](references/lobby.md) | Mode placement, AI world, map framing, enforcement and worked examples. |
-| Write, change or troubleshoot a briefing | [Standard GC briefings](references/lobby.md#standard-gc-briefings) and [Live checks](references/lobby.md#marker-links-and-live-checks) | Default page order, useful intelligence, spoiler limits, audience, marker syntax and rendered tabs. |
-| Change groups, roles, equipment, vehicles, AI or placement | [Units and content](references/content.md) | Actual playable roster, prefab inheritance, faction keys, loadout ownership and placement checks. |
-| Implement objectives, timers, capture, events or endings | [Mission logic](references/logic.md) | Conditions, actions, precedence, outcomes and when custom scripting is warranted. |
-| Choose addons, change resource dependencies or calculate downloads | [Mod selection](references/mods.md) | Required providers, server baseline, player download impact and Workshop preview. |
-| Port older content or reconcile conflicting examples | [Sources and migration](references/sources.md) | Historical wiki guidance, migration decisions and claims to verify against current sources. |
-| Save, register, test or deliver changes | [Verification](references/verification.md) | Header metadata, saved-file checks, live slots, dependencies, dedicated gameplay and evidence limits. |
-| Modify shared mods or prepare a submission | [Shared changes and submission](references/submission.md) | Ownership, evidence, branch and PR workflow, required preview and related links. |
-
-Keep this table current when adding, renaming or moving reference files.
+| Task | Guide |
+| --- | --- |
+| Start a design, build, port or review | [GC standards](references/standards.md) |
+| World, AO, setup or map | [Lobby and worlds](references/lobby.md) |
+| Write or debug briefings | [Page defaults](references/lobby.md#standard-gc-briefings), [live checks](references/lobby.md#marker-links-and-live-checks) |
+| Slots, loadouts, vehicles or AI | [Units and placement](references/content.md) |
+| Replayability, random events or AI reactions | [Dynamic missions](references/dynamic.md) |
+| Conditions, timers, objectives or outcomes | [Mission logic](references/logic.md) |
+| Dependencies, download size or Workshop preview | [Mods](references/mods.md) |
+| Port or reconcile examples | [Sources and migration](references/sources.md) |
+| Save, register, test or deliver | [Verification](references/verification.md) |
+| Change shared mods or submit a PR | [Submission](references/submission.md) |
 
 ## Delivery
 
