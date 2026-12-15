@@ -7,6 +7,12 @@ GC_LobbyPlayerController : "{225E51284CC95CFA}Prefabs/Characters/Core/DefaultPla
   }
   GC_LobbyHUDManagerComponent "{2FDC275D9EBCDB8B}" {
    InfoDisplays {
+    SCR_ScreenEffectsManager "{5AF2CE6B10209B7D}" {
+     InfoDisplays {
+      GC_LobbyWeaponSwitchingUI "{5EA29D86E6C21D17}" {
+      }
+     }
+    }
     SCR_InfoDisplay "{6B020A1000000006}" {
      m_LayoutPath "{6B020A1000000005}UI/layouts/Mission/Lobby_Jip.layout"
      m_eLayer OVERLAY

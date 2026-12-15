@@ -82,6 +82,7 @@ class GC_LobbySpectatorBodyComponent : ScriptComponent
 		if (inventory)
 			inventory.AllowInventoryAccess(false);
 		DisableCharacterControls();
+		OnControlChanged(GetOwner(), true);
 		// This dedicated body is a voice listener, never a physical participant.
 		CharacterAnimationComponent animation = CharacterAnimationComponent.Cast(GetOwner().FindComponent(CharacterAnimationComponent));
 		if (animation)
@@ -118,14 +119,36 @@ class GC_LobbySpectatorBodyComponent : ScriptComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! The character registers this separate shortcut immediately before firing its possession invoker.
+	protected void OnControlChanged(IEntity owner, bool controlled)
+	{
+		if (!controlled || owner != SCR_PlayerController.GetLocalControlledEntity() || !GC_LobbyManager.GetManager())
+			return;
+
+		SCR_CharacterControllerComponent controller = SCR_CharacterControllerComponent.Cast(owner.FindComponent(SCR_CharacterControllerComponent));
+		if (controller)
+			GetGame().GetInputManager().RemoveActionListener("CharacterNextWeapon", EActionTrigger.DOWN, controller.ActionNextWeapon);
+
+		GC_LobbyWeaponSwitchingUI slots = GC_LobbyWeaponSwitchingUI.Cast(SCR_WeaponSwitchingBaseUI.GetWeaponSwitchingBaseUI());
+		if (slots)
+			slots.CancelForSpectator();
+	}
+
+	//------------------------------------------------------------------------------------------------
 	override protected void EOnInit(IEntity owner)
 	{
+		SCR_CharacterControllerComponent controller = SCR_CharacterControllerComponent.Cast(owner.FindComponent(SCR_CharacterControllerComponent));
+		if (controller)
+			controller.m_OnControlledByPlayer.Insert(OnControlChanged);
 		GetGame().GetCallqueue().CallLater(ConfigureSpectatorBody, 0);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	override protected void OnDelete(IEntity owner)
 	{
+		SCR_CharacterControllerComponent controller = SCR_CharacterControllerComponent.Cast(owner.FindComponent(SCR_CharacterControllerComponent));
+		if (controller)
+			controller.m_OnControlledByPlayer.Remove(OnControlChanged);
 		if (GetGame())
 		{
 			RestoreVoiceSignal();
