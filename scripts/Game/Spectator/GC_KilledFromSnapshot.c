@@ -3,7 +3,6 @@ class GC_KilledFromBonePose
 {
 	string m_sBoneName;
 	vector m_aLocalTransform[4];
-	bool m_bHasLocalTransform;
 }
 
 class GC_KilledFromWeaponState
@@ -215,6 +214,8 @@ class GC_KilledFromSnapshot
 	protected float m_fVictimDynamicStance;
 	protected int m_iVictimFlags;
 
+	//! Version 2 omits the per-bone validity flag. Only successful transforms are transmitted.
+	protected static const int NETWORK_VERSION = 2;
 	static const int MAX_NETWORK_BYTES = 524288;
 
 	//------------------------------------------------------------------------------------------------
@@ -223,7 +224,7 @@ class GC_KilledFromSnapshot
 	{
 		JsonSaveContext context = new JsonSaveContext();
 		context.SetMaxDecimalPlaces(6);
-		context.WriteValue("version", 1);
+		context.WriteValue("version", NETWORK_VERSION);
 		if (!context.WriteValue("snapshot", snapshot))
 			return string.Empty;
 		string data = context.SaveToString();
@@ -243,7 +244,7 @@ class GC_KilledFromSnapshot
 		JsonLoadContext context = new JsonLoadContext();
 		int version;
 		GC_KilledFromSnapshot snapshot;
-		if (!context.LoadFromString(data) || !context.ReadValue("version", version) || version != 1)
+		if (!context.LoadFromString(data) || !context.ReadValue("version", version) || version != NETWORK_VERSION)
 			return null;
 		if (!context.ReadValue("snapshot", snapshot))
 			return null;
@@ -382,15 +383,12 @@ class GC_KilledFromSnapshot
 		}
 		stance = controller.GetStance();
 		dynamicStance = controller.GetDynamicStance();
-		float currentLean = controller.GetCurrentLeanAmount();
-		lean = currentLean;
+		lean = controller.GetCurrentLeanAmount();
 		CharacterInputContext inputContext = controller.GetInputContext();
-		float inputLean;
 		bool inputADS;
 		if (inputContext)
 		{
-			inputLean = inputContext.GetLean();
-			lean = inputLean;
+			lean = inputContext.GetLean();
 			aimingAngles = inputContext.GetAimingAngles();
 			inputADS = inputContext.IsWeaponADS();
 		}
@@ -398,10 +396,6 @@ class GC_KilledFromSnapshot
 			flags |= FLAG_WEAPON_RAISED;
 		if (controller.IsWeaponADS() || inputADS)
 			flags |= FLAG_WEAPON_ADS;
-		PrintFormat("GC | Killed From | event=character-state-capture role=%1 result=complete entity=%2 controller=%3 inputContext=%4 stance=%5 dynamicStance=%6 currentLean=%7 inputLean=%8 selectedLean=%9",
-			role, entity, controller, inputContext, stance, dynamicStance, currentLean, inputLean, lean);
-		PrintFormat("GC | Killed From | event=character-state-capture-input role=%1 aimingAngles=%2 controllerRaised=%3 controllerADS=%4 inputADS=%5 flags=%6",
-			role, aimingAngles, controller.IsWeaponRaised(), controller.IsWeaponADS(), inputADS, flags);
 	}
 
 	protected IEntity ResolveVehicle(IEntity entity, out BaseCompartmentSlot occupiedCompartment)
@@ -619,8 +613,7 @@ class GC_KilledFromSnapshot
 			TNodeId boneIndex = animation.GetBoneIndex(boneName);
 			GC_KilledFromBonePose pose = new GC_KilledFromBonePose();
 			pose.m_sBoneName = boneName;
-			pose.m_bHasLocalTransform = animation.GetBoneLocalMatrix(boneIndex, pose.m_aLocalTransform);
-			if (!pose.m_bHasLocalTransform)
+			if (!animation.GetBoneLocalMatrix(boneIndex, pose.m_aLocalTransform))
 				continue;
 			bonePose.Insert(pose);
 		}
@@ -723,12 +716,6 @@ class GC_KilledFromDamageTracker
 
 	void Destroy()
 	{
-		GC_KilledFromSnapshot retainedSnapshot = GetSnapshot();
-		if (retainedSnapshot)
-			PrintFormat("GC | Killed From | event=tracker-stop victim=%1 retainedSnapshot={%2}", m_Victim, retainedSnapshot.GetDebugReport());
-		else
-			PrintFormat("GC | Killed From | event=tracker-stop victim=%1 retainedSnapshot=none", m_Victim);
-
 		if (m_DamageManager)
 			m_DamageManager.GetOnDamage().Remove(OnDamage);
 		m_Victim = null;
@@ -804,7 +791,8 @@ class GC_KilledFromDamageTracker
 		m_eLastDamageType = damageContext.damageType;
 		m_iLastDamageFrame = damageFrame;
 
-		PrintFormat("GC | Killed From | event=damage-capture server=%1 player=%2 type=%3 captureMs=%4 external=%5",
-			Replication.IsServer(), victimPlayerId, damageContext.damageType, System.GetTickCount(captureStart), snapshot.HasKillerPreview());
+		int captureMs = System.GetTickCount(captureStart);
+		if (captureMs >= 16)
+			PrintFormat("GC | Killed From | event=slow-capture player=%1 type=%2 captureMs=%3", victimPlayerId, damageContext.damageType, captureMs, level: LogLevel.WARNING);
 	}
 }

@@ -2330,8 +2330,20 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	{
 		if (!Replication.IsServer() || !GC_LobbyGameMode.GetGameMode())
 			return;
-		GC_KilledFromSnapshot terminal = new GC_KilledFromSnapshot();
-		terminal.CaptureDeathFallback(victim, killer);
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (!manager || manager.SpectatesTeammatesOnly())
+			return;
+
+		// A retained impact already outranks the fallback. The pending tracker
+		// can still replace it when the fatal damage notification arrives.
+		GC_KilledFromSnapshot terminal = m_KilledFromSnapshot;
+		if (!terminal && m_KilledFromTracker)
+			terminal = m_KilledFromTracker.GetSnapshot();
+		if (!terminal)
+		{
+			terminal = new GC_KilledFromSnapshot();
+			terminal.CaptureDeathFallback(victim, killer);
+		}
 		// Spectator possession stops the controller's current tracker before the
 		// native fatal hit has finished notifying damage subscribers. Transfer it
 		// to this publication so the muzzle and impact are captured before teardown.
@@ -2626,6 +2638,9 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		m_sPendingKilledFromSnapshot = string.Empty;
 		m_iKilledFromNextPart = -1;
 		m_iKilledFromLife++;
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (manager && manager.SpectatesTeammatesOnly())
+			return;
 		m_KilledFromTracker = new GC_KilledFromDamageTracker();
 		if (!m_KilledFromTracker.Start(entity))
 		{
@@ -2639,14 +2654,8 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		if (!m_KilledFromTracker)
 			return;
 
-		PrintFormat("GC | Killed From | event=tracker-retain player=%1 retain=%2 existingSnapshot=%3", GetPlayerId(), retainSnapshot, m_KilledFromSnapshot != null);
-
 		if (retainSnapshot)
 			m_KilledFromSnapshot = m_KilledFromTracker.GetSnapshot();
-		if (m_KilledFromSnapshot)
-			PrintFormat("GC | Killed From | event=tracker-retain result=complete player=%1 snapshot={%2}", GetPlayerId(), m_KilledFromSnapshot.GetDebugReport());
-		else
-			PrintFormat("GC | Killed From | event=tracker-retain result=complete player=%1 snapshot=none", GetPlayerId());
 
 		m_KilledFromTracker.Destroy();
 		m_KilledFromTracker = null;

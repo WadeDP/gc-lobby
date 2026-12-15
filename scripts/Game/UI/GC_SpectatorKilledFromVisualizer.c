@@ -306,11 +306,10 @@ class GC_SpectatorKilledFromVisualizer
 	//! Precompute each source target relative to the clone's evaluated
 	//! local bone matrix, then submit every delta together so parent writes cannot
 	//! contaminate child calculations.
-	protected int ApplyBonePose(IEntity entity, array<ref GC_KilledFromBonePose> bonePose, out int missingBones, out int failedBones, out int unavailableLocalBones)
+	protected int ApplyBonePose(IEntity entity, array<ref GC_KilledFromBonePose> bonePose, out int missingBones, out int failedBones)
 	{
 		missingBones = 0;
 		failedBones = 0;
-		unavailableLocalBones = 0;
 		if (!entity || !bonePose)
 			return 0;
 		Animation animation = entity.GetAnimation();
@@ -323,11 +322,6 @@ class GC_SpectatorKilledFromVisualizer
 				continue;
 			TNodeId boneIndex = animation.GetBoneIndex(pose.m_sBoneName);
 			vector currentTransform[4];
-			if (!pose.m_bHasLocalTransform)
-			{
-				unavailableLocalBones++;
-				continue;
-			}
 			// TNodeId is a signed identifier, not an array index. Negative IDs
 			// include valid hand/weapon bones; let the animation API resolve it.
 			if (!animation.GetBoneLocalMatrix(boneIndex, currentTransform))
@@ -452,12 +446,11 @@ class GC_SpectatorKilledFromVisualizer
 		DeactivatePhysicsHierarchy(actor);
 		int missing;
 		int failed;
-		int unavailable;
-		int applied = ApplyBonePose(actor, pose, missing, failed, unavailable);
+		int applied = ApplyBonePose(actor, pose, missing, failed);
 		// The held item is parented to an animated bone. Restore its transform
 		// after that parent's pose has changed, otherwise it moves twice.
 		ApplyWeaponTransform(actor, weapon, weaponState, role, false);
-		PrintFormat("GC | Killed From | event=pose-frozen role=%1 applied=%2 missing=%3 failed=%4 unavailable=%5", role, applied, missing, failed, unavailable);
+		PrintFormat("GC | Killed From | event=pose-frozen role=%1 applied=%2 missing=%3 failed=%4", role, applied, missing, failed);
 	}
 
 	//------------------------------------------------------------------------------------------------
