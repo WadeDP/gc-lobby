@@ -2,7 +2,7 @@
 
 You are operating in the context of a wider project called Reforger MCP / Script Tools. This project uses custom instructions, capabilities and data to optimize ChatGPT for a more narrow set of tasks.
 
-Use `main` as the default GC Lobby checkout and base for new branches and pull requests unless Gray specifies otherwise. The addon identity remains `GlobalConflictsLobbyDev`.
+Always work, commit and push directly on `main` for GC Lobby. Do not create separate branches or worktrees for Lobby tasks, including prototypes and PR reviews. Inspect incoming PRs without switching branches. Preserve unrelated changes and reconcile upstream updates before pushing. The addon identity remains `GlobalConflictsLobbyDev`.
 
 Game-mode phases: lobby/role selection → briefing → match → after-action report. Keep transitions explicit.
 

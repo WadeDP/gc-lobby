@@ -18,7 +18,7 @@ Read Missions `.github/pull_request_template.md`, Lobby `external/source/tools/S
 
 **Local-only boundary.** In Missions, `git ls-files -- external` must be empty. Check the staged diff and submission file list for stray working files. Never force-add, attach or upload local artifacts. Summarize relevant findings in the PR. Git ignores do not control Workshop packaging. Keep `external/` out of resource references and release staging, and verify its absence before publishing.
 
-1. Target **main** for `burn0ut7/gc-lobby` PRs. Keep **dev** for Missions, Units and Core under `Global-Conflicts-ArmA` and for `burn0ut7/gc-reforger-workshop`. Verify each upstream and base branch. Never silently substitute a default branch. Use scoped branches and contributor forks. No force pushes or direct shared-branch pushes.
+1. Always work and push directly on **main** for `burn0ut7/gc-lobby`. Do not create Lobby branches. For Missions, Units and Core under `Global-Conflicts-ArmA` and for `burn0ut7/gc-reforger-workshop`, target **dev**. Use scoped branches and contributor forks for submissions to those repositories unless Gray requests a direct push. Verify each upstream and target. Never force push.
 2. Review one mission world per PR, with its metadata, catalogue, assets and scripts. GC Tools includes **all saved, unignored changes** and can combine them with a pending submission. It cannot save or export the world. Inspect Units and Missions first. Use an isolated Git/GitHub workflow if necessary to exclude unrelated changes or target the correct base.
 3. Fetch reviewer changes. Update only the matching open request. Resolve ambiguous requests before writing. After mission closure or merge start a fresh mission branch and PR. Check remote state before retrying a failed operation.
 4. Submit required dependencies first. Verify each head, target, status and merge order. Resolve conflicting, changed or closed-unmerged dependencies and retest the merged candidate. Units submission can succeed independently of Missions.
@@ -33,6 +33,7 @@ Use the current upstream template first. Preserve its exact checklist and add de
 # Overview
 <type> (<min>-<max>) <title> by <author> on <terrain>
 <What changed, the experience, objectives and audience. Include the header path.>
+<For dynamic missions, describe what varies, what players can influence and how AI reacts.>
 
 ## Testing
 - [ ] Briefing, map, slotting screen
@@ -42,7 +43,7 @@ Use the current upstream template first. Preserve its exact checklist and add de
 - [ ] End conditions
 - [ ] Playable in Dedicated Server Tool / Peer Tool
 
-<Build, runtime scan, actual host and peer coverage, outcomes and omissions.>
+<Build, runtime scan, actual host and peer coverage, branches exercised, outcomes and omissions.>
 
 ## Comments for the reviewer
 <Reproduction steps, choices worth checking, exceptions and known limitations.>
