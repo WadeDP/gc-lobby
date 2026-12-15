@@ -91,9 +91,10 @@ class GC_FirstVisit
 	//------------------------------------------------------------------------------------------------
 	protected void Failed(RestCallback callback)
 	{
-		if (!m_Request || callback != m_Request)
+		if (!m_Request || callback != m_Request || !Current())
 			return;
 		int code = callback.GetHttpCode();
+		PrintFormat("GC | Website | operation=first-visit http=%1 attempt=%2", code, m_iAttempts, level: LogLevel.WARNING);
 		if (code >= 400 && code < 500)
 		{
 			GetGame().GetCallqueue().Remove(Timeout);
