@@ -61,7 +61,7 @@ class GC_SlotLotteryAction : GC_ContextMenuAction
 	override string GetLabel(GC_ContextMenuContext context)
 	{
 		if (m_bStart)
-			return "Start lottery (30 seconds)";
+			return "#GC-Lottery_Open";
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
 		GC_SlotLottery lottery = manager.GetLotteryForSlot(context.GetSlot().GetID());
 		if (lottery && lottery.m_aEntrants.Contains(manager.GetPlayerVoiceIdentity(context.GetRequesterPlayerId())))
@@ -85,7 +85,7 @@ class GC_SlotLotteryAction : GC_ContextMenuAction
 				slotId = context.GetSlot().GetID();
 			if (context.GetGroup())
 				groupId = Replication.FindItemId(context.GetGroup());
-			controller.RequestStartSlotLottery(context.GetFactionKey(), groupId, slotId);
+			GC_SlotLotteryDialog.OpenForTarget(context.GetFactionKey(), groupId, slotId);
 			return;
 		}
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();

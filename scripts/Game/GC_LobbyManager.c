@@ -2899,12 +2899,17 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	string StartSlotLottery(int requesterId, string factionKey, RplId groupId, int slotId)
+	string StartSlotLottery(int requesterId, string factionKey, RplId groupId, int slotId, int durationSeconds = GC_SlotLottery.DEFAULT_SECONDS)
 	{
-		string target = string.Format("faction=%1 group=%2 slot=%3", factionKey, groupId, slotId);
+		string target = string.Format("faction=%1 group=%2 slot=%3 seconds=%4", factionKey, groupId, slotId, durationSeconds);
 		if (!AuthorizeAdminAction(requesterId, "lottery-start", target))
 			return "You must be logged in as an admin.";
-		string outcome = GetLotteryRuntime().StartSlotLottery(requesterId, factionKey, groupId, slotId);
+		if (durationSeconds < GC_SlotLottery.MIN_SECONDS || durationSeconds > GC_SlotLottery.MAX_SECONDS)
+		{
+			GC_AdminActionLogger.Log(requesterId, "lottery-start", target, "rejected-invalid-duration");
+			return string.Format("Choose a lottery duration between %1 and %2 seconds.", GC_SlotLottery.MIN_SECONDS, GC_SlotLottery.MAX_SECONDS);
+		}
+		string outcome = GetLotteryRuntime().StartSlotLottery(requesterId, factionKey, groupId, slotId, durationSeconds);
 		GC_AdminActionLogger.Log(requesterId, "lottery-start", target, outcome);
 		return outcome;
 	}
@@ -2989,18 +2994,18 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	//------------------------------------------------------------------------------------------------
 	protected void PublishSlotLottery(GC_SlotLottery lottery)
 	{
-		Rpc(RpcDo_SlotLottery, lottery.m_iId, lottery.m_StartedAt,
+		Rpc(RpcDo_SlotLottery, lottery.m_iId, lottery.m_Deadline,
 			lottery.m_sLabel, lottery.m_aSlotIds, lottery.m_aEntrants);
 		m_OnSlotLotteriesChanged.Invoke();
 	}
 
 	//------------------------------------------------------------------------------------------------
 	[RplRpc(RplChannel.Reliable, RplRcver.Broadcast)]
-	protected void RpcDo_SlotLottery(int id, WorldTimestamp startedAt, string label, array<int> slots, array<string> entrants)
+	protected void RpcDo_SlotLottery(int id, WorldTimestamp deadline, string label, array<int> slots, array<string> entrants)
 	{
 		if (Replication.IsServer() || GetManager() != this || m_bShutdown)
 			return;
-		if (GetLotteryRuntime().ApplySnapshot(id, startedAt, label, slots, entrants))
+		if (GetLotteryRuntime().ApplySnapshot(id, deadline, label, slots, entrants))
 			m_OnSlotLotteriesChanged.Invoke();
 	}
 

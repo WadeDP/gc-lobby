@@ -633,19 +633,19 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void RequestStartSlotLottery(string factionKey, RplId groupId, int slotId)
+	void RequestStartSlotLottery(string factionKey, RplId groupId, int slotId, int durationSeconds)
 	{
 		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)
-			Rpc(RpcAsk_StartSlotLottery, factionKey, groupId, slotId);
+			Rpc(RpcAsk_StartSlotLottery, factionKey, groupId, slotId, durationSeconds);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
-	protected void RpcAsk_StartSlotLottery(string factionKey, RplId groupId, int slotId)
+	protected void RpcAsk_StartSlotLottery(string factionKey, RplId groupId, int slotId, int durationSeconds)
 	{
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
 		if (manager)
-			Rpc(RpcDo_SlotLotteryResult, manager.StartSlotLottery(GetPlayerId(), factionKey, groupId, slotId));
+			Rpc(RpcDo_SlotLotteryResult, manager.StartSlotLottery(GetPlayerId(), factionKey, groupId, slotId, durationSeconds));
 		else
 			GC_AdminActionLogger.Log(GetPlayerId(), "lottery-start", "", "rejected-inactive-mode");
 	}

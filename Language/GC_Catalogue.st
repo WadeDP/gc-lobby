@@ -1,6 +1,10 @@
 StringTable {
  ItemClassName "CustomStringTableItem"
  Items {
+  CustomStringTableItem "{6C841ADDA1F50010}" { Id "GC-Lottery_Open" Target_en_us "Start lottery..." }
+  CustomStringTableItem "{6C841ADDA1F50011}" { Id "GC-Lottery_Title" Target_en_us "Lottery duration" }
+  CustomStringTableItem "{6C841ADDA1F50012}" { Id "GC-Lottery_Start" Target_en_us "Start lottery" }
+  CustomStringTableItem "{6C841ADDA1F50013}" { Id "GC-Lottery_Range" Target_en_us "5 seconds to 3 minutes" }
   CustomStringTableItem "{6BFA000100000018}" { Id "GC-Welcome_Waiting" Target_en_us "Tutorial ready. Waiting for the lobby to open." }
   CustomStringTableItem "{6BFA000100000010}" { Id "GC-Welcome_Title" Target_en_us "Welcome to Global Conflicts" }
   CustomStringTableItem "{6BFA000100000011}" { Id "GC-Welcome_Rule" Target_en_us "This is a one-life milsim server." }

@@ -1,0 +1,11 @@
+VerticalLayoutWidgetClass {
+ Name "ContentRoot"
+ {
+  ButtonWidgetClass : "{4A41296C0E9A889F}UI/layouts/WidgetLibrary/WLib_Slider.layout" {
+   Name "DurationSlider"
+   Slot LayoutSlot { HorizontalAlign 3 }
+   components { SCR_SliderComponent "{548294960C7399D9}" { m_bUseLabel 0 m_bRoundValue 1 } }
+  }
+  TextWidgetClass { Name "DurationRange" Slot LayoutSlot { HorizontalAlign 3 Padding 0 4 0 0 } Text "#GC-Lottery_Range" FontProperties FontProperties { Font "{3E7733BAC8C831F6}UI/Fonts/RobotoCondensed/RobotoCondensed_Regular.fnt" } "Font Size" 18 Color 0.7 0.7 0.7 1 "Ignore Cursor" 1 }
+ }
+}

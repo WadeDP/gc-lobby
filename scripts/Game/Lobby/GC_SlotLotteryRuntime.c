@@ -54,7 +54,7 @@ class GC_SlotLotteryRuntime
 	}
 
 	//------------------------------------------------------------------------------------------------
-	string StartSlotLottery(int requesterId, string factionKey, RplId groupId, int slotId)
+	string StartSlotLottery(int requesterId, string factionKey, RplId groupId, int slotId, int durationSeconds)
 	{
 		if (!IsActive() || !Replication.IsServer())
 			return "Lottery entry is unavailable.";
@@ -102,12 +102,12 @@ class GC_SlotLotteryRuntime
 			lottery.m_aSlotIds.Copy(slots);
 			lottery.m_aEntrants.Clear();
 			ChimeraWorld world = GetGame().GetWorld();
-			lottery.m_StartedAt = world.GetServerTimestamp();
+			lottery.m_Deadline = world.GetServerTimestamp().PlusSeconds(durationSeconds);
 			lottery.m_iRequesterId = requesterId;
 			m_aSlotLotteries.Insert(lottery);
 			m_OnChanged.Invoke(lottery);
-			GetGame().GetCallqueue().CallLater(FinishSlotLottery, 30000, false, lottery.m_iId);
-			outcome = string.Format("%1 is open for 30 seconds. Type /join or right-click a slot and choose Enter lottery.", label);
+			GetGame().GetCallqueue().CallLater(FinishSlotLottery, durationSeconds * 1000, false, lottery.m_iId);
+			outcome = string.Format("%1 is open for %2 seconds. Type /join or right-click a slot and choose Enter lottery.", label, durationSeconds);
 			m_OnAnnouncement.Invoke(lottery, outcome);
 			outcome = "started";
 		}
@@ -273,7 +273,7 @@ class GC_SlotLotteryRuntime
 	}
 
 	//------------------------------------------------------------------------------------------------
-	bool ApplySnapshot(int id, WorldTimestamp startedAt, string label, array<int> slots, array<string> entrants)
+	bool ApplySnapshot(int id, WorldTimestamp deadline, string label, array<int> slots, array<string> entrants)
 	{
 		ref GC_SlotLottery lottery = GetSlotLottery(id);
 		if (slots.IsEmpty())
@@ -289,7 +289,7 @@ class GC_SlotLotteryRuntime
 		if (!lottery)
 			return false;
 		lottery.m_iId = id;
-		lottery.m_StartedAt = startedAt;
+		lottery.m_Deadline = deadline;
 		lottery.m_sLabel = label;
 		lottery.m_aSlotIds.Copy(slots);
 		lottery.m_aEntrants.Copy(entrants);
