@@ -490,6 +490,33 @@ class GC_BriefingInteractiveRenderer
 	    }
 	}
 
+	//! Height of the rendered before text, inline flow and after text, in unscaled pixels.
+	float GetContentHeight()
+	{
+		if (!m_wActionMarkerFlow || !m_wActionMarkerFlow.IsVisible())
+			return 0;
+
+		float contentHeight;
+		if (m_wActionMarkerBefore)
+			contentHeight += m_wActionMarkerBefore.GetContentHeight();
+		if (m_wActionMarkerAfter)
+			contentHeight += m_wActionMarkerAfter.GetContentHeight();
+
+		if (m_wActionInlineFlow)
+		{
+			float inlineWidth;
+			float inlineHeight;
+			m_wActionInlineFlow.GetScreenSize(inlineWidth, inlineHeight);
+			WorkspaceWidget workspace = GetGame().GetWorkspace();
+			if (workspace)
+				inlineHeight = workspace.DPIUnscale(inlineHeight);
+
+			contentHeight += inlineHeight + 4;
+		}
+
+		return contentHeight;
+	}
+
 	void Detach()
 	{
 		Clear();

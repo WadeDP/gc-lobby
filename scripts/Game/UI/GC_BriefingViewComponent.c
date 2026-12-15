@@ -487,7 +487,7 @@ class GC_BriefingViewComponent : SCR_ScriptedWidgetComponent
         ClearBlockImageFlow();
         bool hasScenarioFlow = hasScenario && ConfigureScenarioFlow();
         bool hasInteractiveTag = hasCustomTag && !hasBlockImage && ConfigureInteractiveTag(content);
-        bool hasBlockImageFlow = hasBlockImage && !hasCustomTag && !hasScenario && ConfigureBlockImageFlow(content);
+        bool hasBlockImageFlow = hasBlockImage && !hasScenario && ConfigureBlockImageFlow(content);
         if (m_wPlainSectionBody)
         {
             if (isRichText)
@@ -515,12 +515,12 @@ class GC_BriefingViewComponent : SCR_ScriptedWidgetComponent
             else if (hasBlockImage && !hasBlockImageFlow)
             {
                 // Block images are GC Lobby syntax and are never forwarded to
-                // the native parser when malformed or mixed with custom spans.
+                // the native parser when the body or its inline markup is malformed.
                 m_wRichSectionBody.SetText(INVALID_BLOCK_IMAGE_TAG_TEXT);
                 m_wRichSectionBody.SetVisible(true);
                 Print("GC | Invalid GC Lobby briefing image tag");
             }
-            else if (hasCustomTag && !hasInteractiveTag)
+            else if (hasCustomTag && !hasBlockImage && !hasInteractiveTag)
             {
                 // Custom tags are GC Lobby syntax, not native RichText syntax.
                 // Never pass a malformed custom tag through to the engine parser.
@@ -670,7 +670,7 @@ class GC_BriefingViewComponent : SCR_ScriptedWidgetComponent
 
     protected bool ConfigureBlockImageFlow(string content)
     {
-        return m_Renderer.ConfigureBlocks(content);
+        return m_Renderer.ConfigureBlocks(content, m_LobbyManager, m_MapFocusController);
     }
 
     protected bool HasInlineImageTag(string content)

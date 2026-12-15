@@ -57,9 +57,11 @@ supported native rich-text formatting may be nested inside the custom tag label.
   box without distortion. Every image is additionally clamped to the current
   document width and centered with vertical separation from adjacent text.
 - Block-image bodies retain native rich-text formatting before, between, and
-  after images. They cannot yet contain GC Lobby custom interactive/decoration
-  spans (`action`, `marker`, `link`, `u`, `s`, `strike`, or `size`) in the same body;
-  malformed or unsupported combinations show a safe validation message.
+  after images. The text between two block images may also use GC Lobby
+  custom interactive/decoration spans (`action`, `marker`, `link`, `u`, `s`,
+  `strike`, `size`) and inline images, with the same one-paragraph rule as a body
+  without block images. Malformed or unsupported combinations show a safe
+  validation message.
 - Images must resolve to packaged Resource Database assets. Remote URLs and local
   filesystem paths are not loaded.
 
