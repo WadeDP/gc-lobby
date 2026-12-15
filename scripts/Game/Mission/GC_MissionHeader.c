@@ -4,6 +4,10 @@ class GC_MissionHeader : SCR_MissionHeader
 	[Attribute("", UIWidgets.Object, "Choose the mission type, objectives and equipment. Other details are optional.", "noDetails")]
 	ref GC_CatalogMissionMetadata m_GC_Catalog;
 
+	//! Preserve archived author data without overriding the current catalogue.
+	[Attribute("", UIWidgets.Hidden)]
+	ref GC_MissionMetadata m_GC_Metadata;
+
 	// Legacy serialized field; new missions use the catalogue categories.
 	[Attribute("", UIWidgets.Hidden)]
 	ref array<string> m_aManualTags;
@@ -35,6 +39,10 @@ class GC_ScenarioFrameworkMissionHeader : SCR_MissionHeaderScenarioFramework
 {
 	[Attribute("", UIWidgets.Object, "Choose the mission type, objectives and equipment. Other details are optional.", "noDetails")]
 	ref GC_CatalogMissionMetadata m_GC_Catalog;
+
+	//! Preserve archived author data without overriding the current catalogue.
+	[Attribute("", UIWidgets.Hidden)]
+	ref GC_MissionMetadata m_GC_Metadata;
 
 	[Attribute("", UIWidgets.Hidden)]
 	ref array<string> m_aRequiredAddonVersions;

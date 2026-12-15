@@ -81,6 +81,7 @@ class GC_Event : GC_EventDefinition
 		GC_CompiledMissionRule rule = BuildSettings(m_sName, m_aConditions, m_Advanced);
 		if (!rule || !m_aActions || m_aActions.IsEmpty() || m_aActions.Count() > 256)
 			return null;
+		int inactiveDelays;
 		foreach (GC_ActionBase definition : m_aActions)
 		{
 			if (!definition)
@@ -94,12 +95,17 @@ class GC_Event : GC_EventDefinition
 					return null;
 				action.m_fActionDelay = definition.m_fActionDelay;
 			}
+			else if (definition.m_fActionDelay > 0)
+				inactiveDelays++;
 			if (!action.IsValid())
 				return null;
 			rule.m_aThen.Insert(action);
 		}
 		if (!rule.IsValid())
 			return null;
+		if (inactiveDelays > 0)
+			PrintFormat("GC | Mission Framework | event=%1 actionsWithInactiveDelay=%2. Enable Schedule Action to apply Action Delay. These actions remain immediate.",
+				m_sName, inactiveDelays, level: LogLevel.WARNING);
 		return rule;
 	}
 }

@@ -31,7 +31,12 @@ modded class GC_LobbyManager
 			case GC_ERuleAction.ASSIGN_WAYPOINTS:
 				return GC_WaypointOrders.Apply(AIGroup.Cast(GetGame().GetWorld().FindEntityByName(action.m_sTextOrName)), action.m_aFlagNames, action.m_bFlagAnswer);
 			case GC_ERuleAction.SPAWN:
-				return action.m_Spawn.Execute(source);
+				int start = System.GetTickCount();
+				bool spawned = action.m_Spawn.Execute(source);
+				int elapsed = System.GetTickCount(start);
+				if (elapsed >= 50)
+					PrintFormat("GC | Mission Framework | slow spawn location=%1 prefab=%2 elapsedMs=%3 success=%4", action.m_Spawn.m_sLocation, action.m_Spawn.m_sPrefab, elapsed, spawned, level: LogLevel.WARNING);
+				return spawned;
 			case GC_ERuleAction.MISSION_MESSAGE:
 				return GC_SendMissionMessage(action);
 			case GC_ERuleAction.END_MISSION:

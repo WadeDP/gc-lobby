@@ -7,6 +7,8 @@ class GC_MissionTemplatePlugin : WorkbenchPlugin
 	protected ref map<ResourceName, bool> m_mCandidatePrefabs = new map<ResourceName, bool>();
 	protected ref array<string> m_aLoadedAddons = {};
 	protected int m_iExistingPerceptionManagers;
+	protected bool m_bHasLoadoutManager;
+	protected static const ResourceName LOADOUT_MANAGER = "{AA4E7419A1FF65B0}Prefabs/MP/Managers/Loadouts/LoadoutManager_Base.et";
 
 	//------------------------------------------------------------------------------------------------
 	override void Run()
@@ -32,6 +34,7 @@ class GC_MissionTemplatePlugin : WorkbenchPlugin
 		// Prefab-inherited children are not all present in GetEditorEntity's flat list.
 		// Walk each root's source hierarchy, including roots in inherited layers.
 		m_iExistingPerceptionManagers = 0;
+		m_bHasLoadoutManager = false;
 		for (int i, count = api.GetEditorEntityCount(); i < count; i++)
 		{
 			IEntitySource source = api.GetEditorEntity(i);
@@ -103,6 +106,10 @@ class GC_MissionTemplatePlugin : WorkbenchPlugin
 		if (perceptionReady)
 			// Editing the game mode recreates its children, including any terrain navigation meshes.
 			aiWorld = api.CreateEntity(aiPrefab, "GC_MissionAIWorld", layer, null, vector.Zero, vector.Zero);
+		// Keep the native manager independently removable and reuse terrain-provided managers.
+		bool loadoutsReady = m_bHasLoadoutManager;
+		if (aiWorld && !loadoutsReady)
+			loadoutsReady = api.CreateEntity(LOADOUT_MANAGER, "", layer, null, vector.Zero, vector.Zero) != null;
 		bool cleaned = true;
 		if (root && !aiWorld)
 			cleaned = api.DeleteEntity(root);
@@ -116,6 +123,8 @@ class GC_MissionTemplatePlugin : WorkbenchPlugin
 				Report("AI-world placement failed and the partial game mode could not be removed. Inspect the world or Undo before trying again.");
 			return;
 		}
+		if (!loadoutsReady)
+			Report("The game mode was placed without a Loadout Manager. Add LoadoutManager_Base.et to support native faction changes.");
 		api.ClearEntitySelection();
 		api.AddToEntitySelection(root);
 		PrintFormat("GC | Lobby Game Mode | Placed %1 alongside GC_LobbyGameMode for %2. Save the mission to keep it.", aiPrefab, terrainScene);
@@ -214,6 +223,8 @@ class GC_MissionTemplatePlugin : WorkbenchPlugin
 		typename type = source.GetClassName().ToType();
 		if (type && type.IsInherited(PerceptionManager))
 			m_iExistingPerceptionManagers++;
+		if (type && type.IsInherited(SCR_LoadoutManager))
+			m_bHasLoadoutManager = true;
 		if (type && (type.IsInherited(BaseGameMode) || type.IsInherited(AIWorld) || type.IsInherited(FactionManager)
 			|| type.IsInherited(RadioManagerEntity) || type.IsInherited(ScriptedChatEntity)))
 			return source;
