@@ -5,6 +5,7 @@ class GC_VoteCandidate
 	int m_iMinimum;
 	int m_iCapacity;
 	int m_iDistance;
+	int m_iAppearances;
 }
 
 //! The server owns each POSTGAME round. Catalogue credentials never leave authority.
@@ -240,7 +241,7 @@ class GC_MissionVote
 		int upper = Math.Max(players + players / 5, Math.Min(25, players + 15));
 
 		array<ref GC_VoteCandidate> available = {};
-		// One candidate per mission ID. Only the immediately preceding ballot is excluded.
+		// Never repeat a mission from the immediately preceding ballot.
 		foreach (GC_VoteCandidate candidate : m_aCandidates)
 		{
 			if (m_aChoices.Contains(candidate))
@@ -258,10 +259,10 @@ class GC_MissionVote
 		// Reserve one of each mode per row before opening any unfilled slots.
 		array<string> requests = {"TVT", "COOP", "TVT", "COOP"};
 		array<ref GC_VoteCandidate> selected = {};
-		foreach (int turn, string mode : requests)
-			PickCandidate(available, selected, players, mode, turn < 2);
+		foreach (string mode : requests)
+			PickCandidate(available, selected, mode);
 		while (selected.Count() < MAX_MISSIONS && !available.IsEmpty())
-			PickCandidate(available, selected, players, "", selected.Count() % 2 == 0);
+			PickCandidate(available, selected, "");
 
 		m_aChoices = selected;
 		m_aCounts.Clear();
@@ -277,20 +278,11 @@ class GC_MissionVote
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void PickCandidate(array<ref GC_VoteCandidate> available, array<ref GC_VoteCandidate> selected, int players, string mode, bool preferUpper)
+	protected void PickCandidate(array<ref GC_VoteCandidate> available, array<ref GC_VoteCandidate> selected, string mode)
 	{
-		// Reserve mode slots only within the preferred range. Fill gaps by proximity first.
-		int larger, smaller;
-		foreach (GC_VoteCandidate chosen : selected)
-		{
-			if (chosen.m_iCapacity > players)
-				larger++;
-			else if (chosen.m_iCapacity < players)
-				smaller++;
-		}
-
+		// All in-range capacities tie. At equal distance, rotate through the least shown missions.
 		array<int> choices = {};
-		int best = 3;
+		int fewestAppearances = int.MAX;
 		int bestDistance = int.MAX;
 		foreach (int position, GC_VoteCandidate candidate : available)
 		{
@@ -299,19 +291,12 @@ class GC_MissionVote
 			if (candidate.m_iDistance > bestDistance)
 				continue;
 
-			int capacity = candidate.m_iCapacity;
-			int rank = 0;
-			if ((capacity > players && larger >= 3) || (capacity < players && smaller >= 3))
-				rank = 2;
-			else if ((preferUpper && capacity < players) || (!preferUpper && capacity > players))
-				rank = 1;
-
-			if (candidate.m_iDistance == bestDistance && rank > best)
+			if (candidate.m_iDistance == bestDistance && candidate.m_iAppearances > fewestAppearances)
 				continue;
-			if (candidate.m_iDistance < bestDistance || rank < best)
+			if (candidate.m_iDistance < bestDistance || candidate.m_iAppearances < fewestAppearances)
 			{
 				bestDistance = candidate.m_iDistance;
-				best = rank;
+				fewestAppearances = candidate.m_iAppearances;
 				choices.Clear();
 			}
 			choices.Insert(position);
@@ -320,6 +305,7 @@ class GC_MissionVote
 			return;
 
 		int pick = choices[Math.RandomInt(0, choices.Count())];
+		available[pick].m_iAppearances++;
 		int insert = 0;
 		while (insert < selected.Count() && selected[insert].m_iCapacity >= available[pick].m_iCapacity)
 			insert++;
