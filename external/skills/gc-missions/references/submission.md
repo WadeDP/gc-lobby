@@ -33,6 +33,7 @@ Use the current upstream template first. Preserve its exact checklist and add de
 # Overview
 <type> (<min>-<max>) <title> by <author> on <terrain>
 <What changed, the experience, objectives and audience. Include the header path.>
+<For dynamic missions, describe what varies, what players can influence and how AI reacts.>
 
 ## Testing
 - [ ] Briefing, map, slotting screen
@@ -42,7 +43,7 @@ Use the current upstream template first. Preserve its exact checklist and add de
 - [ ] End conditions
 - [ ] Playable in Dedicated Server Tool / Peer Tool
 
-<Build, runtime scan, actual host and peer coverage, outcomes and omissions.>
+<Build, runtime scan, actual host and peer coverage, branches exercised, outcomes and omissions.>
 
 ## Comments for the reviewer
 <Reproduction steps, choices worth checking, exceptions and known limitations.>
