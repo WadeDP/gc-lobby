@@ -1,7 +1,7 @@
 //! One authenticated connection. A website notification only requests a new decision.
 class GC_LinkedAdminSession
 {
-	protected GC_LobbyManager m_Manager;
+	protected GC_AdminSession m_Manager;
 	protected PlayerController m_Controller;
 	protected int m_iPlayerId;
 	protected int m_iConnectionChecks;
@@ -16,7 +16,7 @@ class GC_LinkedAdminSession
 	protected int m_iGrantRetries;
 
 	//------------------------------------------------------------------------------------------------
-	void GC_LinkedAdminSession(GC_LobbyManager manager, int playerId)
+	void GC_LinkedAdminSession(GC_AdminSession manager, int playerId)
 	{
 		m_Manager = manager;
 		m_iPlayerId = playerId;
@@ -35,13 +35,13 @@ class GC_LinkedAdminSession
 	//------------------------------------------------------------------------------------------------
 	protected bool IsCurrent()
 	{
-		return !m_bStopped && Replication.IsServer() && GC_LobbyManager.GetManager() == m_Manager && OwnsConnection();
+		return !m_bStopped && Replication.IsServer() && GC_AdminSession.GetManager() == m_Manager && OwnsConnection();
 	}
 
 	//------------------------------------------------------------------------------------------------
 	protected void Resolve()
 	{
-		if (m_bStopped || !Replication.IsServer() || GC_LobbyManager.GetManager() != m_Manager)
+		if (m_bStopped || !Replication.IsServer() || GC_AdminSession.GetManager() != m_Manager)
 			return;
 		PlayerManager players = GetGame().GetPlayerManager();
 		if (!m_Controller)
@@ -150,12 +150,13 @@ class GC_LinkedAdminSession
 		GetGame().GetCallqueue().Remove(RetryGrant);
 		m_sWatch = watch;
 		m_bReceivedWatch = !watch.IsEmpty();
-		if (json.ReadValue("newGuy", newGuy) && newGuy)
+		GC_LobbyManager lobby = GC_LobbyManager.GetManager();
+		if (lobby && json.ReadValue("newGuy", newGuy) && newGuy)
 		{
 			if (!json.ReadValue("newGuyColor", rgb))
 				rgb = -1;
 			m_bHighlighted = true;
-			m_Manager.PublishNewPlayer(m_iPlayerId, SCR_PlayerIdentityUtils.GetPlayerIdentityId(m_iPlayerId), true, rgb);
+			lobby.PublishNewPlayer(m_iPlayerId, SCR_PlayerIdentityUtils.GetPlayerIdentityId(m_iPlayerId), true, rgb);
 		}
 		else
 			ClearHighlight();
@@ -229,8 +230,9 @@ class GC_LinkedAdminSession
 	//------------------------------------------------------------------------------------------------
 	protected void ClearHighlight()
 	{
-		if (m_bHighlighted && IsCurrent())
-			m_Manager.PublishNewPlayer(m_iPlayerId, string.Empty, false);
+		GC_LobbyManager lobby = GC_LobbyManager.GetManager();
+		if (m_bHighlighted && lobby && IsCurrent())
+			lobby.PublishNewPlayer(m_iPlayerId, string.Empty, false);
 		m_bHighlighted = false;
 	}
 

@@ -4,6 +4,7 @@ class GC_AdminPlayerPicker : SCR_ScriptedWidgetComponent
 	ref ScriptInvoker m_OnChanged = new ScriptInvoker();
 	ref ScriptInvoker m_OnOpened = new ScriptInvoker();
 	protected GC_LobbyManager m_Manager;
+	protected GC_AdminModerationComponent m_Roster;
 	protected SCR_ButtonTextComponent m_Field;
 	protected EditBoxWidget m_Search;
 	protected SCR_EventHandlerComponent m_SearchEvents;
@@ -43,6 +44,44 @@ class GC_AdminPlayerPicker : SCR_ScriptedWidgetComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	void UseModerationRoster(GC_AdminModerationComponent roster)
+	{
+		m_Roster = roster;
+		roster.m_OnRosterChanged.Insert(RefreshIdentities);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected string RosterIdentity(int playerId)
+	{
+		if (m_Roster)
+			return m_Roster.ConnectedIdentity(playerId);
+		if (m_Manager)
+			return m_Manager.GetPlayerVoiceIdentity(playerId);
+		return string.Empty;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void RefreshIdentities()
+	{
+		bool changed;
+		for (int index = m_aSelected.Count() - 1; index >= 0; index--)
+		{
+			if (RosterIdentity(m_aSelected[index]) == m_aIdentities[index])
+				continue;
+			m_aSelected.RemoveOrdered(index);
+			m_aIdentities.RemoveOrdered(index);
+			changed = true;
+		}
+		if (changed)
+		{
+			UpdateLabel();
+			m_OnChanged.Invoke();
+		}
+		if (m_Menu.IsVisible())
+			Rebuild();
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void SetMultiple(bool multiple)
 	{
 		m_bMultiple = multiple;
@@ -62,11 +101,11 @@ class GC_AdminPlayerPicker : SCR_ScriptedWidgetComponent
 	{
 		m_aSelected.Clear();
 		m_aIdentities.Clear();
-		if (m_Manager && (m_bMultiple || players.Count() == 1))
+		if ((m_Manager || m_Roster) && (m_bMultiple || players.Count() == 1))
 		{
 			foreach (int playerId : players)
 			{
-				UUID identity = m_Manager.GetPlayerVoiceIdentity(playerId);
+				UUID identity = RosterIdentity(playerId);
 				if (identity.IsEmpty() || !GetGame().GetPlayerManager().IsPlayerConnected(playerId))
 					continue;
 				m_aSelected.Insert(playerId);
@@ -87,9 +126,9 @@ class GC_AdminPlayerPicker : SCR_ScriptedWidgetComponent
 			m_OnChanged.Invoke();
 			return;
 		}
-		if (!m_Manager || playerId <= 0)
+		if ((!m_Manager && !m_Roster) || playerId <= 0)
 			return;
-		UUID identity = m_Manager.GetPlayerVoiceIdentity(playerId);
+		UUID identity = RosterIdentity(playerId);
 		if (identity.IsEmpty())
 			return;
 		if (!m_bMultiple)
@@ -117,11 +156,11 @@ class GC_AdminPlayerPicker : SCR_ScriptedWidgetComponent
 	{
 		players = {};
 		identities = {};
-		if (!m_Manager || m_aSelected.IsEmpty())
+		if ((!m_Manager && !m_Roster) || m_aSelected.IsEmpty())
 			return false;
 		foreach (int index, int playerId : m_aSelected)
 		{
-			if (!GetGame().GetPlayerManager().IsPlayerConnected(playerId) || m_Manager.GetPlayerVoiceIdentity(playerId) != m_aIdentities[index])
+			if (!GetGame().GetPlayerManager().IsPlayerConnected(playerId) || RosterIdentity(playerId) != m_aIdentities[index])
 				return false;
 			players.Insert(playerId);
 			identities.Insert(m_aIdentities[index]);
@@ -259,7 +298,7 @@ class GC_AdminPlayerPicker : SCR_ScriptedWidgetComponent
 			oldButton.GetRootWidget().RemoveFromHierarchy();
 		m_mRows.Clear();
 		m_mRowIdentities.Clear();
-		if (!m_Manager)
+		if (!m_Manager && !m_Roster)
 			return;
 		array<int> players;
 		array<string> names;
@@ -292,11 +331,18 @@ class GC_AdminPlayerPicker : SCR_ScriptedWidgetComponent
 					continue;
 				row.SetName("AdminPlayer_" + playerId.ToString());
 				SCR_ButtonTextComponent button = SCR_ButtonTextComponent.Cast(row.FindHandler(SCR_ButtonTextComponent));
-				Faction faction = m_Manager.GetPlayerFaction(playerId);
+				Faction faction;
+				SCR_AIGroup group;
+				if (m_Manager)
+				{
+					faction = m_Manager.GetPlayerFaction(playerId);
+					group = m_Manager.GetPlayerGroup(playerId);
+				}
 				string detail = "Unassigned";
+				if (m_Roster)
+					detail = string.Format("Player %1", playerId);
 				if (faction)
 					detail = WidgetManager.Translate(faction.GetFactionName());
-				SCR_AIGroup group = m_Manager.GetPlayerGroup(playerId);
 				if (group)
 					detail += " / " + GC_GroupCallsignHelper.GetDisplayName(group);
 				TextWidget.Cast(row.FindAnyWidget("PlayerDetail")).SetText(detail);
@@ -307,7 +353,7 @@ class GC_AdminPlayerPicker : SCR_ScriptedWidgetComponent
 				button.SetToggled(selected, false, false);
 				button.m_OnClicked.Insert(OnSelect);
 				m_mRows.Set(button, playerId);
-				m_mRowIdentities.Set(button, m_Manager.GetPlayerVoiceIdentity(playerId));
+				m_mRowIdentities.Set(button, RosterIdentity(playerId));
 				shown++;
 			}
 		}
@@ -328,7 +374,7 @@ class GC_AdminPlayerPicker : SCR_ScriptedWidgetComponent
 		}
 		string identity;
 		if (!m_mRowIdentities.Find(button, identity) || identity.IsEmpty()
-			|| m_Manager.GetPlayerVoiceIdentity(playerId) != identity)
+			|| RosterIdentity(playerId) != identity)
 		{
 			Rebuild();
 			return;
@@ -344,7 +390,7 @@ class GC_AdminPlayerPicker : SCR_ScriptedWidgetComponent
 	protected void OnIdentityChanged(int playerId)
 	{
 		int index = m_aSelected.Find(playerId);
-		if (index >= 0 && m_Manager.GetPlayerVoiceIdentity(playerId) != m_aIdentities[index])
+		if (index >= 0 && RosterIdentity(playerId) != m_aIdentities[index])
 		{
 			OnRosterChanged(playerId);
 			return;
@@ -354,7 +400,7 @@ class GC_AdminPlayerPicker : SCR_ScriptedWidgetComponent
 		foreach (SCR_ButtonBaseComponent button, int rowPlayerId : m_mRows)
 		{
 			if (rowPlayerId == playerId)
-				m_mRowIdentities.Set(button, m_Manager.GetPlayerVoiceIdentity(playerId));
+				m_mRowIdentities.Set(button, RosterIdentity(playerId));
 		}
 	}
 
@@ -363,7 +409,7 @@ class GC_AdminPlayerPicker : SCR_ScriptedWidgetComponent
 	{
 		int index = m_aSelected.Find(playerId);
 		if (index >= 0 && (!GetGame().GetPlayerManager().IsPlayerConnected(playerId)
-			|| m_Manager.GetPlayerVoiceIdentity(playerId) != m_aIdentities[index]))
+			|| RosterIdentity(playerId) != m_aIdentities[index]))
 		{
 			m_aSelected.RemoveOrdered(index);
 			m_aIdentities.RemoveOrdered(index);
@@ -396,6 +442,8 @@ class GC_AdminPlayerPicker : SCR_ScriptedWidgetComponent
 		}
 		m_mRows.Clear();
 		m_mRowIdentities.Clear();
+		if (m_Roster)
+			m_Roster.m_OnRosterChanged.Remove(RefreshIdentities);
 		m_Manager = null;
 		super.HandlerDeattached(w);
 	}

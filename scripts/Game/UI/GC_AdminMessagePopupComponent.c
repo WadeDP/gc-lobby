@@ -14,7 +14,7 @@ class GC_AdminMessagePopupComponent : SCR_ScriptedWidgetComponent
 	//------------------------------------------------------------------------------------------------
 	static void Show(GC_AdminMessage message)
 	{
-		if (!message || !GC_LobbyManager.GetManager())
+		if (!message || !GC_AdminSession.GetManager())
 			return;
 		// History already owns the full message. Never evict a currently visible notice.
 		if (s_aWaiting.Count() >= 100)
@@ -41,7 +41,7 @@ class GC_AdminMessagePopupComponent : SCR_ScriptedWidgetComponent
 	{
 		if (s_bClosing || s_bFilling)
 			return;
-		if (!GC_LobbyManager.GetManager())
+		if (!GC_AdminSession.GetManager())
 		{
 			CloseAll();
 			return;
@@ -241,7 +241,7 @@ class GC_AdminMessagePopupComponent : SCR_ScriptedWidgetComponent
 	//------------------------------------------------------------------------------------------------
 	protected void FadeOut()
 	{
-		if (!GC_LobbyManager.GetManager())
+		if (!GC_AdminSession.GetManager())
 		{
 			CloseAll();
 			return;

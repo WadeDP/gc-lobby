@@ -1,7 +1,7 @@
 //! Uses the game's #login command. This dialog never grants an admin role.
 class GC_AdminSignInDialog : SCR_EditboxDialogUi
 {
-	protected GC_LobbyManager m_Manager;
+	protected GC_AdminSession m_Manager;
 	protected bool m_bPending;
 
 	//------------------------------------------------------------------------------------------------
@@ -10,10 +10,13 @@ class GC_AdminSignInDialog : SCR_EditboxDialogUi
 	{
 		SCR_ChatComponent chat = SCR_ChatComponent.Cast(controller.FindComponent(SCR_ChatComponent));
 		ScriptedChatEntity chatEntity = ScriptedChatEntity.Cast(GetGame().GetChat());
-		if (!chat || !chatEntity)
+		if (!chat || !chatEntity || !chatEntity.GetDefaultChannel())
 			return false;
 
-		chat.SendMessage("#login " + password, chatEntity.GetChannelId(chatEntity.GetDefaultChannel()));
+		int channel = chatEntity.GetChannelId(chatEntity.GetDefaultChannel());
+		if (channel < 0)
+			return false;
+		chat.SendMessage("#login " + password, channel);
 		return true;
 	}
 
@@ -25,7 +28,7 @@ class GC_AdminSignInDialog : SCR_EditboxDialogUi
 		SetMessage("Admin password");
 		SetWarningMessage("");
 		FindButton("confirm").SetLabel("Sign in");
-		m_Manager = GC_LobbyManager.GetManager();
+		m_Manager = GC_AdminSession.GetManager();
 		if (m_Manager)
 			m_Manager.m_OnPlayerRoleChanged.Insert(OnRoleChanged);
 		m_OnCloseStart.Insert(OnClosing);
@@ -34,7 +37,7 @@ class GC_AdminSignInDialog : SCR_EditboxDialogUi
 	//------------------------------------------------------------------------------------------------
 	override protected void OnConfirm()
 	{
-		if (m_bPending || m_bIsClosing || !m_Manager || m_Manager != GC_LobbyManager.GetManager())
+		if (m_bPending || m_bIsClosing || !m_Manager || m_Manager != GC_AdminSession.GetManager())
 			return;
 
 		PlayerController controller = GetGame().GetPlayerController();
@@ -65,6 +68,7 @@ class GC_AdminSignInDialog : SCR_EditboxDialogUi
 		m_Editbox.SetValue("");
 		password = string.Empty;
 		GetGame().GetCallqueue().CallLater(OnSignInTimeout, 10000);
+		GetGame().GetCallqueue().CallLater(OnRoleChanged, 250, true, controller.GetPlayerId());
 		OnRoleChanged(controller.GetPlayerId());
 	}
 
@@ -74,7 +78,7 @@ class GC_AdminSignInDialog : SCR_EditboxDialogUi
 		PlayerController controller = GetGame().GetPlayerController();
 		if (!m_bPending || m_bIsClosing || !controller || controller.GetPlayerId() != playerId)
 			return;
-		if (m_Manager == GC_LobbyManager.GetManager() && SCR_Global.IsAdmin(playerId))
+		if (m_Manager == GC_AdminSession.GetManager() && SCR_Global.IsAdmin(playerId))
 			Close();
 	}
 
@@ -83,6 +87,7 @@ class GC_AdminSignInDialog : SCR_EditboxDialogUi
 	{
 		if (m_bIsClosing)
 			return;
+		GetGame().GetCallqueue().Remove(OnRoleChanged);
 		m_bPending = false;
 		SetMessage("Admin password");
 		FindButton("confirm").SetEnabled(true);
@@ -93,6 +98,7 @@ class GC_AdminSignInDialog : SCR_EditboxDialogUi
 	protected void OnClosing()
 	{
 		GetGame().GetCallqueue().Remove(OnSignInTimeout);
+		GetGame().GetCallqueue().Remove(OnRoleChanged);
 		m_bPending = false;
 		if (m_Editbox)
 			m_Editbox.SetValue("");

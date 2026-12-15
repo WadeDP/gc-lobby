@@ -7,7 +7,7 @@ enum GC_EAdminHealScope
 }
 
 //! Player tools use native character state; no copied health or position ownership.
-modded class GC_LobbyManager
+modded class GC_AdminSession
 {
 	static const int GC_MIN_HEAL_RADIUS = 1;
 	static const int GC_MAX_HEAL_RADIUS = 1000;
@@ -29,7 +29,7 @@ modded class GC_LobbyManager
 
 	//------------------------------------------------------------------------------------------------
 	//! Shared audience validation for Heal and control Freeze; callers authenticate first.
-	protected string GC_ResolveAdminToolTargets(int requesterId, GC_EAdminHealScope scope, array<int> selectedIds, array<string> selectedIdentities, int radiusMeters, string factionKey, string action, string context, out array<int> targets, out ChimeraCharacter origin)
+	string GC_ResolveAdminToolTargets(int requesterId, GC_EAdminHealScope scope, array<int> selectedIds, array<string> selectedIdentities, int radiusMeters, string factionKey, string action, string context, out array<int> targets, out ChimeraCharacter origin)
 	{
 		if (scope < GC_EAdminHealScope.SELECTED || scope > GC_EAdminHealScope.FACTION)
 		{
@@ -67,7 +67,7 @@ modded class GC_LobbyManager
 			// Validate the entire selection before changing any player.
 			foreach (int index, int playerId : selectedIds)
 			{
-				if (selectedIdentities[index].IsEmpty() || GetPlayerVoiceIdentity(playerId) != selectedIdentities[index]
+				if (selectedIdentities[index].IsEmpty() || PlayerIdentity(playerId) != selectedIdentities[index]
 					|| !GetGame().GetPlayerManager().IsPlayerConnected(playerId))
 				{
 					GC_AdminActionLogger.Log(requesterId, action, context, "rejected-stale-selection");
@@ -114,38 +114,41 @@ modded class GC_LobbyManager
 		array<string> restoredNames = {};
 		int respawned;
 		int skipped;
+		GC_LobbyManager lobby = GC_LobbyManager.GetManager();
 		foreach (int targetId : targets)
 		{
 			ChimeraCharacter character = GC_GetAdminToolCharacter(targetId);
-			string targetContext = string.Format("%1 player=%2 identity=%3", context, targetId, GetPlayerVoiceIdentity(targetId));
-			GC_Slot slot = GetSlotByPlayerId(targetId);
+			string targetContext = string.Format("%1 player=%2 identity=%3", context, targetId, PlayerIdentity(targetId));
+			GC_Slot slot;
+			if (lobby)
+				slot = lobby.GetSlotByPlayerId(targetId);
 			if (!character && slot && slot.IsKIA())
 			{
 				IEntity corpse = slot.GetEntity();
 				if (origin && !corpse)
 				{
 					skipped++;
-					GC_AdminActionLogger.Log(requesterId, "heal-respawn", targetContext, "skipped-unknown-position", targetId, GetPlayerVoiceIdentity(targetId));
+					GC_AdminActionLogger.Log(requesterId, "heal-respawn", targetContext, "skipped-unknown-position", targetId, PlayerIdentity(targetId));
 					continue;
 				}
 				if (origin && vector.DistanceSq(centre, corpse.GetOrigin()) > radiusMeters * radiusMeters)
 					continue;
-				string respawnResult = RespawnAdminSlot(slot, corpse != null);
+				string respawnResult = lobby.RespawnAdminSlot(slot, corpse != null);
 				if (respawnResult == "applied")
 				{
-					UpdateSlot(slot);
+					lobby.UpdateSlot(slot);
 					respawned++;
 					restoredNames.Insert(GetGame().GetPlayerManager().GetPlayerName(targetId));
 				}
 				else
 					skipped++;
-				GC_AdminActionLogger.Log(requesterId, "heal-respawn", targetContext, respawnResult, targetId, GetPlayerVoiceIdentity(targetId));
+				GC_AdminActionLogger.Log(requesterId, "heal-respawn", targetContext, respawnResult, targetId, PlayerIdentity(targetId));
 				continue;
 			}
 			if (!character)
 			{
 				skipped++;
-				GC_AdminActionLogger.Log(requesterId, "heal-player", targetContext, "skipped-no-living-character", targetId, GetPlayerVoiceIdentity(targetId));
+				GC_AdminActionLogger.Log(requesterId, "heal-player", targetContext, "skipped-no-living-character", targetId, PlayerIdentity(targetId));
 				continue;
 			}
 			if (origin && vector.DistanceSq(centre, character.GetOrigin()) > radiusMeters * radiusMeters)
@@ -155,15 +158,17 @@ modded class GC_LobbyManager
 			{
 				healed++;
 				restoredNames.Insert(GetGame().GetPlayerManager().GetPlayerName(targetId));
-				GC_AdminActionLogger.Log(requesterId, "heal-player", targetContext, "applied", targetId, GetPlayerVoiceIdentity(targetId));
+				GC_AdminActionLogger.Log(requesterId, "heal-player", targetContext, "applied", targetId, PlayerIdentity(targetId));
 			}
 			else
 			{
 				skipped++;
-				GC_AdminActionLogger.Log(requesterId, "heal-player", targetContext, "health-not-fully-restored", targetId, GetPlayerVoiceIdentity(targetId));
+				GC_AdminActionLogger.Log(requesterId, "heal-player", targetContext, "health-not-fully-restored", targetId, PlayerIdentity(targetId));
 			}
 		}
 		string outcome = string.Format("Healed %1 player(s). Respawned %2. Skipped %3 unavailable or unhealed player(s).", healed, respawned, skipped);
+		if (!lobby)
+			outcome = string.Format("Healed %1 player(s). Skipped %2 unavailable or unhealed player(s).", healed, skipped);
 		if (scope == GC_EAdminHealScope.NEARBY)
 		{
 			GC_AdminNearbyVehicleRepair repair = new GC_AdminNearbyVehicleRepair();
@@ -174,7 +179,7 @@ modded class GC_LobbyManager
 		if (label.IsEmpty())
 			label = outcome;
 		GC_AdminActionLogger.Log(requesterId, "heal", context, outcome, targetLabel: label);
-		GC_LobbyPlayerController requester = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(requesterId));
+		SCR_PlayerController requester = SCR_PlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(requesterId));
 		if (requester)
 			requester.SendAdminHealFeedback(outcome);
 		return outcome;
@@ -188,12 +193,12 @@ modded class GC_LobbyManager
 		reason.TrimInPlace();
 		string result;
 		if (targetIdentity.IsEmpty() || !GetGame().GetPlayerManager().IsPlayerConnected(targetId)
-			|| GetPlayerVoiceIdentity(targetId) != targetIdentity)
+			|| PlayerIdentity(targetId) != targetIdentity)
 			result = "Player changed. Select again.";
 		else if (reason.IsEmpty() || reason.Length() > 256 || reason.Contains("\n") || reason.Contains("\r")
 			|| reason.Contains("<") || reason.Contains(">"))
 			result = "Enter a single-line reason (1–256 characters).";
-		else if (!GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(targetId)))
+		else if (!SCR_PlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(targetId)))
 			result = "Player is unavailable.";
 		else
 		{
@@ -217,9 +222,9 @@ modded class GC_LobbyManager
 		if (!AuthorizeAdminAction(requesterId, "unstuck", context))
 			return "Admin login required.";
 		ChimeraCharacter character = GC_GetAdminToolCharacter(targetId);
-		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(targetId));
+		SCR_PlayerController controller = SCR_PlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(targetId));
 		string error;
-		if (targetIdentity.IsEmpty() || GetPlayerVoiceIdentity(targetId) != targetIdentity)
+		if (targetIdentity.IsEmpty() || PlayerIdentity(targetId) != targetIdentity)
 			error = "Player changed. Select again.";
 		else if (!character || !controller)
 			error = "Player needs a living character.";
@@ -238,7 +243,7 @@ modded class GC_LobbyManager
 			else if (vector.DistanceSq(position, character.GetOrigin()) < 0.0625)
 				error = "Player already has clear space.";
 		}
-		if (error.IsEmpty() && !controller.GC_BeginAdminTeleport(requesterId, GetPlayerVoiceIdentity(requesterId), requestId,
+		if (error.IsEmpty() && !controller.GC_BeginAdminTeleport(requesterId, PlayerIdentity(requesterId), requestId,
 			character, position, context, false, "unstuck"))
 			error = "A move is already pending.";
 		if (!error.IsEmpty())
@@ -259,8 +264,8 @@ modded class GC_LobbyManager
 		string error;
 		ChimeraCharacter source = GC_GetAdminToolCharacter(fromId);
 		ChimeraCharacter destination = GC_GetAdminToolCharacter(toId);
-		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(fromId));
-		if (fromIdentity.IsEmpty() || toIdentity.IsEmpty() || GetPlayerVoiceIdentity(fromId) != fromIdentity || GetPlayerVoiceIdentity(toId) != toIdentity)
+		SCR_PlayerController controller = SCR_PlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(fromId));
+		if (fromIdentity.IsEmpty() || toIdentity.IsEmpty() || PlayerIdentity(fromId) != fromIdentity || PlayerIdentity(toId) != toIdentity)
 			error = "A selected player changed or disconnected. Select again.";
 		else if (fromId == toId)
 			error = "Choose different From and To players.";
@@ -278,7 +283,7 @@ modded class GC_LobbyManager
 			GC_AdminActionLogger.Log(requesterId, "teleport", context, error, fromId, fromIdentity);
 			return error;
 		}
-		if (!controller.GC_BeginAdminTeleport(requesterId, GetPlayerVoiceIdentity(requesterId), requestId, source, position, context))
+		if (!controller.GC_BeginAdminTeleport(requesterId, PlayerIdentity(requesterId), requestId, source, position, context))
 		{
 			GC_AdminActionLogger.Log(requesterId, "teleport", context, "rejected-already-pending", fromId, fromIdentity);
 			return "That player already has a teleport in progress.";
@@ -298,11 +303,11 @@ modded class GC_LobbyManager
 		array<int> players;
 		ChimeraCharacter origin;
 		ChimeraCharacter destination = GC_GetAdminToolCharacter(toId);
-		GC_LobbyPlayerController requester = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(requesterId));
+		SCR_PlayerController requester = SCR_PlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(requesterId));
 		error = GC_ResolveAdminToolTargets(requesterId, scope, null, null, radiusMeters, factionKey, "teleport-group", context, players, origin);
 		if (!error.IsEmpty())
 			return error;
-		if (!destination || toIdentity.IsEmpty() || GetPlayerVoiceIdentity(toId) != toIdentity)
+		if (!destination || toIdentity.IsEmpty() || PlayerIdentity(toId) != toIdentity)
 			error = "The destination player must still have a living spawned character.";
 		else if (!requester || requester.GC_HasGroupTeleport())
 			error = "A group teleport is already in progress.";
@@ -325,7 +330,7 @@ modded class GC_LobbyManager
 			ChimeraCharacter character = GC_GetAdminToolCharacter(playerId);
 			if (origin && (!character || vector.DistanceSq(origin.GetOrigin(), character.GetOrigin()) > radiusMeters * radiusMeters))
 				continue;
-			GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
+			SCR_PlayerController controller = SCR_PlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
 			if (!character || character.GetRootParent() != character || !controller)
 			{
 				skipped++;
@@ -373,7 +378,7 @@ modded class GC_LobbyManager
 		foreach (GC_AdminFactionLanding landing : landings)
 		{
 			string targetContext = context + " player=" + landing.m_iPlayerId;
-			if (!landing.m_Controller.GC_BeginAdminTeleport(requesterId, GetPlayerVoiceIdentity(requesterId), requestId,
+			if (!landing.m_Controller.GC_BeginAdminTeleport(requesterId, PlayerIdentity(requesterId), requestId,
 				landing.m_Character, landing.m_vPosition, targetContext, true))
 			{
 				GC_AdminActionLogger.Log(requesterId, "teleport-group-player", targetContext, "rejected-already-pending");

@@ -59,12 +59,37 @@ With collection enabled, a dedicated server writes mission lifecycle history and
 
 Playback also requires gameplay and a connected player. A disconnect leaves the current segment open for two minutes. After that, the recorder seals it, records the pause in the session events and starts a fresh segment if a player returns. Automatic segments share the mission replay quota. Session time continues across the gap. The closing header carries `captureStopReason=server_empty` alongside the existing protocol value `stopReason=disabled`.
 
+## Admin Tools across game modes
+
+Load GC Lobby on the server and clients, then open **Pause → Admin Tools**.
+Players without a native admin role see the password dialog. After signing in,
+open **Admin Tools** again. Native Game Master controls keep the permissions
+of the running mode. Game Master access alone does not authorize GC admin actions.
+
+In other modes the menu opens on **Kick / Ban**. It also offers healing,
+teleportation, control freeze, player messages, logs and server performance.
+Persistent bans and unbans use Reforger's dedicated server ban service.
+Lobby-specific pages and targets, including setup timers, markers, reservations,
+gear and slot-based faction lists, appear only in GC Lobby.
+
+The admin session follows the active `SCR_BaseGameMode` and uses the owning
+`SCR_PlayerController` for private requests and replies. The pause entry uses
+the standard `PauseMenuUI` events. Modes that replace these interfaces need
+equivalent integration. Controllers derived from `DefaultPlayerController.et`
+inherit the native chat component with its stock multiplayer component ID.
+When the world has no chat entity, a command-only channel supports native
+sign-in and refuses ordinary messages.
+
+Outside Lobby the server keeps recent admin activity, connections and deaths
+in memory for this session. Loading the addon does not enable Lobby gameplay,
+session uploads or replay capture in another mode.
+
 ## Admin Tools layout
 
 The log opens on **Admin actions**. Choose **Full admin audit** in the event
 filter to review every recent admin record, including requests, denials, and
 read-only activity. Selecting a row shows the original detail. The server
-archive retains the full event stream.
+archive retains the full event stream when Lobby collection is enabled.
 
 New `type: "admin"` session events carry a boolean `adminVisible`. Visible
 events also carry an `adminSummary` label. The existing `detail` stays in
@@ -408,9 +433,11 @@ list parsing and membership; its limit of 20 unique IDs applies. See
 [Bohemia's server config documentation](https://community.bistudio.com/wiki/Arma_Reforger:Server_Config#admins).
 
 No separate file or Server Admin Tools dependency is needed. `Lobby2Admins.json`
-is no longer read; move any entries into `game.admins`. Other game modes do not
-run this bootstrap. Admin actions still require the current native admin role;
-logging out is respected until the next join, with no periodic re-promotion.
+is no longer read. Move any entries into `game.admins`. Configured server admins
+and eligible linked Arma GMs receive native admin roles across game modes when
+the addon is loaded. Linked checks require the configured GC website connection.
+Actions require a current native admin login. Logging out is respected until
+the next join, with no periodic re-promotion.
 Promotion outcomes use the admin audit log.
 
 ## External components

@@ -1,5 +1,5 @@
 //! Teleport commands execute once on the character owner; authority observes completion.
-modded class GC_LobbyPlayerController
+modded class SCR_PlayerController
 {
 	protected bool m_bGC_AdminTeleportPending;
 	protected int m_iGC_TeleportRequester;
@@ -23,7 +23,7 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	void GC_RequestGroupTeleport(GC_EAdminHealScope scope, int radiusMeters, string factionKey, int toId, string toIdentity, int requestId)
 	{
-		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)
+		if (GC_AdminSession.GetManager() && GetGame().GetPlayerController() == this)
 			Rpc(GC_RpcAskGroupTeleport, scope, radiusMeters, factionKey, toId, toIdentity, requestId);
 	}
 
@@ -31,7 +31,7 @@ modded class GC_LobbyPlayerController
 	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
 	protected void GC_RpcAskGroupTeleport(GC_EAdminHealScope scope, int radiusMeters, string factionKey, int toId, string toIdentity, int requestId)
 	{
-		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		GC_AdminSession manager = SCR_PlayerController.Cast(this).GC_GetRequestSession();
 		string result = "Admin tools are unavailable in this mode.";
 		if (manager)
 			result = manager.GC_ExecuteGroupTeleport(GetPlayerId(), scope, radiusMeters, factionKey, toId, toIdentity, requestId);
@@ -89,7 +89,7 @@ modded class GC_LobbyPlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
-	override void ShutdownLobbyPresentation()
+	void GC_StopPlayerTools()
 	{
 		GetGame().GetCallqueue().Remove(GC_FinishGroupTeleport);
 		if (m_iGC_FactionRequest >= 0)
@@ -103,13 +103,12 @@ modded class GC_LobbyPlayerController
 				m_sGC_TeleportContext, "cancelled-controller-shutdown", GetPlayerId(), m_GC_TeleportTargetIdentity);
 			m_bGC_AdminTeleportPending = false;
 		}
-		super.ShutdownLobbyPresentation();
 	}
 
 	//------------------------------------------------------------------------------------------------
 	void GC_RequestAdminTeleport(int fromId, string fromIdentity, int toId, string toIdentity, int requestId)
 	{
-		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)
+		if (GC_AdminSession.GetManager() && GetGame().GetPlayerController() == this)
 			Rpc(GC_RpcAskAdminTeleport, fromId, fromIdentity, toId, toIdentity, requestId);
 	}
 
@@ -117,7 +116,7 @@ modded class GC_LobbyPlayerController
 	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
 	protected void GC_RpcAskAdminTeleport(int fromId, string fromIdentity, int toId, string toIdentity, int requestId)
 	{
-		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		GC_AdminSession manager = SCR_PlayerController.Cast(this).GC_GetRequestSession();
 		string result = "Admin tools are unavailable in this mode.";
 		if (manager)
 			result = manager.GC_ExecuteAdminTeleport(GetPlayerId(), fromId, fromIdentity, toId, toIdentity, requestId);
@@ -130,21 +129,21 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	void GC_SendPlayerToolResult(int requestId, string result)
 	{
-		if (Replication.IsServer())
+		if (Replication.IsServer() && GC_AdminSession.HasAccess(this))
 			Rpc(RpcDo_AdminPlayerToolResult, requestId, result);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	void GC_RequestAdminUnstuck(int targetId, string targetIdentity, int requestId)
 	{
-		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)
+		if (GC_AdminSession.GetManager() && GetGame().GetPlayerController() == this)
 			Rpc(GC_RpcAskAdminUnstuck, targetId, targetIdentity, requestId);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	void GC_RequestAdminWarn(int targetId, string targetIdentity, string reason, int requestId)
 	{
-		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)
+		if (GC_AdminSession.GetManager() && GetGame().GetPlayerController() == this)
 			Rpc(GC_RpcAskAdminWarn, targetId, targetIdentity, reason, requestId);
 	}
 
@@ -152,7 +151,7 @@ modded class GC_LobbyPlayerController
 	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
 	protected void GC_RpcAskAdminWarn(int targetId, string targetIdentity, string reason, int requestId)
 	{
-		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		GC_AdminSession manager = SCR_PlayerController.Cast(this).GC_GetRequestSession();
 		string result = "Admin tools are unavailable in this mode.";
 		if (manager)
 			result = manager.GC_ExecuteAdminWarn(GetPlayerId(), targetId, targetIdentity, reason);
@@ -165,7 +164,7 @@ modded class GC_LobbyPlayerController
 	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
 	protected void GC_RpcAskAdminUnstuck(int targetId, string targetIdentity, int requestId)
 	{
-		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		GC_AdminSession manager = SCR_PlayerController.Cast(this).GC_GetRequestSession();
 		string result = "Admin tools are unavailable in this mode.";
 		if (manager)
 			result = manager.GC_ExecuteAdminUnstuck(GetPlayerId(), targetId, targetIdentity, requestId);
@@ -178,7 +177,7 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	bool GC_BeginAdminTeleport(int requesterId, UUID requesterIdentity, int requestId, IEntity character, vector position, string context, bool faction = false, string action = "teleport")
 	{
-		if (!Replication.IsServer() || !GC_LobbyManager.GetManager() || m_bGC_AdminTeleportPending
+		if (!Replication.IsServer() || !GC_AdminSession.GetManager() || m_bGC_AdminTeleportPending
 			|| !SCR_Global.IsAdmin(requesterId) || GetControlledEntity() != character)
 			return false;
 		RplId id = Replication.FindItemId(character);
@@ -206,7 +205,7 @@ modded class GC_LobbyPlayerController
 	protected void GC_RpcDoAdminTeleport(RplId expectedCharacter, vector position)
 	{
 		IEntity character = GetControlledEntity();
-		if (!GC_LobbyManager.GetManager() || GetGame().GetPlayerController() != this || !character
+		if (!GC_AdminSession.GetManager() || GetGame().GetPlayerController() != this || !character
 			|| character.GetRootParent() != character || Replication.FindItemId(character) != expectedCharacter)
 			return;
 		SCR_Global.TeleportPlayer(GetPlayerId(), position);
@@ -217,7 +216,7 @@ modded class GC_LobbyPlayerController
 	{
 		if (!Replication.IsServer() || !m_bGC_AdminTeleportPending)
 			return;
-		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		GC_AdminSession manager = SCR_PlayerController.Cast(this).GC_GetRequestSession();
 		IEntity character = GetControlledEntity();
 		string outcome;
 		bool verified;
@@ -239,7 +238,7 @@ modded class GC_LobbyPlayerController
 			}
 		}
 		if (!manager || !SCR_Global.IsAdmin(m_iGC_TeleportRequester)
-			|| manager.GetPlayerVoiceIdentity(m_iGC_TeleportRequester) != m_GC_TeleportRequesterIdentity)
+			|| GC_AdminSession.PlayerIdentity(m_iGC_TeleportRequester) != m_GC_TeleportRequesterIdentity)
 			outcome = "Teleport verification ended: admin session changed.";
 		else if (!character || Replication.FindItemId(character) != m_GC_TeleportCharacter)
 			outcome = "Teleport not verified: moving character changed.";
@@ -260,9 +259,9 @@ modded class GC_LobbyPlayerController
 		m_bGC_AdminTeleportPending = false;
 		GC_AdminActionLogger.Log(m_iGC_TeleportRequester, m_sGC_TeleportAction + "-result", m_sGC_TeleportContext, outcome,
 			GetPlayerId(), m_GC_TeleportTargetIdentity);
-		if (!manager || manager.GetPlayerVoiceIdentity(m_iGC_TeleportRequester) != m_GC_TeleportRequesterIdentity)
+		if (!manager || GC_AdminSession.PlayerIdentity(m_iGC_TeleportRequester) != m_GC_TeleportRequesterIdentity)
 			return;
-		GC_LobbyPlayerController requester = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(m_iGC_TeleportRequester));
+		SCR_PlayerController requester = SCR_PlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(m_iGC_TeleportRequester));
 		if (requester)
 		{
 			if (m_bGC_TeleportFaction)

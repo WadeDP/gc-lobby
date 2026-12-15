@@ -1,13 +1,12 @@
-modded class GC_LobbyManager
+modded class GC_AdminSession
 {
 	protected ref set<int> m_GC_ObservedAdminLogins = new set<int>();
 
 #ifdef GC_WORKBENCH_PEER_LOGIN
 	//------------------------------------------------------------------------------------------------
 	//! Registration runs once per join, after the local chat controller is ready.
-	override void OnPlayerRegistered(int playerId)
+	void LoginWorkbenchPeer(int playerId)
 	{
-		super.OnPlayerRegistered(playerId);
 		if (Replication.IsServer() || GetManager() != this || playerId <= 0 || !System.IsCLIParam("client"))
 			return;
 

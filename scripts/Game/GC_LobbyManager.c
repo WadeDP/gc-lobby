@@ -107,11 +107,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	protected ref GC_LobbyRoster m_Roster = new GC_LobbyRoster();
 	protected ref GC_LobbyVoiceState m_VoiceState = new GC_LobbyVoiceState();
 	protected ref map<int, float> m_mPriorityVoiceExpiry = new map<int, float>();
-	protected ref map<int, float> m_mAdminMessageTimes = new map<int, float>();
-	protected int m_iAdminMessageSequence;
 	protected ref GC_SlotLotteryRuntime m_SlotLotteries;
 	ref ScriptInvoker m_OnSlotLotteriesChanged = new ScriptInvoker();
-	protected ref GC_AdminBanService m_AdminBanService;
 	//! 0 follows the phase, 1 locks faction switching, 2 permits switching.
 	protected int m_iFactionLockOverride;
 	protected bool m_bEnforceFactionBalance = true;
@@ -119,7 +116,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	//! Mission-local permission exceptions, never faction ownership.
 	protected ref array<string> m_aFactionUnlockedIdentities = {};
 	ref ScriptInvoker<int> m_OnFactionRulesChanged = new ScriptInvoker<int>();
-	protected ref array<ref GC_AdminSessionPlayer> m_aModerationHistory = {};
     //! Narrow presentation events. Payloads identify the changed authoritative
     //! record; consumers re-query base-game state and update only affected widgets.
     ref ScriptInvoker<int> m_OnRegistryReset = new ScriptInvoker<int>();
@@ -144,9 +140,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	protected ref GC_PlayerFormationCatalog m_FormationCatalog = new GC_PlayerFormationCatalog();
 	protected ref array<ref GC_PlayerGroupSpawnTransform> m_aGroupSpawnTransforms = {};
 	protected bool m_bShutdown;
-	static const int STATUS_FPS_CAPACITY = 60;
-	protected ref array<int> m_aStatusFPS = {};
-	protected int m_iStatusFPSRevision;
 	protected bool m_bFormationDefaultLogged;
 	protected bool m_bFormationFallbackLogged;
 	protected ref map<int, IEntity> m_mLobbySpectators = new map<int, IEntity>();
@@ -420,34 +413,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		if (Replication.IsServer() && !SCR_Global.IsEditMode())
 		{
 			StartPhaseClock(GetLobbyPhase());
-			RecordStatusFPS();
-			GetGame().GetCallqueue().CallLater(RecordStatusFPS, 5000, true);
 			SCR_VoNComponent.GetOnVoNUsed().Insert(ObserveLobbyVoiceTransmission);
 			StartMissionRules();
-			GC_LobbyManager.Cast(this).GC_StartGameMasterAudit();
 		}
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void RecordStatusFPS()
-	{
-		if (!Replication.IsServer() || GetManager() != this)
-			return;
-
-		if (m_aStatusFPS.Count() >= STATUS_FPS_CAPACITY)
-			m_aStatusFPS.RemoveOrdered(0);
-		m_aStatusFPS.Insert(Math.Round(System.GetFPS()));
-		m_iStatusFPSRevision++;
-	}
-
-	//------------------------------------------------------------------------------------------------
-	int GetStatusFPSHistory(int knownRevision, out array<int> samples)
-	{
-		samples = {};
-		if (knownRevision != m_iStatusFPSRevision)
-			samples.Copy(m_aStatusFPS);
-
-		return m_iStatusFPSRevision;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -854,9 +822,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
     override void OnPlayerAuditSuccess(int playerId)
     {
-        GC_AutoAdmin.OnPlayerAuditSuccess(this, playerId);
-        GC_LobbyManager.Cast(this).GC_ObserveAdminLogin(playerId);
-        GC_LobbyManager.Cast(this).GC_CheckLinkedAdmin(playerId);
         GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
         PrintFormat("GC | OnPlayerAuditSuccess: %1, connected!", playerId);
 
@@ -864,7 +829,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		{
 			GC_LobbyManager.Cast(this).GC_CheckFirstVisit(playerId);
 			QueueAffiliationPresentation(playerId, null);
-			RecordAdminSessionEvent(playerId, true, 0);
 			if (mode && mode.GetMapPlans())
 				mode.GetMapPlans().UpdatePlayerMarkerOwnership(playerId, true);
 			QueuePlayerCatchUp(playerId);
@@ -882,9 +846,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
     override void OnPlayerDisconnected(int playerId, KickCauseCode cause, int timeout)
     {
-		GC_LobbyManager.Cast(this).GC_ForgetAdminLogin(playerId);
-		GC_LobbyManager.Cast(this).GC_ForgetFrozenPlayer(playerId);
-		GC_LobbyManager.Cast(this).GC_StopLinkedAdmin(playerId);
 		GC_LobbyManager.Cast(this).GC_EndVisit(playerId);
 		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
 		if (mode && mode.GetJip())
@@ -897,7 +858,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		{
 			if (mode && mode.GetMapPlans())
 				mode.GetMapPlans().UpdatePlayerMarkerOwnership(playerId, false);
-			RecordAdminSessionEvent(playerId, false, KickCauseCodeAPI.GetReason(cause));
 			HandlePlayerDisconnected(playerId);
 		}
 
@@ -2537,13 +2497,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		if (!Replication.IsServer() || playerId <= 0)
 			return;
 
-		bool expectedAdmin = SCR_Global.IsAdminRole(roleFlags);
-		GC_LobbyManager.Cast(this).GC_ObserveLinkedRole(playerId);
-		if (expectedAdmin)
-			GC_LobbyManager.Cast(this).GC_ObserveAdminLogin(playerId);
-		else
+		if (!SCR_Global.IsAdminRole(roleFlags))
 		{
-			GC_LobbyManager.Cast(this).GC_ForgetAdminLogin(playerId);
 			GC_LobbyPlayerController voiceController = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
 			if (voiceController)
 			{
@@ -2609,120 +2564,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 		if (retry)
 			GetGame().GetCallqueue().CallLater(ReconcilePendingPlayerRoles, ROLE_PRESENTATION_RETRY_MS);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	//! Resolve the current audience on authority, independently of streamed characters or lobby slots.
-	bool GC_GetFactionPlayers(string factionKey, out array<int> players, out array<string> identities)
-	{
-		players = {};
-		identities = {};
-		if (!Replication.IsServer() || GetManager() != this || factionKey.IsEmpty())
-			return false;
-		SCR_FactionManager factions = SCR_FactionManager.Cast(GetGame().GetFactionManager());
-		if (!factions)
-			return false;
-		Faction faction = factions.GetFactionByKey(factionKey);
-		if (!faction)
-			return false;
-		array<int> connected = {};
-		GetGame().GetPlayerManager().GetPlayers(connected);
-		foreach (int playerId : connected)
-		{
-			if (factions.GetPlayerFaction(playerId) != faction)
-				continue;
-			players.Insert(playerId);
-			identities.Insert(GetPlayerVoiceIdentity(playerId));
-		}
-		return true;
-	}
-
-	//------------------------------------------------------------------------------------------------
-	//! Resolve announcement recipients on authority. Admin chat uses native channels.
-	string SendAdminMessage(int requesterId, GC_EAdminMessageAudience audience, string message, array<string> selectedIdentities, string factionKey = "", out int sentCount = 0, bool warning = false)
-	{
-		sentCount = 0;
-		message.TrimInPlace();
-		string target = string.Format("audience=%1 faction=%2 length=%3", audience, factionKey, message.Length());
-		if (!AuthorizeAdminAction(requesterId, "message-send", target))
-			return "rejected-not-logged-in";
-		string outcome = "rejected-message";
-		if (message.IsEmpty() || message.Length() > 512 || message.Contains("<") || message.Contains(">"))
-		{
-			GC_AdminActionLogger.Log(requesterId, "message-send", target, outcome);
-			return outcome;
-		}
-		float now = GetGame().GetWorld().GetWorldTime();
-		float previous;
-		if (m_mAdminMessageTimes.Find(requesterId, previous) && now - previous < 500)
-		{
-			GC_AdminActionLogger.Log(requesterId, "message-send", target, "rejected-rate-limit");
-			return "rejected-rate-limit";
-		}
-
-		array<int> recipients = {};
-		if (audience == GC_EAdminMessageAudience.SELECTED_PLAYERS)
-		{
-			if (!selectedIdentities || selectedIdentities.IsEmpty() || selectedIdentities.Count() > 64)
-			{
-				GC_AdminActionLogger.Log(requesterId, "message-send", target, "rejected-recipients");
-				return "rejected-recipients";
-			}
-			foreach (string identity : selectedIdentities)
-			{
-				int playerId = GetConnectedPlayerIdByIdentity(identity);
-				if (playerId <= 0)
-				{
-					GC_AdminActionLogger.Log(requesterId, "message-send", target, "rejected-stale-recipient");
-					return "rejected-stale-recipient";
-				}
-				if (!recipients.Contains(playerId))
-					recipients.Insert(playerId);
-			}
-		}
-		else if (audience == GC_EAdminMessageAudience.ALL_PLAYERS)
-		{
-			GetGame().GetPlayerManager().GetPlayers(recipients);
-		}
-		else if (audience == GC_EAdminMessageAudience.FACTION)
-		{
-			array<string> identities;
-			if (!GC_GetFactionPlayers(factionKey, recipients, identities))
-			{
-				GC_AdminActionLogger.Log(requesterId, "message-send", target, "rejected-faction");
-				return "rejected-faction";
-			}
-		}
-		else
-		{
-			GC_AdminActionLogger.Log(requesterId, "message-send", target, "rejected-audience");
-			return "rejected-audience";
-		}
-
-		if (recipients.IsEmpty())
-		{
-			GC_AdminActionLogger.Log(requesterId, "message-send", target, "rejected-empty-audience");
-			return "rejected-empty-audience";
-		}
-		target += " players=";
-		foreach (int targetId : recipients)
-			target += string.Format("%1,", targetId);
-		m_mAdminMessageTimes.Set(requesterId, now);
-		m_iAdminMessageSequence++;
-		int sent;
-		string senderName = GetGame().GetPlayerManager().GetPlayerName(requesterId);
-		foreach (int recipientId : recipients)
-		{
-			GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(recipientId));
-			if (!controller)
-				continue;
-			controller.DeliverAdminMessage(m_iAdminMessageSequence, requesterId, senderName, audience, message, false, warning);
-			sent++;
-		}
-		outcome = string.Format("dispatched message=%1 recipients=%2 skipped=%3", m_iAdminMessageSequence, sent, recipients.Count() - sent);
-		sentCount = sent;
-		GC_AdminActionLogger.Log(requesterId, "message-send", target, outcome);
-		return outcome;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -2986,14 +2827,17 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	//------------------------------------------------------------------------------------------------
 	protected void AnnounceLobbyNotice(string title, string message, int senderId = 0)
 	{
-		m_iAdminMessageSequence++;
+		GC_AdminSession admin = GC_AdminSession.GetManager();
+		if (!admin)
+			return;
+		int messageId = admin.NextMessageId();
 		array<int> players = {};
 		GetGame().GetPlayerManager().GetPlayers(players);
 		foreach (int playerId : players)
 		{
 			GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
 			if (controller)
-				controller.DeliverAdminMessage(m_iAdminMessageSequence, senderId, title, GC_EAdminMessageAudience.ALL_PLAYERS, message, true, false, true, title);
+				controller.DeliverAdminMessage(messageId, senderId, title, GC_EAdminMessageAudience.ALL_PLAYERS, message, true, false, true, title);
 		}
 	}
 
@@ -3252,75 +3096,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Session history is presentation evidence, never player or permission authority.
-	protected void RecordAdminSessionEvent(int playerId, bool connected, int cause)
-	{
-		if (connected)
-			GC_RefreshModerationPlayer(playerId);
-		GC_SessionLogComponent logs = GC_SessionLogComponent.GetInstance();
-		if (logs)
-		{
-			string type = "left";
-			if (connected)
-				type = "joined";
-			GC_SessionEvent entry = logs.CreateEvent(type, playerId, 0);
-			foreach (GC_AdminSessionPlayer record : m_aModerationHistory)
-			{
-				if (record.m_iPlayerId == playerId)
-				{
-					entry.m_sActor = record.m_sIdentity;
-					entry.m_sActorName = record.m_sName;
-				}
-			}
-			if (!connected)
-				entry.m_sDetail = "Disconnect cause " + cause.ToString();
-			logs.Record(entry);
-		}
-		NotifyModerationChanged();
-	}
-
-	//------------------------------------------------------------------------------------------------
-	//! Session display history is refreshed from live players; a missed join event cannot hide a target.
-	protected void GC_RefreshModerationPlayer(int playerId)
-	{
-		PlayerManager players = GetGame().GetPlayerManager();
-		if (!Replication.IsServer() || !players.IsPlayerConnected(playerId))
-			return;
-		string identity = SCR_PlayerIdentityUtils.GetPlayerIdentityId(playerId);
-		GC_AdminSessionPlayer record;
-		foreach (GC_AdminSessionPlayer prior : m_aModerationHistory)
-		{
-			if ((!identity.IsEmpty() && prior.m_sIdentity == identity)
-				|| (prior.m_sIdentity.IsEmpty() && prior.m_iPlayerId == playerId))
-			{
-				record = prior;
-				break;
-			}
-		}
-		if (!record)
-		{
-			record = new GC_AdminSessionPlayer();
-			m_aModerationHistory.Insert(record);
-		}
-		record.m_iPlayerId = playerId;
-		record.m_sName = players.GetPlayerName(playerId);
-		record.m_sIdentity = identity;
-		record.m_sSteamId = string.Empty;
-		// Installed native API; obsolete but no replacement platform-ID accessor is exposed.
-		if (players.GetPlatformKind(playerId) == PlatformKind.STEAM)
-		{
-			// Read into a fresh destination rather than reusing the stored native result.
-			string steamId = GetGame().GetBackendApi().GetPlayerPlatformId(playerId);
-			// Reject malformed display values; never salvage an ID from concatenated text.
-			bool valid = !steamId.IsEmpty() && steamId.Length() <= 20;
-			for (int i; valid && i < steamId.Length(); i++)
-				valid = "0123456789".Contains(steamId.Substring(i, 1));
-			if (valid)
-				record.m_sSteamId = steamId;
-		}
-	}
-
-	//------------------------------------------------------------------------------------------------
 	//! Validates a player target against the current session and character, not a cached menu.
 	string ValidateAdminFollowPlayer(int requesterId, int targetId, UUID expectedIdentity, out RplId entityId)
 	{
@@ -3376,212 +3151,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			report += string.Format("\n%1 / %2 / %3 / %4", rows[index + 1], rows[index + 2], rows[index + 3], rows[index + 4]);
 		GC_AdminActionLogger.Log(requesterId, "admin-session-report", search, "returned current page");
 		return report;
-	}
-
-	//------------------------------------------------------------------------------------------------
-	string ExecuteAdminPlayerAction(int requesterId, string action, int targetId, UUID expectedIdentity, string reason, int duration, int page, int requestId = 0, int expiresAt = 0)
-	{
-		string target = string.Format("player=%1 identity=%2 duration=%3 page=%4 reason=%5", targetId, expectedIdentity, duration, page, reason);
-		target += string.Format(" name=%1 expiresAt=%2 requestId=%3", GetGame().GetPlayerManager().GetPlayerName(targetId), expiresAt, requestId);
-		if (!AuthorizeAdminAction(requesterId, action, target))
-			return "rejected-not-logged-in";
-		if (expiresAt != 0)
-		{
-			int now = System.GetUnixTime();
-			if (action != "player-ban" || duration != 0 || expiresAt <= now || expiresAt - now > 315360000)
-			{
-				GC_AdminActionLogger.Log(requesterId, action, target, "rejected-ban-expiry");
-				return "rejected-ban-expiry";
-			}
-			duration = expiresAt - now;
-		}
-		string outcome = ValidateAdminPlayerAction(action, targetId, expectedIdentity, reason, duration, page);
-		if (outcome.IsEmpty())
-		{
-			if (action == "player-kick")
-			{
-				GetGame().GetPlayerManager().KickPlayer(targetId, PlayerManagerKickReason.KICK);
-				RecordModerationAction(expectedIdentity, "Kick requested", reason, 0);
-				outcome = "dispatched-player-kick";
-			}
-			else
-			{
-				if (!m_AdminBanService)
-					m_AdminBanService = new GC_AdminBanService(this);
-				outcome = m_AdminBanService.Request(requesterId, action, targetId, expectedIdentity, reason, duration, page, requestId);
-			}
-		}
-		GC_AdminActionLogger.Log(requesterId, action, target, outcome, targetId, expectedIdentity);
-		return outcome;
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected string ValidateAdminPlayerAction(string action, int targetId, UUID expectedIdentity, string reason, int duration, int page)
-	{
-		if (action != "player-kick" && action != "player-ban" && action != "player-unban" && action != "ban-list")
-			return "rejected-unknown-action";
-		if (action == "ban-list")
-		{
-			if (page < 0 || page > 100000)
-				return "rejected-ban-page";
-			return "";
-		}
-		if (!IsAdminAccountIdentity(expectedIdentity))
-			return "rejected-account-identity";
-		if (action == "player-unban")
-			return "";
-		if ((targetId > 0 || action == "player-kick") && (!GetGame().GetPlayerManager().IsPlayerConnected(targetId)
-			|| SCR_PlayerIdentityUtils.GetPlayerIdentityId(targetId) != expectedIdentity))
-			return "rejected-stale-player";
-		reason.TrimInPlace();
-		if (reason.IsEmpty() || reason.Length() > 256 || reason.Contains("\n") || reason.Contains("\r"))
-			return "rejected-admin-reason";
-		PlayerController localController = GetGame().GetPlayerController();
-		if (action == "player-kick" && localController && localController.GetPlayerId() == targetId)
-			return "unsupported-local-host-kick";
-		if (action == "player-ban" && (duration < 0 || duration > 315360000))
-			return "rejected-ban-duration";
-		return "";
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected bool IsAdminAccountIdentity(string identity)
-	{
-		if (identity.Length() != 36)
-			return false;
-		string lower = identity;
-		lower.ToLower();
-		for (int index; index < 36; index++)
-		{
-			string character = lower.Substring(index, 1);
-			if (index == 8 || index == 13 || index == 18 || index == 23)
-			{
-				if (character != "-")
-					return false;
-			}
-			else if (!"0123456789abcdef".Contains(character))
-				return false;
-		}
-		return true;
-	}
-
-	//------------------------------------------------------------------------------------------------
-	void RecordModerationAction(string identity, string action, string reason, int expiresAt)
-	{
-		foreach (GC_AdminSessionPlayer record : m_aModerationHistory)
-		{
-			if (record.m_sIdentity != identity)
-				continue;
-			record.m_sAction = action;
-			record.m_sReason = reason;
-			record.m_iExpiresAt = expiresAt;
-		}
-		NotifyModerationChanged();
-	}
-
-	//------------------------------------------------------------------------------------------------
-	//! Export only a server-observed session identity; never accept client-supplied names or platform IDs.
-	string CopyAdminPlayerDetails(int requesterId, UUID identity)
-	{
-		if (!AuthorizeAdminAction(requesterId, "copy-player-details", identity))
-			return "rejected-not-logged-in";
-		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(requesterId));
-		foreach (GC_AdminSessionPlayer record : m_aModerationHistory)
-		{
-			if (record.m_sIdentity != identity || !controller)
-				continue;
-			string name = record.m_sName;
-			PlayerManager players = GetGame().GetPlayerManager();
-			if (players.IsPlayerConnected(record.m_iPlayerId)
-				&& SCR_PlayerIdentityUtils.GetPlayerIdentityId(record.m_iPlayerId) == identity)
-				name = players.GetPlayerName(record.m_iPlayerId);
-			// Keep the three labels unambiguous even if a displayed name contains line breaks.
-			name.Replace("\r", " ");
-			name.Replace("\n", " ");
-			string steamId = record.m_sSteamId;
-			if (steamId.IsEmpty())
-				steamId = "Unavailable";
-			controller.SendPlayerDetailsToClipboard("Name: " + name + "\nSteam ID: " + steamId + "\nArma UID: " + identity);
-			GC_AdminActionLogger.Log(requesterId, "copy-player-details", identity, "dispatched-owner-clipboard");
-			return "dispatched-owner-clipboard";
-		}
-		GC_AdminActionLogger.Log(requesterId, "copy-player-details", identity, "rejected-unknown-identity");
-		return "rejected-unknown-identity";
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void NotifyModerationChanged()
-	{
-		if (!Replication.IsServer() || GetManager() != this)
-			return;
-		array<int> players = {};
-		GetGame().GetPlayerManager().GetPlayers(players);
-		foreach (int playerId : players)
-		{
-			GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
-			if (controller)
-				controller.SendModerationChanged();
-		}
-	}
-
-	//------------------------------------------------------------------------------------------------
-	//! Session history aliases for authenticated log searches; never changes player identity.
-	void GetAdminLogSearchIdentities(string query, out array<string> identities)
-	{
-		identities = {};
-		if (query.IsEmpty())
-			return;
-		foreach (GC_AdminSessionPlayer record : m_aModerationHistory)
-		{
-			string terms = record.m_sName + " " + record.m_sIdentity + " " + record.m_sSteamId;
-			terms.ToLower();
-			if (terms.Contains(query))
-				identities.Insert(record.m_sIdentity);
-		}
-	}
-
-	//------------------------------------------------------------------------------------------------
-	//! Admin-only presentation snapshot. Live membership is always re-queried.
-	void SendModerationSession(int requesterId, int requestId)
-	{
-		if (!AuthorizeAdminAction(requesterId, "moderation-session", ""))
-			return;
-		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(requesterId));
-		if (!controller)
-			return;
-		array<string> rows = {};
-		PlayerManager players = GetGame().GetPlayerManager();
-		array<int> connectedPlayers = {};
-		players.GetPlayers(connectedPlayers);
-		foreach (int connectedPlayerId : connectedPlayers)
-			GC_RefreshModerationPlayer(connectedPlayerId);
-		foreach (GC_AdminSessionPlayer record : m_aModerationHistory)
-		{
-			bool connected = players.IsPlayerConnected(record.m_iPlayerId)
-				&& SCR_PlayerIdentityUtils.GetPlayerIdentityId(record.m_iPlayerId) == record.m_sIdentity;
-			string status = "Disconnected";
-			int playerId;
-			if (connected)
-			{
-				playerId = record.m_iPlayerId;
-				record.m_sName = players.GetPlayerName(playerId);
-				status = "Connected";
-			}
-			if (record.m_sAction == "Banned" && (record.m_iExpiresAt == 0 || record.m_iExpiresAt > System.GetUnixTime()))
-				status = "Banned (session record)";
-			rows.Insert(playerId.ToString());
-			rows.Insert(record.m_sName);
-			rows.Insert(record.m_sIdentity);
-			rows.Insert(record.m_sSteamId);
-			rows.Insert(status);
-			rows.Insert(record.m_sReason);
-			string expiry;
-			if (record.m_sAction == "Banned")
-				expiry = record.m_iExpiresAt.ToString();
-			rows.Insert(expiry);
-		}
-		controller.SendModerationRows(rows, requestId);
-		GC_AdminActionLogger.Log(requesterId, "moderation-session", "", "returned");
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -3921,28 +3490,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Shared native healing for player tools and slot-targeted recovery.
-	protected bool GC_HealAdminCharacter(ChimeraCharacter character)
-	{
-		if (!Replication.IsServer() || !character || character.FindComponent(GC_LobbySpectatorBodyComponent))
-			return false;
-		SCR_CharacterDamageManagerComponent damage = SCR_CharacterDamageManagerComponent.Cast(character.FindComponent(SCR_CharacterDamageManagerComponent));
-		if (!damage || damage.GetState() == EDamageState.DESTROYED)
-			return false;
-		damage.FullHeal();
-		array<HitZone> zones = {};
-		damage.GetAllHitZonesInHierarchy(zones);
-		if (zones.IsEmpty())
-			return false;
-		foreach (HitZone zone : zones)
-		{
-			if (zone && zone.GetDamageState() != EDamageState.UNDAMAGED)
-				return false;
-		}
-		return true;
-	}
-
-	//------------------------------------------------------------------------------------------------
 	protected string ApplyAdminSlotAction(GC_Slot slot, GC_EAdminSlotAction action)
 	{
 		switch (action)
@@ -3975,7 +3522,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 					return "rejected-respawn-state";
 				if (slot.IsKIA())
 					return RespawnAdminSlot(slot, slot.GetEntity() != null);
-				if (GC_HealAdminCharacter(ChimeraCharacter.Cast(slot.GetEntity())))
+				if (GC_AdminSession.GC_HealAdminCharacter(ChimeraCharacter.Cast(slot.GetEntity())))
 					return "applied";
 				return "failed-character-heal";
 			case GC_EAdminSlotAction.FORCE_ENTRY:
@@ -4018,7 +3565,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	//! A failed spawn/possession keeps the original slot and character intact.
 	//! All replacement-character paths resolve their destination here before changing the slot.
 	//! Explicit location policies override the faction default; current/original are fallback positions only.
-	protected string RespawnAdminSlot(GC_Slot slot, bool atCurrentPosition, GC_RespawnLocation location = null, int locationIndex = 0, bool keepResolvedPrefab = false)
+	string RespawnAdminSlot(GC_Slot slot, bool atCurrentPosition, GC_RespawnLocation location = null, int locationIndex = 0, bool keepResolvedPrefab = false)
 	{
 		if (!Replication.IsServer() || GetManager() != this || m_bShutdown || !slot || locationIndex < 0)
 			return "rejected-respawn-state";
@@ -4252,12 +3799,11 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	//! Call only on authority with a requester derived from the owning controller.
 	bool AuthorizeAdminAction(int requesterId, string action, string target)
 	{
-		if (GetManager() != this || m_bShutdown || !Replication.IsServer() || requesterId <= 0 || !GetGame().GetPlayerManager().IsPlayerConnected(requesterId) || !SCR_Global.IsAdmin(requesterId))
-		{
-			GC_AdminActionLogger.Log(requesterId, action, target, "rejected-not-logged-in");
-			return false;
-		}
-		return true;
+		GC_AdminSession admin = GC_AdminSession.GetManager();
+		if (GetManager() == this && !m_bShutdown && admin)
+			return admin.AuthorizeAdminAction(requesterId, action, target);
+		GC_AdminActionLogger.Log(requesterId, action, target, "rejected-not-logged-in");
+		return false;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -4947,7 +4493,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			return;
 
 		ReleaseLobbyVoiceTransmission(playerId);
-		m_mAdminMessageTimes.Remove(playerId);
 		ClosePersonalVoiceChannel(m_VoiceState.GetPlayerIdentity(playerId), true);
 		// A registered player can leave before their first voice assignment.
 		m_VoiceState.Remove(playerId);
@@ -5673,11 +5218,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			return;
 
 		m_bShutdown = true;
-		GetGame().GetCallqueue().Remove(RecordStatusFPS);
 		if (Replication.IsServer())
 			SCR_VoNComponent.GetOnVoNUsed().Remove(ObserveLobbyVoiceTransmission);
-		GC_LobbyManager.Cast(this).GC_StopGameMasterAudits();
-		GC_LobbyManager.Cast(this).GC_StopLinkedAdmins();
 		GC_LobbyManager.Cast(this).GC_EndVisits();
 		GetGame().GetCallqueue().Remove(FinishReadyCountdown);
 		m_bStartGamePending = false;
@@ -5696,12 +5238,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		}
 		m_mFactionReadiness.Clear();
 		m_aFactionUnlockedIdentities.Clear();
-		if (m_AdminBanService)
-			m_AdminBanService.Shutdown();
 		GetGame().GetCallqueue().Remove(ExpirePriorityVoice);
 		m_mPriorityVoiceExpiry.Clear();
-		m_mAdminMessageTimes.Clear();
-		m_aModerationHistory.Clear();
 		GC_LobbyPlayerController localController = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
 		// Authoritative remote controllers also own subscriptions and queued work.
 		if (Replication.IsServer())

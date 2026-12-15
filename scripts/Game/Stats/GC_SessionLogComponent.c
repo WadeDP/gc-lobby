@@ -33,9 +33,6 @@ class GC_SessionLogComponent : SCR_BaseGameModeComponent
 	protected int m_iPublishStage;
 	protected bool m_bClosed;
 	protected bool m_bPendingClosed;
-	protected ref GC_SessionEventRing m_RecentEvents = new GC_SessionEventRing(4096);
-	protected ref GC_SessionEventRing m_RecentAdmin = new GC_SessionEventRing(4096);
-	protected ref GC_SessionEventRing m_RecentAdminActions = new GC_SessionEventRing(4096);
 	protected ref array<ref GC_SessionEvent> m_aQueued = {};
 	protected ref array<ref GC_SessionEvent> m_aStartupAdmin = {};
 	static const int MAX_QUEUED = 8192;
@@ -205,20 +202,7 @@ class GC_SessionLogComponent : SCR_BaseGameModeComponent
 	//------------------------------------------------------------------------------------------------
 	GC_SessionEvent CreateEvent(string type, int actorId, int targetId)
 	{
-		GC_SessionEvent entry = new GC_SessionEvent();
-		entry.m_sType = type;
-		PlayerManager players = GetGame().GetPlayerManager();
-		if (actorId > 0)
-		{
-			entry.m_sActor = SCR_PlayerIdentityUtils.GetPlayerIdentityId(actorId);
-			entry.m_sActorName = players.GetPlayerName(actorId);
-		}
-		if (targetId > 0)
-		{
-			entry.m_sTarget = SCR_PlayerIdentityUtils.GetPlayerIdentityId(targetId);
-			entry.m_sTargetName = players.GetPlayerName(targetId);
-		}
-		return entry;
+		return GC_AdminLog.CreateEvent(type, actorId, targetId);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -330,13 +314,9 @@ class GC_SessionLogComponent : SCR_BaseGameModeComponent
 				GetGame().GetCallqueue().CallLater(PublishSpectatorCombat, 1000);
 			}
 		}
-		m_RecentEvents.Insert(entry);
-		if (entry.m_sType == "admin")
-		{
-			m_RecentAdmin.Insert(entry);
-			if (!entry.m_sAdminSummary.IsEmpty())
-				m_RecentAdminActions.Insert(entry);
-		}
+		GC_AdminLog recent = GC_AdminLog.Current();
+		if (recent)
+			recent.Retain(entry);
 		if (m_aQueued.Count() < MAX_QUEUED)
 		{
 			m_aQueued.Insert(entry);
@@ -640,112 +620,10 @@ class GC_SessionLogComponent : SCR_BaseGameModeComponent
 		rows = {};
 		next = 0;
 		status = "Access denied.";
-		if (!Replication.IsServer() || GetInstance() != this || !SCR_Global.IsAdmin(requester))
+		GC_AdminLog recent = GC_AdminLog.Current();
+		if (GetInstance() != this || !recent)
 			return;
-		status = "Showing latest events.";
-		if (before > 0)
-			status = "Showing earlier events.";
-		if (query.Length() > 128 || type.Length() > 32 || before < 0)
-		{
-			status = "Invalid filter.";
-			return;
-		}
-		query.TrimInPlace();
-		query.ToLower();
-		array<string> identities = {};
-		GC_LobbyManager.GetManager().GetAdminLogSearchIdentities(query, identities);
-		bool searchType = type.StartsWith("~");
-		bool focused = type == GC_AdminAuditPresentation.FOCUSED_FILTER;
-		string eventQuery;
-		if (searchType)
-		{
-			eventQuery = type.Substring(1, type.Length() - 1);
-			eventQuery.ToLower();
-		}
-		GC_SessionEventRing events = m_RecentEvents;
-		if (focused)
-			events = m_RecentAdminActions;
-		else if (type == "admin")
-			events = m_RecentAdmin;
-		int count = events.Count();
-		int matched;
-		bool hasMore;
-		for (int offset; offset < count; offset++)
-		{
-			GC_SessionEvent entry = events.GetNewest(offset);
-			if (before > 0 && entry.m_iSequence >= before)
-				continue;
-			bool death = entry.m_sType == "kill" || entry.m_sType == "aiKill" || entry.m_sType == "teamKill" || entry.m_sType == "death";
-			if (!focused && !searchType && !type.IsEmpty() && entry.m_sType != type && !(type == "death" && death))
-				continue;
-			if (searchType)
-			{
-				string eventTerms = entry.m_sType;
-				if (eventTerms == "kill")
-					eventTerms = "kill player kills deaths (all)";
-				else if (eventTerms == "teamKill")
-					eventTerms = "teamKill team kills deaths (all)";
-				else if (eventTerms == "aiKill")
-					eventTerms = "aiKill AI kills deaths (all)";
-				else if (eventTerms == "death")
-					eventTerms = "death deaths (all)";
-				else if (eventTerms == "slot")
-					eventTerms = "slot slotting";
-				else
-					eventTerms += "s";
-				eventTerms.ToLower();
-				if (!eventTerms.Contains(eventQuery))
-					continue;
-			}
-			string detail = entry.m_sDetail;
-			if (!entry.m_sWeapon.IsEmpty())
-				detail += " " + FilePath.StripExtension(FilePath.StripPath(entry.m_sWeapon));
-			if (entry.m_sType == "damage")
-				detail += string.Format(" | reported damage %1", entry.m_fDamage);
-			if (entry.m_fDistance >= 0)
-				detail += string.Format(" | %1 m", Math.Round(entry.m_fDistance));
-			string eventName = entry.m_sType;
-			if (eventName == "teamKill")
-				eventName = "Team kill";
-			else if (eventName == "aiKill")
-				eventName = "AI kill";
-			else if (eventName == "slot")
-				eventName = "Slotting";
-			string search = FormatEventTime(entry.m_fSeconds) + " " + eventName + " " + entry.m_sType
-				+ " " + entry.m_sActor + " " + entry.m_sActorName + " " + entry.m_sTarget + " " + entry.m_sTargetName + " " + detail + " " + entry.m_sAdminSummary;
-			search.ToLower();
-			if (!query.IsEmpty() && !search.Contains(query)
-				&& !identities.Contains(entry.m_sActor) && !identities.Contains(entry.m_sTarget))
-				continue;
-			if (matched == 20)
-			{
-				hasMore = true;
-				break;
-			}
-			rows.Insert(entry.m_iSequence.ToString());
-			rows.Insert(FormatEventTime(entry.m_fSeconds));
-			rows.Insert(entry.m_sType);
-			string people = entry.m_sActorName;
-			if (!entry.m_sTargetName.IsEmpty())
-				people += " > " + entry.m_sTargetName;
-			rows.Insert(people);
-			rows.Insert(detail);
-			if (includePreview)
-			{
-				string summary = "";
-				if (focused)
-					summary = entry.m_sAdminSummary;
-				rows.Insert(summary);
-			}
-			next = entry.m_iSequence;
-			matched++;
-		}
-		if (!hasMore)
-			next = 0;
-		if (matched == 0)
-			status = "No matching events.";
-		if (events.WasTruncated())
-			status += " Earlier events are in the server archive.";
+		recent.ReadPage(requester, query, type, before, rows, next, status, includePreview);
 		if (m_iDropped > 0 || m_bWriteFailure)
 			status += " Server log storage is incomplete or delayed.";
 	}

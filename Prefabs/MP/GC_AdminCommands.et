@@ -1,0 +1,14 @@
+ScriptedChatEntity {
+ ID "6A63100000000001"
+ components {
+  RplComponent "{6A63100000000002}" {
+   Streamable Disabled
+  }
+ }
+ Channels {
+  GC_AdminCommandChannel "{6A63100000000003}" {
+   "Channel name" "System"
+  }
+ }
+ "Default channel" "System"
+}

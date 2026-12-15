@@ -1,7 +1,8 @@
 //! One identity-bound moderation form; authority and persistence remain on the server.
 class GC_AdminModerationComponent : SCR_ScriptedWidgetComponent
 {
-	protected GC_LobbyPlayerController m_Controller;
+	protected SCR_PlayerController m_Controller;
+	ref ScriptInvoker m_OnRosterChanged = new ScriptInvoker();
 	protected GC_AdminSearchFilter m_Players;
 	protected GC_AdminSearchFilter m_BanStatus;
 	protected EditBoxWidget m_Identity;
@@ -20,7 +21,7 @@ class GC_AdminModerationComponent : SCR_ScriptedWidgetComponent
 	override void HandlerAttached(Widget w)
 	{
 		super.HandlerAttached(w);
-		m_Controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		m_Controller = SCR_PlayerController.Cast(GetGame().GetPlayerController());
 		m_Players = GC_AdminSearchFilter.Cast(w.FindAnyWidget("ModerationPlayers").FindHandler(GC_AdminSearchFilter));
 		m_BanStatus = GC_AdminSearchFilter.Cast(w.FindAnyWidget("ModerationBanStatus").FindHandler(GC_AdminSearchFilter));
 		EditBoxWidget.Cast(m_Players.GetRootWidget().FindAnyWidget("FilterInput")).SetPlaceholderText("All players");
@@ -94,7 +95,22 @@ class GC_AdminModerationComponent : SCR_ScriptedWidgetComponent
 	//------------------------------------------------------------------------------------------------
 	protected bool HasAccess()
 	{
-		return m_Controller && GC_LobbyManager.GetManager() && SCR_Global.IsAdmin(m_Controller.GetPlayerId());
+		return GC_AdminSession.HasAccess(m_Controller);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Only the owner receives this snapshot. The server revalidates every selection.
+	string ConnectedIdentity(int playerId)
+	{
+		if (playerId > 0)
+		{
+			for (int i; i < m_aRows.Count(); i += 7)
+			{
+				if (m_aRows[i].ToInt() == playerId)
+					return m_aRows[i + 2];
+			}
+		}
+		return string.Empty;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -102,14 +118,14 @@ class GC_AdminModerationComponent : SCR_ScriptedWidgetComponent
 	{
 		if (!HasAccess() || IsBusy())
 			return;
-		m_iRosterRequest++;
+		m_iRosterRequest = m_Controller.GC_ReserveAdminReadRequest();
 		m_Controller.RequestModerationSession(m_iRosterRequest);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	protected void OnDataChanged()
 	{
-		if (!HasAccess() || IsBusy() || !m_wRoot.IsVisible())
+		if (!HasAccess() || IsBusy() || (!m_wRoot.IsVisible() && GC_LobbyManager.GetManager()))
 			return;
 		GetGame().GetCallqueue().Remove(LoadRoster);
 		GetGame().GetCallqueue().CallLater(LoadRoster, 0);
@@ -123,6 +139,7 @@ class GC_AdminModerationComponent : SCR_ScriptedWidgetComponent
 		bool hadSelection = m_iSelected >= 0;
 		string selectedIdentity = m_Identity.GetText();
 		m_aRows.Copy(rows);
+		m_OnRosterChanged.Invoke();
 		array<string> labels = {"All players"};
 		array<string> values = {""};
 		array<string> terms = {""};
@@ -228,7 +245,7 @@ class GC_AdminModerationComponent : SCR_ScriptedWidgetComponent
 	//! Presentation clock only; roster changes still arrive through server events.
 	protected void UpdateExpiries()
 	{
-		if (!m_wRoot || !m_wRoot.IsVisible())
+		if (!m_wRoot || (!m_wRoot.IsVisible() && GC_LobbyManager.GetManager()))
 			return;
 		string query = m_Players.GetFilterValue();
 		if (m_Players.HasChoice())

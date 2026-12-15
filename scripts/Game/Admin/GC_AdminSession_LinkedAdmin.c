@@ -1,4 +1,4 @@
-modded class GC_LobbyManager
+modded class GC_AdminSession
 {
 	protected ref map<int, ref GC_LinkedAdminSession> m_GC_LinkedAdmins = new map<int, ref GC_LinkedAdminSession>();
 	protected ref array<GC_LinkedAdminSession> m_aGC_LinkedQueue = {};

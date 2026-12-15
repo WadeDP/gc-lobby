@@ -1,7 +1,7 @@
 //! Current mission only. Page contents are private to the authenticated requesting controller.
 class GC_AdminLogsComponent : SCR_ScriptedWidgetComponent
 {
-	protected GC_LobbyPlayerController m_Controller;
+	protected SCR_PlayerController m_Controller;
 	protected GC_AdminSearchFilter m_Players;
 	protected GC_AdminSearchFilter m_Type;
 	protected int m_iRosterRequest;
@@ -24,7 +24,7 @@ class GC_AdminLogsComponent : SCR_ScriptedWidgetComponent
 	override void HandlerAttached(Widget w)
 	{
 		super.HandlerAttached(w);
-		m_Controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		m_Controller = SCR_PlayerController.Cast(GetGame().GetPlayerController());
 		m_Players = GC_AdminSearchFilter.Cast(w.FindAnyWidget("LogPlayers").FindHandler(GC_AdminSearchFilter));
 		m_Type = GC_AdminSearchFilter.Cast(w.FindAnyWidget("LogType").FindHandler(GC_AdminSearchFilter));
 		EditBoxWidget.Cast(m_Players.GetRootWidget().FindAnyWidget("FilterInput")).SetPlaceholderText("All players");
@@ -33,6 +33,11 @@ class GC_AdminLogsComponent : SCR_ScriptedWidgetComponent
 		EditBoxWidget.Cast(m_Type.GetRootWidget().FindAnyWidget("FilterInput")).SetPlaceholderText(focused);
 		array<string> labels = {focused, full, "All events", "Shots", "Grenades", "Damage", "Player kills", "Team kills", "Deaths (all)", "Joined", "Left", "Session", "AI kills", "Slotting"};
 		array<string> types = {GC_AdminAuditPresentation.FOCUSED_FILTER, "admin", "", "shot", "grenade", "damage", "kill", "teamKill", "death", "joined", "left", "session", "aiKill", "slot"};
+		if (!GC_SessionLogComponent.GetInstance())
+		{
+			labels = {focused, full, "All events", "Player kills", "Deaths (all)", "Joined", "Left", "Session"};
+			types = {GC_AdminAuditPresentation.FOCUSED_FILTER, "admin", "", "kill", "death", "joined", "left", "session"};
+		}
 		m_Type.SetChoices(labels, types, types);
 		m_Players.SetChoices({"All players"}, {""}, {""});
 		m_Players.m_OnFilterChanged.Insert(FiltersChanged);
@@ -94,7 +99,7 @@ class GC_AdminLogsComponent : SCR_ScriptedWidgetComponent
 	//------------------------------------------------------------------------------------------------
 	protected bool HasAccess()
 	{
-		return m_Controller && GC_LobbyManager.GetManager() && SCR_Global.IsAdmin(m_Controller.GetPlayerId());
+		return GC_AdminSession.HasAccess(m_Controller);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -161,7 +166,7 @@ class GC_AdminLogsComponent : SCR_ScriptedWidgetComponent
 			else
 				type = "~" + type;
 		}
-		m_iRequest = m_Controller.ReserveAdminActionRequest();
+		m_iRequest = m_Controller.GC_ReserveAdminReadRequest();
 		m_fRequestedAt = now;
 		m_Controller.RequestSessionLog(m_iRequest, m_Players.GetFilterValue(), type, m_iBefore);
 		m_wRoot.FindAnyWidget("LogLive").FindAnyWidget("Tick").SetVisible(m_bLive);
@@ -190,7 +195,7 @@ class GC_AdminLogsComponent : SCR_ScriptedWidgetComponent
 	{
 		if (!m_bActive || !HasAccess())
 			return;
-		m_iRosterRequest = m_Controller.ReserveAdminActionRequest();
+		m_iRosterRequest = m_Controller.GC_ReserveAdminReadRequest();
 		m_Controller.RequestModerationSession(m_iRosterRequest);
 	}
 

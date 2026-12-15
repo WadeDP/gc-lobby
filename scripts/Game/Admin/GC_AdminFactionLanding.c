@@ -3,7 +3,7 @@ class GC_AdminFactionLanding
 {
 	int m_iPlayerId;
 	ChimeraCharacter m_Character;
-	GC_LobbyPlayerController m_Controller;
+	SCR_PlayerController m_Controller;
 	vector m_vPosition;
 }
 

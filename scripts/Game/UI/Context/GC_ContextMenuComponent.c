@@ -154,7 +154,10 @@ class GC_ContextMenuComponent : SCR_ScriptedWidgetComponent
 
 	static bool Open(GC_ContextMenuContext context, Widget sourceWidget, GC_EContextPicker picker = GC_EContextPicker.NONE)
 	{
-		if (!context || !sourceWidget || !GC_LobbyManager.GetManager())
+		if (!context || !sourceWidget)
+			return false;
+		if (!GC_LobbyManager.GetManager() && (context.GetTargetType() != GC_EContextTargetType.MODERATION_PLAYER
+			|| !GC_AdminSession.HasAccess(GetGame().GetPlayerController())))
 			return false;
 
 		WorkspaceWidget workspace = GetGame().GetWorkspace();

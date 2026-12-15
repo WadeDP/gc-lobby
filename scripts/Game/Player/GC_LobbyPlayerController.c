@@ -24,7 +24,6 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	//! Each index is offset by one so zero represents the no-sight/no-zoom state.
 	static const int NETWORK_CAMERA_SIGHT_STATE_SCALE = 65536;
 	protected static const ResourceName SPECTATOR_CAMERA_PREFAB = "{0C428AB427BB44F5}Prefabs/Editor/Camera/GC_SpectatorCamera.et";
-	protected static const ResourceName PAUSE_ACCESS_BUTTON_LAYOUT = "{A934F7BC18E24510}UI/layouts/Admin/Lobby_PauseAdminButton.layout";
 	protected static const int EDITOR_MANAGER_ATTACH_RETRIES = 20;
 	[Attribute("30", desc: "Networked first-person camera snapshots per second (1-60).")]
 	protected int m_iNetworkCameraUpdateRate;
@@ -73,9 +72,6 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	protected int m_iKilledFromLife;
 	protected PauseMenuUI m_PauseMenu;
 	protected SCR_EditorManagerEntity m_PauseEditorManager;
-	protected Widget m_wPauseAdminButton;
-	protected SCR_ButtonTextComponent m_PauseAdminButton;
-	protected ref GC_AdminSignInDialog m_AdminSignInDialog;
 	protected Widget m_wPauseSlottingButton;
 	protected Widget m_wPauseBriefingButton;
 	protected SCR_ButtonTextComponent m_PauseSlottingButton;
@@ -98,24 +94,12 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	protected int m_iScenarioParameterRequest;
 	protected SCR_VoNComponent m_LobbyCapture;
 	protected int m_iServerLobbyVoiceSlot = -1;
-	protected ref array<ref GC_AdminMessage> m_aAdminMessages = {};
-	ref ScriptInvoker m_OnAdminMessagesChanged = new ScriptInvoker();
-	ref ScriptInvoker m_OnAdminMessageResult = new ScriptInvoker();
-	protected int m_iAdminMessageRequestId;
-	//! Matches feedback to the latest action; never used as authorization.
-	protected int m_iAdminActionRequestId;
 	protected int m_iAdminFollowPendingRequest;
 	protected int m_iAdminFollowPendingTarget;
 	protected UUID m_sAdminFollowPendingIdentity;
 	protected int m_iAdminFollowIssuedAt;
 	protected bool m_bAdminFollowPending;
 	ref ScriptInvoker m_OnAdminReport = new ScriptInvoker();
-	ref ScriptInvoker m_OnAdminBanPage = new ScriptInvoker();
-	ref ScriptInvoker m_OnAdminActionResult = new ScriptInvoker();
-	ref ScriptInvoker m_OnAdminModerationResult = new ScriptInvoker();
-	ref ScriptInvoker m_OnModerationRows = new ScriptInvoker();
-	ref ScriptInvoker m_OnModerationChanged = new ScriptInvoker();
-	ref ScriptInvoker m_OnPlayerDetailsCopied = new ScriptInvoker();
 	protected bool m_bLobbyDisabledNativeVoice;
 	//! Server-only, session-local permission to receive new Admin-channel messages.
 	protected float m_fAdminChatReceiveUntil;
@@ -145,6 +129,8 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	//! Release owned local state before the world changes, not only on destruction.
 	void ShutdownLobbyPresentation()
 	{
+		GC_StopPlayerTools();
+		GC_StopControlFreeze();
 		GC_BindEligibilityLife(null);
 		GetGame().GetCallqueue().Remove(GC_RefreshBodyEligibility);
 		GC_LobbyPlayerController.Cast(this).GC_CloseWelcome();
@@ -177,7 +163,6 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		GetGame().GetCallqueue().Remove(GC_RestoreGameView);
 		GetGame().GetCallqueue().Remove(OpenSlottingFromPause);
 		GetGame().GetCallqueue().Remove(OpenBriefingFromPause);
-		CloseAdminSignIn();
 		PauseMenuUI.m_OnPauseMenuOpened.Remove(OnPauseMenuOpened);
 		PauseMenuUI.m_OnPauseMenuClosed.Remove(OnPauseMenuClosed);
 		if (m_LobbyInputManager)
@@ -571,69 +556,6 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
-	ref ScriptInvoker m_OnAdminPlayerToolResult = new ScriptInvoker();
-	protected int m_iAdminPlayerToolRequest;
-
-	//------------------------------------------------------------------------------------------------
-	int ReserveAdminPlayerToolRequest()
-	{
-		m_iAdminPlayerToolRequest++;
-		return m_iAdminPlayerToolRequest;
-	}
-
-	//------------------------------------------------------------------------------------------------
-	void RequestAdminHeal(GC_EAdminHealScope scope, array<int> players, array<string> identities, int requestId, int radiusMeters = GC_LobbyManager.GC_DEFAULT_HEAL_RADIUS, string factionKey = "")
-	{
-		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)
-			Rpc(RpcAsk_AdminHeal, scope, players, identities, requestId, radiusMeters, factionKey);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
-	protected void RpcAsk_AdminHeal(GC_EAdminHealScope scope, array<int> players, array<string> identities, int requestId, int radiusMeters, string factionKey)
-	{
-		GC_LobbyManager manager = GC_LobbyManager.GetManager();
-		string outcome = "Admin tools are unavailable in this game mode.";
-		if (manager)
-			outcome = manager.GC_ExecuteAdminHeal(GetPlayerId(), scope, players, identities, requestId, radiusMeters, factionKey);
-		else
-			GC_AdminActionLogger.Log(GetPlayerId(), "heal", "", "rejected-inactive-mode");
-		Rpc(RpcDo_AdminPlayerToolResult, requestId, outcome);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
-	protected void RpcDo_AdminPlayerToolResult(int requestId, string outcome)
-	{
-		m_OnAdminPlayerToolResult.Invoke(requestId, outcome);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	void SendAdminHealFeedback(string outcome)
-	{
-		if (!Replication.IsServer() || !GC_LobbyManager.GetManager() || !SCR_Global.IsAdmin(GetPlayerId()))
-			return;
-		if (GetGame().GetPlayerController() == this)
-			RpcDo_AdminHealFeedback(outcome);
-		else
-			Rpc(RpcDo_AdminHealFeedback, outcome);
-	}
-
-	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
-	protected void RpcDo_AdminHealFeedback(string outcome)
-	{
-		if (GetGame().GetPlayerController() == this && SCR_Global.IsAdmin(GetPlayerId()))
-			ShowLocalFrameworkMessage("Heal", outcome, false, GC_EAdminMessageAudience.ADMINS);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	int NextAdminMessageRequestId()
-	{
-		m_iAdminMessageRequestId++;
-		return m_iAdminMessageRequestId;
-	}
-
-	//------------------------------------------------------------------------------------------------
 	void RequestStartSlotLottery(string factionKey, RplId groupId, int slotId, int durationSeconds)
 	{
 		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)
@@ -673,110 +595,6 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	{
 		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this && result != "started")
 			SCR_ChatPanelManager.GetInstance().GC_ShowLotteryMessage(result);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	void RequestAdminMessage(GC_EAdminMessageAudience audience, string message, array<string> selectedIdentities, int requestId = 0, string factionKey = "")
-	{
-		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)
-			Rpc(RpcAsk_AdminMessage, audience, message, selectedIdentities, requestId, factionKey);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
-	protected void RpcAsk_AdminMessage(GC_EAdminMessageAudience audience, string message, array<string> selectedIdentities, int requestId, string factionKey)
-	{
-		GC_LobbyManager manager = GC_LobbyManager.GetManager();
-		if (manager)
-			Rpc(RpcDo_AdminMessageResult, requestId, manager.SendAdminMessage(GetPlayerId(), audience, message, selectedIdentities, factionKey));
-		else
-			GC_AdminActionLogger.Log(GetPlayerId(), "message-send", "", "rejected-inactive-mode");
-	}
-
-	//------------------------------------------------------------------------------------------------
-	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
-	protected void RpcDo_AdminMessageResult(int requestId, string outcome)
-	{
-		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)
-			m_OnAdminMessageResult.Invoke(requestId, outcome);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	void DeliverAdminMessage(int messageId, int senderId, string senderName, GC_EAdminMessageAudience audience, string message, bool preserveLineBreaks = false, bool warning = false, bool missionMessage = false, string title = "")
-	{
-		if (Replication.IsServer() && GC_LobbyManager.GetManager())
-		{
-			// Keep title and body in one delivery within the engine's eight-argument RPC limit.
-			array<string> content = {message, title};
-			Rpc(RpcDo_AdminMessage, messageId, senderId, senderName, audience, content, preserveLineBreaks, warning, missionMessage);
-		}
-	}
-
-	//------------------------------------------------------------------------------------------------
-	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
-	protected void RpcDo_AdminMessage(int messageId, int senderId, string senderName, GC_EAdminMessageAudience audience, array<string> content, bool preserveLineBreaks, bool warning, bool missionMessage)
-	{
-		if (!GC_LobbyManager.GetManager() || GetGame().GetPlayerController() != this)
-			return;
-		if (!content || content.Count() != 2)
-			return;
-		GC_AdminMessage entry = new GC_AdminMessage();
-		entry.m_iMessageId = messageId;
-		entry.m_iSenderId = senderId;
-		entry.m_sSenderName = senderName;
-		entry.m_sText = content[0];
-		entry.m_sTitle = content[1];
-		entry.m_bPreserveLineBreaks = preserveLineBreaks;
-		entry.m_bWarning = warning;
-		entry.m_bMission = missionMessage;
-		entry.m_eAudience = audience;
-		ReceiveFrameworkMessage(entry);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	//! Present feedback on this client without sending an admin request or broadcasting an RPC.
-	static void ShowLocalFrameworkMessage(string title, string message, bool warning = false, GC_EAdminMessageAudience audience = GC_EAdminMessageAudience.SELECTED_PLAYERS)
-	{
-		GC_LobbyPlayerController local = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
-		if (!local || !GC_LobbyManager.GetManager())
-			return;
-
-		GC_AdminMessage entry = new GC_AdminMessage();
-		entry.m_sTitle = WidgetManager.Translate(title);
-		entry.m_sText = WidgetManager.Translate(message);
-		entry.m_sSenderName = "Framework";
-		entry.m_bPreserveLineBreaks = true;
-		entry.m_bWarning = warning;
-		entry.m_bMission = true;
-		entry.m_eAudience = audience;
-		local.ReceiveFrameworkMessage(entry);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void ReceiveFrameworkMessage(GC_AdminMessage entry)
-	{
-		if (entry.m_eAudience == GC_EAdminMessageAudience.ADMINS && !SCR_Global.IsAdmin(GetPlayerId()))
-			return;
-		if (m_aAdminMessages.Count() >= 100)
-			m_aAdminMessages.RemoveOrdered(0);
-		m_aAdminMessages.Insert(entry);
-		m_OnAdminMessagesChanged.Invoke();
-		if (entry.m_eAudience != GC_EAdminMessageAudience.ADMINS || entry.m_bMission)
-			GC_AdminMessagePopupComponent.Show(entry);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	array<ref GC_AdminMessage> GetAdminMessages()
-	{
-		if (!SCR_Global.IsAdmin(GetPlayerId()))
-		{
-			for (int i = m_aAdminMessages.Count() - 1; i >= 0; i--)
-			{
-				if (m_aAdminMessages[i].m_eAudience == GC_EAdminMessageAudience.ADMINS)
-					m_aAdminMessages.RemoveOrdered(i);
-			}
-		}
-		return m_aAdminMessages;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -995,128 +813,6 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
-	int ReserveAdminActionRequest()
-	{
-		return ++m_iAdminActionRequestId;
-	}
-
-	//------------------------------------------------------------------------------------------------
-	void RequestModerationSession(int requestId)
-	{
-		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)
-			Rpc(RpcAsk_ModerationSession, requestId);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	void RequestCopyPlayerDetails(UUID identity)
-	{
-		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)
-			Rpc(RpcAsk_CopyPlayerDetails, identity);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
-	protected void RpcAsk_CopyPlayerDetails(UUID identity)
-	{
-		GC_LobbyManager manager = GC_LobbyManager.GetManager();
-		if (manager)
-			manager.CopyAdminPlayerDetails(GetPlayerId(), identity);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	void SendPlayerDetailsToClipboard(string details)
-	{
-		if (Replication.IsServer() && GC_LobbyManager.GetManager() && SCR_Global.IsAdmin(GetPlayerId()))
-			Rpc(RpcDo_CopyPlayerDetails, details);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
-	protected void RpcDo_CopyPlayerDetails(string details)
-	{
-		GetGame().GetCallqueue().CallLater(CopyPlayerDetailsToClipboard, 0, false, details);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void CopyPlayerDetailsToClipboard(string details)
-	{
-		if (!GC_LobbyManager.GetManager() || GetGame().GetPlayerController() != this || !SCR_Global.IsAdmin(GetPlayerId()))
-			return;
-		System.ExportToClipboard(details);
-		string clipboard = System.ImportFromClipboard();
-		clipboard.Replace("\r", "");
-		m_OnPlayerDetailsCopied.Invoke(clipboard == details);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
-	protected void RpcAsk_ModerationSession(int requestId)
-	{
-		GC_LobbyManager manager = GC_LobbyManager.GetManager();
-		if (manager)
-			manager.SendModerationSession(GetPlayerId(), requestId);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	void SendModerationRows(array<string> rows, int requestId)
-	{
-		if (Replication.IsServer() && GC_LobbyManager.GetManager() && SCR_Global.IsAdmin(GetPlayerId()))
-			Rpc(RpcDo_ModerationRows, rows, requestId);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	void SendModerationChanged()
-	{
-		if (Replication.IsServer() && GC_LobbyManager.GetManager() && SCR_Global.IsAdmin(GetPlayerId()))
-			Rpc(RpcDo_ModerationChanged);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
-	protected void RpcDo_ModerationChanged()
-	{
-		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this && SCR_Global.IsAdmin(GetPlayerId()))
-			m_OnModerationChanged.Invoke();
-	}
-
-	//------------------------------------------------------------------------------------------------
-	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
-	protected void RpcDo_ModerationRows(array<string> rows, int requestId)
-	{
-		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this && SCR_Global.IsAdmin(GetPlayerId()))
-			m_OnModerationRows.Invoke(rows, requestId);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	void RequestAdminPlayerAction(string action, int targetId, UUID identity, string reason, int duration = 0, int page = 0, int requestId = -1, int expiresAt = 0)
-	{
-		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)
-		{
-			if (requestId < 0)
-				requestId = ReserveAdminActionRequest();
-			Rpc(RpcAsk_AdminPlayerAction, action, targetId, identity, reason, duration, page, requestId, expiresAt);
-		}
-	}
-
-	//------------------------------------------------------------------------------------------------
-	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
-	protected void RpcAsk_AdminPlayerAction(string action, int targetId, string identity, string reason, int duration, int page, int requestId, int expiresAt)
-	{
-		GC_LobbyManager manager = GC_LobbyManager.GetManager();
-		if (manager)
-			SendAdminActionResult(manager.ExecuteAdminPlayerAction(GetPlayerId(), action, targetId, identity, reason, duration, page, requestId, expiresAt), requestId);
-		else
-			GC_AdminActionLogger.Log(GetPlayerId(), action, identity, "rejected-inactive-mode");
-	}
-
-	//------------------------------------------------------------------------------------------------
-	void SendAdminActionResult(string outcome, int requestId)
-	{
-		if (Replication.IsServer() && GC_LobbyManager.GetManager() && SCR_Global.IsAdmin(GetPlayerId()))
-			Rpc(RpcDo_AdminActionResult, outcome, requestId);
-	}
-
-	//------------------------------------------------------------------------------------------------
 	//! Attribute edits have no lobby-menu request ID. Report to their owner directly.
 	void SendEditorPlayableResult(string outcome)
 	{
@@ -1140,22 +836,6 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		if (outcome == "rejected-not-logged-in")
 			audience = GC_EAdminMessageAudience.SELECTED_PLAYERS;
 		ShowLocalFrameworkMessage(title, GC_AdminActionResultText.Get(outcome), outcome != "applied", audience);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	void SendAdminBanPage(array<string> identities, array<string> labels, int page, int total, int requestId)
-	{
-		if (Replication.IsServer() && GC_LobbyManager.GetManager() && SCR_Global.IsAdmin(GetPlayerId()))
-			Rpc(RpcDo_AdminBanPage, identities, labels, page, total, requestId);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
-	protected void RpcDo_AdminBanPage(array<string> identities, array<string> labels, int page, int total, int requestId)
-	{
-		if (!GC_LobbyManager.GetManager() || GetGame().GetPlayerController() != this || !SCR_Global.IsAdmin(GetPlayerId()) || requestId != m_iAdminActionRequestId)
-			return;
-		m_OnAdminBanPage.Invoke(identities, labels, page, total);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -1370,16 +1050,6 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
-	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
-	protected void RpcDo_AdminActionResult(string outcome, int requestId)
-	{
-		if (!GC_LobbyManager.GetManager() || GetGame().GetPlayerController() != this || requestId != m_iAdminActionRequestId)
-			return;
-		m_OnAdminModerationResult.Invoke(requestId, outcome);
-		m_OnAdminActionResult.Invoke(outcome);
-	}
-
-	//------------------------------------------------------------------------------------------------
 	ref ScriptInvoker m_OnAdminVoiceChannelResult = new ScriptInvoker();
 
 	//------------------------------------------------------------------------------------------------
@@ -1544,9 +1214,10 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		foreach (int order, Widget stockRow : rows)
 			stockRow.SetZOrder(order * 10);
 
-		m_wPauseAdminButton = CreatePauseRow(buttonParent, "PauseAdminTools", "Admin Tools", "admin", root.FindAnyWidget("EditorUnlimitedClose").GetZOrder() + 1);
-		m_PauseAdminButton = SCR_ButtonTextComponent.Cast(m_wPauseAdminButton.FindHandler(SCR_ButtonTextComponent));
-		m_PauseAdminButton.m_OnClicked.Insert(OnPauseAdminToolsClicked);
+		// The shared pause listener can run before this Lobby-specific ordering pass.
+		Widget adminRow = root.FindAnyWidget("PauseAdminTools");
+		if (adminRow)
+			adminRow.SetZOrder(root.FindAnyWidget("EditorUnlimitedClose").GetZOrder() + 1);
 
 		foreach (string name : {"EditorUnlimitedOpen", "EditorUnlimitedClose"})
 		{
@@ -1567,7 +1238,7 @@ class GC_LobbyPlayerController : SCR_PlayerController
 			return;
 
 		int navigationOrder = root.FindAnyWidget("Continue").GetZOrder();
-		m_wPauseSlottingButton = CreatePauseRow(buttonParent, "PauseSlotting", "Slotting", "players", navigationOrder + 1);
+		m_wPauseSlottingButton = GC_AdminPauseAccess.CreatePauseRow(buttonParent, "PauseSlotting", "Slotting", "players", navigationOrder + 1);
 		m_PauseSlottingButton = SCR_ButtonTextComponent.Cast(m_wPauseSlottingButton.FindHandler(SCR_ButtonTextComponent));
 		m_PauseSlottingButton.m_OnClicked.Insert(RequestOpenSlottingFromPause);
 
@@ -1575,22 +1246,9 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		if (!playerFaction || !GC_LobbyPhase.IsAtOrAfter(lobbyManager.GetLobbyPhase(), SCR_EGameModeState.BRIEFING))
 			return;
 
-		m_wPauseBriefingButton = CreatePauseRow(buttonParent, "PauseBriefing", "Briefing", "field-manual", navigationOrder + 2);
+		m_wPauseBriefingButton = GC_AdminPauseAccess.CreatePauseRow(buttonParent, "PauseBriefing", "Briefing", "field-manual", navigationOrder + 2);
 		m_PauseBriefingButton = SCR_ButtonTextComponent.Cast(m_wPauseBriefingButton.FindHandler(SCR_ButtonTextComponent));
 		m_PauseBriefingButton.m_OnClicked.Insert(RequestOpenBriefingFromPause);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected Widget CreatePauseRow(Widget parent, string name, string label, string icon, int order)
-	{
-		Widget row = GetGame().GetWorkspace().CreateWidgets(PAUSE_ACCESS_BUTTON_LAYOUT, parent);
-		row.SetName(name);
-		row.SetZOrder(order);
-		SCR_ButtonTextComponent button = SCR_ButtonTextComponent.Cast(row.FindHandler(SCR_ButtonTextComponent));
-		button.SetText(label);
-		ImageWidget image = ImageWidget.Cast(row.FindAnyWidget("Image0"));
-		image.LoadImageFromSet(0, "{3262679C50EF4F01}UI/Textures/Icons/icons_wrapperUI.imageset", icon);
-		return row;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -1659,7 +1317,6 @@ class GC_LobbyPlayerController : SCR_PlayerController
 
 	protected void OnPauseMenuClosed()
 	{
-		CloseAdminSignIn();
 		RemovePauseAccessButtons();
 		m_PauseMenu = null;
 	}
@@ -1675,12 +1332,6 @@ class GC_LobbyPlayerController : SCR_PlayerController
 			m_PauseEditorManager.GetOnModeRemove().Remove(OnPauseEditorModeChanged);
 		}
 		m_PauseEditorManager = null;
-		if (m_PauseAdminButton)
-			m_PauseAdminButton.m_OnClicked.Remove(OnPauseAdminToolsClicked);
-		if (m_wPauseAdminButton)
-			m_wPauseAdminButton.RemoveFromHierarchy();
-		m_PauseAdminButton = null;
-		m_wPauseAdminButton = null;
 		if (m_PauseSlottingButton)
 			m_PauseSlottingButton.m_OnClicked.Remove(RequestOpenSlottingFromPause);
 		if (m_PauseBriefingButton)
@@ -1694,45 +1345,6 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		m_PauseBriefingButton = null;
 		m_wPauseSlottingButton = null;
 		m_wPauseBriefingButton = null;
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void OnPauseAdminToolsClicked()
-	{
-		if (!m_PauseMenu || !GC_LobbyManager.GetManager())
-			return;
-
-		if (SCR_Global.IsAdmin(GetPlayerId()))
-		{
-			m_PauseMenu.Close();
-			GetGame().GetCallqueue().CallLater(GC_AdminToolsComponent.Open, 0, false, -1, true, null);
-			return;
-		}
-
-		CloseAdminSignIn();
-		m_AdminSignInDialog = new GC_AdminSignInDialog();
-		SCR_ConfigurableDialogUi.CreateFromPreset("{471EFCF445C3E9C6}Configs/ServerBrowser/JoiningDialogs.conf", "PASSWORD_REQUIRED", m_AdminSignInDialog);
-		m_AdminSignInDialog.m_OnClose.Insert(OnAdminSignInClosed);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void OnAdminSignInClosed()
-	{
-		if (!m_AdminSignInDialog)
-			return;
-		m_AdminSignInDialog.m_OnClose.Remove(OnAdminSignInClosed);
-		m_AdminSignInDialog = null;
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void CloseAdminSignIn()
-	{
-		if (!m_AdminSignInDialog)
-			return;
-
-		m_AdminSignInDialog.m_OnClose.Remove(OnAdminSignInClosed);
-		m_AdminSignInDialog.Close();
-		m_AdminSignInDialog = null;
 	}
 
 	protected void RequestOpenSlottingFromPause()
@@ -2579,9 +2191,6 @@ class GC_LobbyPlayerController : SCR_PlayerController
 			return;
 		if (mode.GetJip())
 			mode.GetJip().Refresh(GetPlayerId());
-		GC_LobbyManager manager = GC_LobbyManager.GetManager();
-		if (manager && GC_LobbyPlayerController.Cast(this).GC_AreAdminControlsFrozen())
-			manager.GC_QueueFrozenBodies();
 	}
 
 	//------------------------------------------------------------------------------------------------

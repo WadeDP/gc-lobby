@@ -142,15 +142,14 @@ modded class GC_LobbyManager
 			return "Player unavailable.";
 		}
 
-		float now = GetGame().GetWorld().GetWorldTime();
-		float previous;
-		if (m_mAdminMessageTimes.Find(requesterId, previous) && now - previous < 500)
+		GC_AdminSession session = GC_AdminSession.GetManager();
+		if (!session || !session.CanSendMessage(requesterId))
 		{
 			GC_AdminActionLogger.Log(requesterId, "chat-pm", context, "rejected-rate-limit");
 			return "Please wait before sending another message.";
 		}
 
-		m_mAdminMessageTimes.Set(requesterId, now);
+		session.MarkMessageSent(requesterId);
 		string author = players.GetPlayerName(requesterId);
 		recipient.GC_DeliverPrivateMessage(requesterId, author, body, true);
 		if (sender != recipient)

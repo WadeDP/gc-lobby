@@ -18,7 +18,7 @@ modded class SCR_PlayersManagerEditorComponent
 		if (entity && vector.Distance(origin, position) > 4)
 		{
 			GetGame().GetCallqueue().Remove(GC_VerifySelfTeleport);
-			GC_VerifySelfTeleport(GC_LobbyManager.GetManager(), controller, entity, origin, position, 5);
+			GC_VerifySelfTeleport(GC_AdminSession.GetManager(), controller, entity, origin, position, 5);
 		}
 	}
 
@@ -34,10 +34,10 @@ modded class SCR_PlayersManagerEditorComponent
 		return entity;
 	}
 
-	protected void GC_VerifySelfTeleport(GC_LobbyManager lobby, SCR_PlayerController controller, IEntity entity, vector origin,
+	protected void GC_VerifySelfTeleport(GC_AdminSession session, SCR_PlayerController controller, IEntity entity, vector origin,
 		vector destination, int attempts)
 	{
-		if (!lobby || GC_LobbyManager.GetManager() != lobby || !controller || !entity
+		if (!session || GC_AdminSession.GetManager() != session || !controller || !entity
 			|| GC_GameMasterAudit.GetOwner(GetManager()) != controller || GC_TeleportSubject(controller) != entity)
 			return;
 		vector current = entity.GetOrigin();
@@ -49,6 +49,6 @@ modded class SCR_PlayersManagerEditorComponent
 			return;
 		}
 		if (attempts > 0)
-			GetGame().GetCallqueue().CallLater(GC_VerifySelfTeleport, 150, false, lobby, controller, entity, origin, destination, attempts - 1);
+			GetGame().GetCallqueue().CallLater(GC_VerifySelfTeleport, 150, false, session, controller, entity, origin, destination, attempts - 1);
 	}
 }

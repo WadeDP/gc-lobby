@@ -227,6 +227,9 @@ modded class GC_LobbyManager
 	//------------------------------------------------------------------------------------------------
 	protected bool GC_SendMissionMessage(GC_RuleAction action)
 	{
+		GC_AdminSession admin = GC_AdminSession.GetManager();
+		if (!admin)
+			return false;
 		array<int> recipients = {};
 		GC_EAdminMessageAudience audience = GC_EAdminMessageAudience.ALL_PLAYERS;
 		if (action.m_iOperation == 1)
@@ -249,7 +252,7 @@ modded class GC_LobbyManager
 			{
 				array<int> players;
 				array<string> identities;
-				if (!GC_GetFactionPlayers(faction, players, identities))
+				if (!admin.GC_GetFactionPlayers(faction, players, identities))
 					return false;
 				foreach (int playerId : players)
 				{
@@ -258,12 +261,12 @@ modded class GC_LobbyManager
 				}
 			}
 		}
-		m_iAdminMessageSequence++;
+		int messageId = admin.NextMessageId();
 		foreach (int recipient : recipients)
 		{
 			GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(recipient));
 			if (controller)
-				controller.DeliverAdminMessage(m_iAdminMessageSequence, 0, "Mission", audience, action.m_sTextOrName, true, action.m_bFlagAnswer, true, action.m_sMessageTitle);
+				controller.DeliverAdminMessage(messageId, 0, "Mission", audience, action.m_sTextOrName, true, action.m_bFlagAnswer, true, action.m_sMessageTitle);
 		}
 		return true;
 	}

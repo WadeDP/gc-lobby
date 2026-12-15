@@ -3,10 +3,9 @@ class GC_AutoAdmin
 {
 	//------------------------------------------------------------------------------------------------
 	//! Called only after the engine has authenticated the joining player.
-	static void OnPlayerAuditSuccess(GC_LobbyManager owner, int playerId)
+	static void OnPlayerAuditSuccess(GC_AdminSession owner, int playerId)
 	{
-		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
-		if (!Replication.IsServer() || !mode || mode.FindComponent(GC_LobbyManager) != owner)
+		if (!Replication.IsServer() || !owner || GC_AdminSession.GetManager() != owner)
 			return;
 
 		if (playerId <= 0)

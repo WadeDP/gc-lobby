@@ -7,7 +7,12 @@ modded class SCR_PlayerIdentityUtils
 	//------------------------------------------------------------------------------------------------
 	static override UUID GetPlayerIdentityId(int playerId)
 	{
-		if (playerId <= 0 || !Replication.IsServer() || RplSession.Mode() != RplMode.Dedicated || !GC_LobbyGameMode.GetGameMode())
+		bool active = GC_LobbyGameMode.GetGameMode() != null;
+#ifdef GC_WORKBENCH_PEER_LOGIN
+		// The same offline Workbench peers can exercise admin tools in another mode.
+		active = active || GC_AdminSession.GetManager() != null;
+#endif
+		if (playerId <= 0 || !Replication.IsServer() || RplSession.Mode() != RplMode.Dedicated || !active)
 			return super.GetPlayerIdentityId(playerId);
 
 		// Workbench launches the saved world directly. Configured servers keep

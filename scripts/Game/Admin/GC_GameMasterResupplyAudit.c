@@ -5,19 +5,19 @@ class GC_GameMasterResupplyAudit
 	static ref GC_GameMasterResupplyAudit s_Dispatch;
 	protected SCR_EditorManagerEntity m_Editor;
 	protected SCR_PlayerController m_Controller;
-	protected GC_LobbyManager m_Lobby;
+	protected GC_AdminSession m_Session;
 	protected bool m_bLogged;
 
 	void GC_GameMasterResupplyAudit(SCR_EditorManagerEntity editor, SCR_PlayerController controller)
 	{
 		m_Editor = editor;
 		m_Controller = controller;
-		m_Lobby = GC_LobbyManager.GetManager();
+		m_Session = GC_AdminSession.GetManager();
 	}
 
 	void OnSupplied(IEntity entity)
 	{
-		if (m_bLogged || !m_Controller || GC_LobbyManager.GetManager() != m_Lobby
+		if (m_bLogged || !m_Controller || GC_AdminSession.GetManager() != m_Session
 			|| GC_GameMasterAudit.GetOwner(m_Editor) != m_Controller || !entity || entity.IsDeleted())
 			return;
 		m_bLogged = true;
@@ -34,7 +34,7 @@ modded class SCR_ResupplyMagazinesCallback
 
 	override void Start()
 	{
-		if (!Replication.IsServer() || !GC_LobbyManager.GetManager())
+		if (!Replication.IsServer() || !GC_AdminSession.GetManager())
 		{
 			super.Start();
 			return;

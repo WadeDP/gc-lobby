@@ -1,9 +1,9 @@
 //! The server keeps history. Only the visible admin tab polls for updates.
 class GC_AdminStatusComponent : SCR_ScriptedWidgetComponent
 {
-	protected GC_LobbyPlayerController m_Controller;
+	protected SCR_PlayerController m_Controller;
 	protected CanvasWidget m_Canvas;
-	protected GC_LobbyManager m_Manager;
+	protected GC_AdminSession m_Manager;
 	protected bool m_bActive;
 	protected int m_iRequest = -1;
 	protected int m_iReceivedAt;
@@ -17,8 +17,8 @@ class GC_AdminStatusComponent : SCR_ScriptedWidgetComponent
 	override void HandlerAttached(Widget w)
 	{
 		super.HandlerAttached(w);
-		m_Controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
-		m_Manager = GC_LobbyManager.GetManager();
+		m_Controller = SCR_PlayerController.Cast(GetGame().GetPlayerController());
+		m_Manager = GC_AdminSession.GetManager();
 		if (m_Manager)
 		{
 			m_Manager.m_OnPlayerConnected.Insert(OnPopulationChanged);
@@ -80,7 +80,7 @@ class GC_AdminStatusComponent : SCR_ScriptedWidgetComponent
 	{
 		if (!m_bActive)
 			return;
-		if (!m_Controller || !GC_LobbyManager.GetManager() || !SCR_Global.IsAdmin(m_Controller.GetPlayerId()))
+		if (!GC_AdminSession.HasAccess(m_Controller))
 		{
 			SetActive(false);
 			return;
@@ -92,7 +92,7 @@ class GC_AdminStatusComponent : SCR_ScriptedWidgetComponent
 			ClearValues("Waiting for server...");
 		m_iRequestedAt = now;
 		m_bPending = true;
-		m_iRequest = m_Controller.ReserveAdminActionRequest();
+		m_iRequest = m_Controller.GC_ReserveAdminReadRequest();
 		m_Controller.GC_RequestServerStatus(m_iRequest, m_iHistoryRevision);
 	}
 
@@ -203,7 +203,7 @@ class GC_AdminStatusComponent : SCR_ScriptedWidgetComponent
 	//------------------------------------------------------------------------------------------------
 	protected float GraphX(int index, float width)
 	{
-		float intervals = GC_LobbyManager.STATUS_FPS_CAPACITY - 1;
+		float intervals = GC_AdminSession.STATUS_FPS_CAPACITY - 1;
 		return index / intervals * (width - 4) + 2;
 	}
 

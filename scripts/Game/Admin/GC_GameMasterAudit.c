@@ -1,7 +1,7 @@
 //! Native editor lifecycle, placement and movement observations for one connected editor owner.
 class GC_GameMasterAudit
 {
-	protected GC_LobbyManager m_Lobby;
+	protected GC_AdminSession m_Session;
 	protected SCR_TransformingEditorComponent m_Transforming;
 	protected SCR_EditorManagerEntity m_Editor;
 	protected SCR_EditorModeEntity m_Mode;
@@ -9,9 +9,9 @@ class GC_GameMasterAudit
 	protected SCR_PlacingEditorComponent m_Placing;
 	protected bool m_bEntered;
 
-	void Start(GC_LobbyManager lobby, SCR_EditorManagerEntity editor)
+	void Start(GC_AdminSession session, SCR_EditorManagerEntity editor)
 	{
-		m_Lobby = lobby;
+		m_Session = session;
 		m_Editor = editor;
 		m_Editor.GetOnOpenedServer().Insert(QueueEntry);
 		m_Editor.GetOnOpenedServerCallback().Insert(QueueEntry);
@@ -97,7 +97,7 @@ class GC_GameMasterAudit
 
 	protected void CheckEntry(int attempts = 0)
 	{
-		if (m_bEntered || GC_LobbyManager.GetManager() != m_Lobby)
+		if (m_bEntered || GC_AdminSession.GetManager() != m_Session)
 			return;
 		SCR_PlayerController controller = GetOwner(m_Editor);
 		if (!controller)
@@ -114,7 +114,7 @@ class GC_GameMasterAudit
 	protected void OnPlaced(int prefabId, SCR_EditableEntityComponent editable, int playerId)
 	{
 		SCR_PlayerController controller = GetOwner(m_Editor);
-		if (!controller || playerId != controller.GetPlayerId() || GC_LobbyManager.GetManager() != m_Lobby || !editable)
+		if (!controller || playerId != controller.GetPlayerId() || GC_AdminSession.GetManager() != m_Session || !editable)
 			return;
 		IEntity entity = editable.GetOwner();
 		if (!entity || entity.IsDeleted())
@@ -126,7 +126,7 @@ class GC_GameMasterAudit
 	protected void OnTransformed(set<SCR_EditableEntityComponent> edited, map<SCR_EditableEntityComponent, vector> startingPositions)
 	{
 		SCR_PlayerController controller = GetOwner(m_Editor);
-		if (!controller || GC_LobbyManager.GetManager() != m_Lobby || !edited || !startingPositions)
+		if (!controller || GC_AdminSession.GetManager() != m_Session || !edited || !startingPositions)
 			return;
 		array<ref GC_GameMasterMovedTarget> targets = {};
 		bool waitForOwner;
@@ -154,7 +154,7 @@ class GC_GameMasterAudit
 
 	protected void AuditMoved(SCR_PlayerController controller, array<ref GC_GameMasterMovedTarget> targets)
 	{
-		if (!controller || GetOwner(m_Editor) != controller || GC_LobbyManager.GetManager() != m_Lobby)
+		if (!controller || GetOwner(m_Editor) != controller || GC_AdminSession.GetManager() != m_Session)
 			return;
 		string detail;
 		string label;
@@ -194,7 +194,7 @@ class GC_GameMasterAudit
 
 	static SCR_PlayerController GetOwner(SCR_EditorManagerEntity editor)
 	{
-		if (!Replication.IsServer() || !GC_LobbyManager.GetManager() || !editor
+		if (!Replication.IsServer() || !GC_AdminSession.GetManager() || !editor
 			|| !editor.IsOpened() || editor.GetCurrentMode() != EEditorMode.EDIT)
 			return null;
 		int playerId = editor.GetPlayerID();
@@ -207,13 +207,15 @@ class GC_GameMasterAudit
 	static string TargetLabel(IEntity entity)
 	{
 		GC_LobbyManager lobby = GC_LobbyManager.GetManager();
-		if (entity && lobby)
+		if (entity)
 		{
 			PlayerManager players = GetGame().GetPlayerManager();
 			int playerId = players.GetPlayerIdFromControlledEntity(entity);
 			if (playerId > 0)
 				return players.GetPlayerName(playerId);
-			GC_Slot slot = lobby.GetSlotByEntity(entity);
+			GC_Slot slot;
+			if (lobby)
+				slot = lobby.GetSlotByEntity(entity);
 			if (slot)
 				return SlotLabel(slot);
 		}
@@ -233,7 +235,7 @@ class GC_GameMasterAudit
 	protected void OnPossessed(int playerId, IEntity controlled, IEntity mainEntity, bool possessing)
 	{
 		if (!possessing || !m_Editor || m_Editor.GetPlayerID() != playerId || !ChimeraCharacter.Cast(controlled)
-			|| !m_Lobby || GC_LobbyManager.GetManager() != m_Lobby || !SCR_Global.IsAdmin(playerId))
+			|| !m_Session || GC_AdminSession.GetManager() != m_Session || !SCR_Global.IsAdmin(playerId))
 			return;
 		GC_AdminActionLogger.Log(playerId, "gm-take-control", "unit=" + GC_AdminGearAudit.Entity(controlled), "applied",
 			targetLabel: UnitLabel(controlled));
@@ -260,7 +262,7 @@ class GC_GameMasterMovedTarget
 	bool m_bOwnerCanMove;
 }
 
-modded class GC_LobbyManager
+modded class GC_AdminSession
 {
 	protected SCR_EditorManagerCore m_GC_EditorCore;
 	protected ref map<int, ref GC_GameMasterAudit> m_GC_GmAudits = new map<int, ref GC_GameMasterAudit>();

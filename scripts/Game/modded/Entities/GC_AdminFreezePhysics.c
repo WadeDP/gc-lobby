@@ -1,4 +1,4 @@
-//! Replicated body hold owned only by the active GC Lobby admin control-freeze service.
+//! Replicated body hold owned only by the active admin control-freeze service.
 modded class SCR_EditableEntityComponent
 {
 	[RplProp(onRplName: "GC_OnAdminPhysicsFreezeChanged")]
@@ -6,12 +6,12 @@ modded class SCR_EditableEntityComponent
 	protected Physics m_GC_FrozenPhysics;
 	protected SimulationState m_eGC_PreFreezeSimulation;
 	protected bool m_bGC_ChangedSimulation;
-	protected GC_LobbyGameMode m_GC_FreezeMode;
+	protected BaseGameMode m_GC_FreezeMode;
 
 	//------------------------------------------------------------------------------------------------
 	bool GC_SetAdminPhysicsFrozen(bool frozen)
 	{
-		if (!Replication.IsServer() || (frozen && !GC_LobbyGameMode.GetGameMode()))
+		if (!Replication.IsServer() || (frozen && !GC_AdminSession.GetManager()))
 			return false;
 		if (frozen && (!GetOwner() || !GetOwner().GetPhysics()))
 			return false;
@@ -42,8 +42,8 @@ modded class SCR_EditableEntityComponent
 			GC_ReleaseAdminPhysicsFreeze();
 			return;
 		}
-		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
-		if (!mode)
+		BaseGameMode mode = GetGame().GetGameMode();
+		if (!mode || SCR_Global.IsEditMode())
 		{
 			GC_RestoreAdminPhysics();
 			// A streamed snapshot may precede game-mode initialization. It may wait

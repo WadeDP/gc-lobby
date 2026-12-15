@@ -1,4 +1,4 @@
-modded class GC_LobbyPlayerController
+modded class SCR_PlayerController
 {
 	ref ScriptInvoker m_OnSessionLogRows = new ScriptInvoker();
 	protected float m_fLogRequestTime = -1000;
@@ -9,7 +9,7 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	void GC_RequestAdminViewOpen(bool logsView)
 	{
-		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)
+		if (GC_AdminSession.GetManager() && GetGame().GetPlayerController() == this)
 			Rpc(GC_RpcAsk_AdminViewOpen, logsView);
 	}
 
@@ -17,9 +17,9 @@ modded class GC_LobbyPlayerController
 	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
 	protected void GC_RpcAsk_AdminViewOpen(bool logsView)
 	{
-		if (!Replication.IsServer() || !GC_SessionLogComponent.GetInstance())
+		if (!Replication.IsServer() || !GC_AdminLog.Current())
 			return;
-		if (!SCR_Global.IsAdmin(GetPlayerId()))
+		if (!GC_AdminSession.HasAccess(this))
 		{
 			float now = GetGame().GetWorld().GetWorldTime();
 			if (now - m_fGC_ViewDenialTime >= 5000)
@@ -41,7 +41,7 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	void RequestSessionLog(int requestId, string query, string type, int before)
 	{
-		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)
+		if (GC_AdminSession.GetManager() && GetGame().GetPlayerController() == this)
 			Rpc(RpcAsk_SessionLog, requestId, query, type, before);
 	}
 
@@ -49,11 +49,11 @@ modded class GC_LobbyPlayerController
 	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
 	protected void RpcAsk_SessionLog(int requestId, string query, string type, int before)
 	{
-		GC_SessionLogComponent logs = GC_SessionLogComponent.GetInstance();
+		GC_AdminLog logs = GC_AdminLog.Current();
 		if (!Replication.IsServer() || !logs)
 			return;
 		float now = GetGame().GetWorld().GetWorldTime();
-		if (!SCR_Global.IsAdmin(GetPlayerId()))
+		if (!GC_AdminSession.HasAccess(this))
 		{
 			// Preserve the first denial without letting request spam flood the archive.
 			if (now - m_fLogDenialTime >= 5000)
@@ -79,7 +79,11 @@ modded class GC_LobbyPlayerController
 		array<string> rows;
 		int next;
 		string status;
-		logs.ReadPage(GetPlayerId(), query, type, before, rows, next, status, true);
+		GC_SessionLogComponent archive = GC_SessionLogComponent.GetInstance();
+		if (archive)
+			archive.ReadPage(GetPlayerId(), query, type, before, rows, next, status, true);
+		else
+			logs.ReadPage(GetPlayerId(), query, type, before, rows, next, status, true);
 		if (SCR_Global.IsAdmin(GetPlayerId()))
 			Rpc(RpcDo_SessionLog, requestId, rows, next, status);
 	}
@@ -88,7 +92,7 @@ modded class GC_LobbyPlayerController
 	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
 	protected void RpcDo_SessionLog(int requestId, array<string> rows, int next, string status)
 	{
-		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this && SCR_Global.IsAdmin(GetPlayerId()))
+		if (GC_AdminSession.GetManager() && GetGame().GetPlayerController() == this && GC_AdminSession.HasAccess(this))
 			m_OnSessionLogRows.Invoke(requestId, rows, next, status);
 	}
 }

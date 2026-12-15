@@ -16,15 +16,15 @@ class GC_AdminCopyPlayerDetailsAction : GC_ContextMenuAction
 	//------------------------------------------------------------------------------------------------
 	override bool CanExecute(GC_ContextMenuContext context)
 	{
-		PlayerController local = GetGame().GetPlayerController();
-		return context && !context.GetPlayerIdentity().IsEmpty() && GC_LobbyManager.GetManager()
+		SCR_PlayerController local = SCR_PlayerController.Cast(GetGame().GetPlayerController());
+		return context && !context.GetPlayerIdentity().IsEmpty() && GC_AdminSession.GetManager()
 			&& local && SCR_Global.IsAdmin(local.GetPlayerId());
 	}
 
 	//------------------------------------------------------------------------------------------------
 	override void Execute(GC_ContextMenuContext context)
 	{
-		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		SCR_PlayerController controller = SCR_PlayerController.Cast(GetGame().GetPlayerController());
 		if (controller && CanExecute(context))
 			controller.RequestCopyPlayerDetails(context.GetPlayerIdentity());
 	}

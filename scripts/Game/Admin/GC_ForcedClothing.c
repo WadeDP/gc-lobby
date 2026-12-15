@@ -37,7 +37,7 @@ modded class GC_LobbyManager
 			return "Admin login required.";
 		array<int> targets;
 		ChimeraCharacter origin;
-		string error = GC_LobbyManager.Cast(this).GC_ResolveAdminToolTargets(requesterId, scope, selectedIds, selectedIdentities, radiusMeters, factionKey, action, context, targets, origin);
+		string error = GC_AdminSession.GetManager().GC_ResolveAdminToolTargets(requesterId, scope, selectedIds, selectedIdentities, radiusMeters, factionKey, action, context, targets, origin);
 		if (!error.IsEmpty())
 			return error;
 

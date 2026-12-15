@@ -5,7 +5,9 @@ class GC_AdminToolsComponent : SCR_ScriptedWidgetComponent
 	protected static const int FACTION_ROW_HEIGHT = 40;
 	protected static const int MAX_VISIBLE_FACTIONS = 6;
 	protected GC_LobbyManager m_Manager;
-	protected GC_LobbyPlayerController m_Controller;
+	protected SCR_PlayerController m_Controller;
+	protected GC_AdminSession m_Session;
+	protected GC_LobbyPlayerController m_LobbyController;
 	protected GC_AdminPlayerPicker m_Targets;
 	protected GC_AdminReservationsComponent m_Reservations;
 	protected GC_AdminMapPlansComponent m_MapPlans;
@@ -25,7 +27,7 @@ class GC_AdminToolsComponent : SCR_ScriptedWidgetComponent
 	protected SCR_ButtonTextComponent m_Apply;
 	protected TextWidget m_Status;
 	protected SCR_SliderComponent m_HealRadius;
-	protected int m_iHealRadius = GC_LobbyManager.GC_DEFAULT_HEAL_RADIUS;
+	protected int m_iHealRadius = GC_AdminSession.GC_DEFAULT_HEAL_RADIUS;
 	protected GC_AdminPlayerPicker m_MessagePlayers;
 	protected MultilineEditBoxWidget m_MessageText;
 	protected SCR_EventHandlerComponent m_MessageEvents;
@@ -54,13 +56,13 @@ class GC_AdminToolsComponent : SCR_ScriptedWidgetComponent
 	static void Open(int targetId = -1, bool useSelectedPlayer = true, GC_ContextMenuContext context = null)
 	{
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
-		PlayerController controller = GetGame().GetPlayerController();
-		if (!manager || !controller || !SCR_Global.IsAdmin(controller.GetPlayerId()))
+		SCR_PlayerController controller = SCR_PlayerController.Cast(GetGame().GetPlayerController());
+		if (!GC_AdminSession.HasAccess(controller))
 			return;
 		MenuBase menu = GetGame().GetMenuManager().OpenMenu(ChimeraMenuPreset.GC_AdminToolsMenu, 0, true);
 		if (menu)
 			s_wPanel = menu.GetRootWidget();
-		if (!s_wPanel)
+		if (!s_wPanel || !manager)
 			return;
 		GC_AdminToolsComponent panel = GC_AdminToolsComponent.Cast(s_wPanel.FindHandler(GC_AdminToolsComponent));
 		if (targetId <= 0 && useSelectedPlayer)
@@ -199,7 +201,9 @@ class GC_AdminToolsComponent : SCR_ScriptedWidgetComponent
 	{
 		super.HandlerAttached(w);
 		m_Manager = GC_LobbyManager.GetManager();
-		m_Controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		m_Controller = SCR_PlayerController.Cast(GetGame().GetPlayerController());
+		m_Session = GC_AdminSession.GetManager();
+		m_LobbyController = GC_LobbyPlayerController.Cast(m_Controller);
 		m_ServerStatus = GC_AdminStatusComponent.Cast(w.FindAnyWidget("StatusFields").FindHandler(GC_AdminStatusComponent));
 		m_Logs = GC_AdminLogsComponent.Cast(w.FindAnyWidget("LogFields").FindHandler(GC_AdminLogsComponent));
 		m_Moderation = GC_AdminModerationComponent.Cast(w.FindAnyWidget("ModerationFields").FindHandler(GC_AdminModerationComponent));
@@ -217,7 +221,7 @@ class GC_AdminToolsComponent : SCR_ScriptedWidgetComponent
 		m_Apply = SCR_ButtonTextComponent.GetButtonText("ToolApply", w);
 		m_Status = TextWidget.Cast(w.FindAnyWidget("ToolStatus"));
 		m_HealRadius = SCR_SliderComponent.Cast(w.FindAnyWidget("HealRadius").FindHandler(SCR_SliderComponent));
-		m_HealRadius.SetSliderSettings(GC_LobbyManager.GC_MIN_HEAL_RADIUS, GC_LobbyManager.GC_MAX_HEAL_RADIUS, 1, "%1 m");
+		m_HealRadius.SetSliderSettings(GC_AdminSession.GC_MIN_HEAL_RADIUS, GC_AdminSession.GC_MAX_HEAL_RADIUS, 1, "%1 m");
 		m_HealRadius.SetValue(m_iHealRadius);
 		m_HealRadius.m_OnChanged.Insert(OnHealRadiusChanged);
 		Bind("AdminClose", "Close", "exit");
@@ -271,7 +275,6 @@ class GC_AdminToolsComponent : SCR_ScriptedWidgetComponent
 		m_To.m_OnOpened.Insert(OnRosterOpened);
 		if (m_Manager)
 		{
-			m_Manager.m_OnPlayerRoleChanged.Insert(OnRoleChanged);
 			m_Manager.m_OnFactionTopologyChanged.Insert(OnFactionsChanged);
 			m_Manager.m_OnRegistryReset.Insert(OnRegistryReset);
 			m_Manager.m_OnSlotPresentationChanged.Insert(OnFactionSlotChanged);
@@ -284,8 +287,36 @@ class GC_AdminToolsComponent : SCR_ScriptedWidgetComponent
 			m_Controller.m_OnAdminActionResult.Insert(OnLegacyResult);
 			m_Controller.m_OnAdminMessageResult.Insert(OnMessageResult);
 		}
+		if (m_Session)
+			m_Session.m_OnPlayerRoleChanged.Insert(OnRoleChanged);
+		if (!m_Manager || !m_LobbyController)
+			ConfigureSharedTools();
 		RebuildFactions();
 		Refresh();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void ConfigureSharedTools()
+	{
+		foreach (string name : {"ToolGear", "MissionCategory", "MissionCategoryDivider", "ToolMissions",
+			"ToolReservations", "ToolBoundaries", "ToolMapPlans", "ScopeFaction", "TeleportFaction"})
+			m_wRoot.FindAnyWidget(name).SetVisible(false);
+
+		// Move Activity into the space freed by the Lobby mission group.
+		foreach (string name : {"ActivityCategory", "ActivityCategoryDivider", "ToolLogs", "LogsSelectedBar", "ToolServerStatus", "StatusSelectedBar"})
+		{
+			Widget row = m_wRoot.FindAnyWidget(name);
+			vector minimum = FrameSlot.GetAnchorMin(row);
+			vector maximum = FrameSlot.GetAnchorMax(row);
+			FrameSlot.SetAnchorMin(row, minimum[0], minimum[1] - 0.325);
+			FrameSlot.SetAnchorMax(row, maximum[0], maximum[1] - 0.325);
+		}
+		m_Targets.UseModerationRoster(m_Moderation);
+		m_From.UseModerationRoster(m_Moderation);
+		m_To.UseModerationRoster(m_Moderation);
+		m_MessagePlayers.UseModerationRoster(m_Moderation);
+		m_iTool = 5;
+		m_Moderation.Open();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -301,7 +332,8 @@ class GC_AdminToolsComponent : SCR_ScriptedWidgetComponent
 	//------------------------------------------------------------------------------------------------
 	protected bool HasAccess()
 	{
-		return m_Manager && m_Manager == GC_LobbyManager.GetManager() && m_Controller && SCR_Global.IsAdmin(m_Controller.GetPlayerId());
+		return m_Session && m_Session == GC_AdminSession.GetManager() && m_Controller == GetGame().GetPlayerController()
+			&& GC_AdminSession.HasAccess(m_Controller);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -315,9 +347,11 @@ class GC_AdminToolsComponent : SCR_ScriptedWidgetComponent
 		}
 		if (!HasAccess() || m_iPending >= 0 || m_iMessagePending >= 0 || m_Moderation.IsBusy())
 			return;
-		if (name == "ToolGearLoadout")
+		if (!button.GetRootWidget().IsVisible())
+			return;
+		if (name == "ToolGearLoadout" && m_LobbyController)
 		{
-			m_Controller.GC_RequestGearOpen();
+			m_LobbyController.GC_RequestGearOpen();
 			return;
 		}
 		OnRosterOpened(null);
@@ -576,7 +610,7 @@ class GC_AdminToolsComponent : SCR_ScriptedWidgetComponent
 		m_wRoot.FindAnyWidget("MessageAudienceLabel").SetVisible(message);
 		m_wRoot.FindAnyWidget("MessageSelected").SetVisible(message);
 		m_wRoot.FindAnyWidget("MessageEveryone").SetVisible(message);
-		m_wRoot.FindAnyWidget("MessageFaction").SetVisible(message);
+		m_wRoot.FindAnyWidget("MessageFaction").SetVisible(message && m_Manager != null);
 		m_wRoot.FindAnyWidget("MessagePlayers").SetVisible(selectedMessage);
 		m_wRoot.FindAnyWidget("MessagePlayersLabel").SetVisible(selectedMessage);
 		Widget factionScroll = m_wRoot.FindAnyWidget("MessageFactionScroll");
@@ -868,13 +902,13 @@ class GC_AdminToolsComponent : SCR_ScriptedWidgetComponent
 		else if (m_iTool == 8)
 			m_Controller.GC_RequestAdminControlFreeze(m_eScope, players, identities, m_iPending, m_iHealRadius, m_sTargetFaction, button.GetRootWidget().GetName() != "ToolUnfreeze");
 		else if (m_iTool == 14)
-			m_Controller.GC_RequestForcedClothing(m_eScope, players, identities, m_iPending, m_iHealRadius, m_sTargetFaction, button.GetRootWidget().GetName() == "ToolAllowClothing");
+			m_LobbyController.GC_RequestForcedClothing(m_eScope, players, identities, m_iPending, m_iHealRadius, m_sTargetFaction, button.GetRootWidget().GetName() == "ToolAllowClothing");
 		else if (m_iTool == 1 && m_eTeleportScope != GC_EAdminHealScope.SELECTED)
 			m_Controller.GC_RequestGroupTeleport(m_eTeleportScope, m_iHealRadius, m_sTargetFaction, destinations[0], destinationIdentities[0], m_iPending);
 		else if (m_iTool == 1)
 			m_Controller.GC_RequestAdminTeleport(players[0], identities[0], destinations[0], destinationIdentities[0], m_iPending);
 		else
-			m_Controller.RequestAdminMakePlayable(m_MakePlayableEntity, m_MakePlayableGroup);
+			m_LobbyController.RequestAdminMakePlayable(m_MakePlayableEntity, m_MakePlayableGroup);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -1004,13 +1038,14 @@ class GC_AdminToolsComponent : SCR_ScriptedWidgetComponent
 	//------------------------------------------------------------------------------------------------
 	override void HandlerDeattached(Widget w)
 	{
+		if (m_Session)
+			m_Session.m_OnPlayerRoleChanged.Remove(OnRoleChanged);
 		if (m_MessageEvents)
 			m_MessageEvents.GetOnChange().Remove(OnMessageChanged);
 		if (m_HealRadius)
 			m_HealRadius.m_OnChanged.Remove(OnHealRadiusChanged);
 		if (m_Manager)
 		{
-			m_Manager.m_OnPlayerRoleChanged.Remove(OnRoleChanged);
 			m_Manager.m_OnFactionTopologyChanged.Remove(OnFactionsChanged);
 			m_Manager.m_OnRegistryReset.Remove(OnRegistryReset);
 			m_Manager.m_OnSlotPresentationChanged.Remove(OnFactionSlotChanged);

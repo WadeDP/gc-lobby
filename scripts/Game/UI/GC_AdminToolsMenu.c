@@ -5,10 +5,19 @@ class GC_AdminToolsMenu : ChimeraMenuBase
 	override void OnMenuOpen()
 	{
 		super.OnMenuOpen();
-		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		SCR_PlayerController controller = SCR_PlayerController.Cast(GetGame().GetPlayerController());
 		if (controller)
 			controller.GC_RequestAdminViewOpen(false);
 		GetGame().GetInputManager().AddActionListener("MenuBack", EActionTrigger.DOWN, OnBack);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! The server may lose a role before the client receives a notification.
+	override void OnMenuUpdate(float tDelta)
+	{
+		super.OnMenuUpdate(tDelta);
+		if (!GC_AdminSession.HasAccess(GetGame().GetPlayerController()))
+			Close();
 	}
 
 	//------------------------------------------------------------------------------------------------

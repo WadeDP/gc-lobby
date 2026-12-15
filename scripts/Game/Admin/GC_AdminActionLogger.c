@@ -14,7 +14,7 @@ class GC_AdminActionLogger
 				actorIdentity = SCR_PlayerIdentityUtils.GetPlayerIdentityId(playerId);
 			PrintFormat("GC | Admin Action | player=%1 identity=%2 action=%3 target=%4 outcome=%5", playerId, actorIdentity, Clean(action), Clean(target), Clean(outcome));
 		}
-		GC_SessionLogComponent logs = GC_SessionLogComponent.GetInstance();
+		GC_AdminLog logs = GC_AdminLog.Current();
 		if (Replication.IsServer() && logs)
 		{
 			string type = "admin";
@@ -24,7 +24,7 @@ class GC_AdminActionLogger
 			if (targetId > 0 && (!GetGame().GetPlayerManager().IsPlayerConnected(targetId)
 				|| (!targetIdentity.IsEmpty() && SCR_PlayerIdentityUtils.GetPlayerIdentityId(targetId) != targetIdentity)))
 				targetId = 0;
-			GC_SessionEvent entry = logs.CreateEvent(type, playerId, targetId);
+			GC_SessionEvent entry = GC_AdminLog.CreateEvent(type, playerId, targetId);
 			if (!targetIdentity.IsEmpty())
 				entry.m_sTarget = targetIdentity;
 			if (!entry.m_sTarget.IsEmpty())

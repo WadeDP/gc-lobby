@@ -1,5 +1,5 @@
 //! The stock action component provides no result invoker. Only observe native actions
-//! executed for a connected GC Lobby Game Master and leave the inherited dispatch intact.
+//! executed for a connected Game Master and leave the inherited dispatch intact.
 modded class SCR_ContextActionsEditorComponent
 {
 	override protected void ActionPerform(SCR_BaseEditorAction action, SCR_EditableEntityComponent hoveredEntityComponent,
@@ -39,17 +39,17 @@ modded class SCR_ContextActionsEditorComponent
 			return;
 		if (!targets)
 			return;
-		GC_LobbyManager lobby = GC_LobbyManager.GetManager();
+		GC_AdminSession session = GC_AdminSession.GetManager();
 		if (remove)
-			GetGame().GetCallqueue().CallLater(GC_AuditSelectionEffect, 100, false, lobby, controller, targets, true);
+			GetGame().GetCallqueue().CallLater(GC_AuditSelectionEffect, 100, false, session, controller, targets, true);
 		else
-			GC_AuditSelectionEffect(lobby, controller, targets, false);
+			GC_AuditSelectionEffect(session, controller, targets, false);
 	}
 
-	protected void GC_AuditSelectionEffect(GC_LobbyManager lobby, SCR_PlayerController controller,
+	protected void GC_AuditSelectionEffect(GC_AdminSession session, SCR_PlayerController controller,
 		array<ref GC_GameMasterActionTarget> targets, bool remove)
 	{
-		if (!lobby || lobby != GC_LobbyManager.GetManager() || !controller)
+		if (!session || session != GC_AdminSession.GetManager() || !controller)
 			return;
 		int playerId = controller.GetPlayerId();
 		PlayerManager players = GetGame().GetPlayerManager();

@@ -431,8 +431,11 @@ modded class GC_LobbyManager
 	//------------------------------------------------------------------------------------------------
 	protected void GC_SendDiscordPopup(GC_LobbyPlayerController player, string author, string message)
 	{
-		m_iAdminMessageSequence++;
-		player.DeliverAdminMessage(m_iAdminMessageSequence, 0, author, GC_EAdminMessageAudience.SELECTED_PLAYERS, message);
+		GC_AdminSession admin = GC_AdminSession.GetManager();
+		if (!admin)
+			return;
+		int messageId = admin.NextMessageId();
+		player.DeliverAdminMessage(messageId, 0, author, GC_EAdminMessageAudience.SELECTED_PLAYERS, message);
 	}
 
 	//------------------------------------------------------------------------------------------------

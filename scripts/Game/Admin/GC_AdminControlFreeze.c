@@ -1,16 +1,15 @@
-modded class GC_LobbyManager
+modded class GC_AdminSession
 {
 	protected ref array<SCR_EditableEntityComponent> m_aGC_AdminFrozenBodies = {};
 	protected ref set<int> m_sGC_FrozenPlayers = new set<int>();
 	protected ref array<int> m_aGC_AdminFreezeUnavailable = {};
 
 	//------------------------------------------------------------------------------------------------
-	override void PublishPlayerRoleChanged(int playerId, EPlayerRole roleFlags)
+	void GC_ReleaseAdminFreeze(int playerId)
 	{
-		super.PublishPlayerRoleChanged(playerId, roleFlags);
-		if (!Replication.IsServer() || GetManager() != this || !SCR_Global.IsAdmin(playerId))
+		if (!Replication.IsServer() || GetManager() != this || !m_sGC_FrozenPlayers.Contains(playerId) || !SCR_Global.IsAdmin(playerId))
 			return;
-		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
+		SCR_PlayerController controller = SCR_PlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
 		if (controller)
 			controller.GC_SetAdminControlsFrozen(playerId, false);
 		GC_ForgetFrozenPlayer(playerId);
@@ -18,7 +17,7 @@ modded class GC_LobbyManager
 
 	//------------------------------------------------------------------------------------------------
 	//! Resolve seats from native compartments. A passenger never selects the vehicle body.
-	protected IEntity GC_GetAdminFreezeBody(GC_LobbyPlayerController controller)
+	protected IEntity GC_GetAdminFreezeBody(SCR_PlayerController controller)
 	{
 		ChimeraCharacter character = ChimeraCharacter.Cast(controller.GetControlledEntity());
 		if (!character || !SCR_AIDamageHandling.IsAlive(character))
@@ -72,7 +71,7 @@ modded class GC_LobbyManager
 		{
 			foreach (int playerId : m_sGC_FrozenPlayers)
 			{
-				GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
+				SCR_PlayerController controller = SCR_PlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
 				if (!controller || !controller.GC_AreAdminControlsFrozen())
 					continue;
 				IEntity body = GC_GetAdminFreezeBody(controller);
@@ -101,7 +100,7 @@ modded class GC_LobbyManager
 	}
 
 	//------------------------------------------------------------------------------------------------
-	override protected void Shutdown()
+	void GC_StopAdminFreezes()
 	{
 		GetGame().GetCallqueue().Remove(GC_UpdateAdminFrozenBodies);
 		foreach (SCR_EditableEntityComponent body : m_aGC_AdminFrozenBodies)
@@ -112,7 +111,6 @@ modded class GC_LobbyManager
 		m_sGC_FrozenPlayers.Clear();
 		m_aGC_AdminFrozenBodies.Clear();
 		m_aGC_AdminFreezeUnavailable.Clear();
-		super.Shutdown();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -127,7 +125,7 @@ modded class GC_LobbyManager
 
 		array<int> targets;
 		ChimeraCharacter origin;
-		string error = GC_LobbyManager.Cast(this).GC_ResolveAdminToolTargets(requesterId, scope, selectedIds, selectedIdentities, radiusMeters, factionKey, action, context, targets, origin);
+		string error = GC_AdminSession.Cast(this).GC_ResolveAdminToolTargets(requesterId, scope, selectedIds, selectedIdentities, radiusMeters, factionKey, action, context, targets, origin);
 		if (!error.IsEmpty())
 			return error;
 
@@ -136,27 +134,27 @@ modded class GC_LobbyManager
 		int skipped;
 		foreach (int targetId : targets)
 		{
-			GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(targetId));
+			SCR_PlayerController controller = SCR_PlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(targetId));
 			IEntity character = GetGame().GetPlayerManager().GetPlayerControlledEntity(targetId);
 			if (origin && character && vector.DistanceSq(origin.GetOrigin(), character.GetOrigin()) > radiusMeters * radiusMeters)
 				continue;
-			string targetContext = string.Format("%1 player=%2 identity=%3", context, targetId, GetPlayerVoiceIdentity(targetId));
+			string targetContext = string.Format("%1 player=%2 identity=%3", context, targetId, PlayerIdentity(targetId));
 			if (frozen && SCR_Global.IsAdmin(targetId))
 			{
 				skipped++;
-				GC_AdminActionLogger.Log(requesterId, action, targetContext, "skipped-admin-exempt", targetId, GetPlayerVoiceIdentity(targetId));
+				GC_AdminActionLogger.Log(requesterId, action, targetContext, "skipped-admin-exempt", targetId, PlayerIdentity(targetId));
 				continue;
 			}
 			if (!controller || (origin && !character))
 			{
 				skipped++;
-				GC_AdminActionLogger.Log(requesterId, action, targetContext, "skipped-unavailable", targetId, GetPlayerVoiceIdentity(targetId));
+				GC_AdminActionLogger.Log(requesterId, action, targetContext, "skipped-unavailable", targetId, PlayerIdentity(targetId));
 				continue;
 			}
 			if (!controller.GC_SetAdminControlsFrozen(requesterId, frozen))
 			{
 				skipped++;
-				GC_AdminActionLogger.Log(requesterId, action, targetContext, "rejected-admin-session", targetId, GetPlayerVoiceIdentity(targetId));
+				GC_AdminActionLogger.Log(requesterId, action, targetContext, "rejected-admin-session", targetId, PlayerIdentity(targetId));
 				continue;
 			}
 			if (frozen)
@@ -165,7 +163,7 @@ modded class GC_LobbyManager
 				m_sGC_FrozenPlayers.RemoveItem(targetId);
 			applied++;
 			affected.Insert(GetGame().GetPlayerManager().GetPlayerName(targetId));
-			GC_AdminActionLogger.Log(requesterId, action, targetContext, "input-lock-policy-applied", targetId, GetPlayerVoiceIdentity(targetId));
+			GC_AdminActionLogger.Log(requesterId, action, targetContext, "input-lock-policy-applied", targetId, PlayerIdentity(targetId));
 		}
 		GC_UpdateAdminFrozenBodies();
 		string state = "disabled";

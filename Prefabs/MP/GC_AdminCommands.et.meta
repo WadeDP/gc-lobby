@@ -1,0 +1,12 @@
+MetaFileClass {
+ Name "{6A63100000000001}Prefabs/MP/GC_AdminCommands.et"
+ Configurations {
+  EntityTemplateResourceClass PC {}
+  EntityTemplateResourceClass XBOX_ONE : PC {}
+  EntityTemplateResourceClass XBOX_SERIES : PC {}
+  EntityTemplateResourceClass PS4 : PC {}
+  EntityTemplateResourceClass PS5 : PC {}
+  EntityTemplateResourceClass HEADLESS : PC {}
+  EntityTemplateResourceClass Xbox : PC {}
+ }
+}

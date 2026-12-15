@@ -1,4 +1,4 @@
-modded class GC_LobbyPlayerController
+modded class SCR_PlayerController
 {
 	ref ScriptInvoker m_OnGC_ServerStatus = new ScriptInvoker();
 	protected int m_iGC_StatusSampleTime = -5000;
@@ -9,7 +9,7 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	void GC_RequestServerStatus(int requestId, int knownRevision)
 	{
-		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)
+		if (GC_AdminSession.GetManager() && GetGame().GetPlayerController() == this)
 			Rpc(GC_RpcAsk_ServerStatus, requestId, knownRevision);
 	}
 
@@ -17,11 +17,11 @@ modded class GC_LobbyPlayerController
 	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
 	protected void GC_RpcAsk_ServerStatus(int requestId, int knownRevision)
 	{
-		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		GC_AdminSession manager = GC_AdminSession.GetManager();
 		if (!Replication.IsServer() || !manager)
 			return;
 		int now = System.GetTickCount();
-		if (!SCR_Global.IsAdmin(GetPlayerId()))
+		if (!GC_AdminSession.HasAccess(this))
 		{
 			if (now - m_iGC_StatusDenialTime >= 5000)
 			{
@@ -61,7 +61,7 @@ modded class GC_LobbyPlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void GC_SendServerStatus(int requestId, int knownRevision, GC_LobbyManager manager)
+	protected void GC_SendServerStatus(int requestId, int knownRevision, GC_AdminSession manager)
 	{
 		if (m_aGC_StatusValues.Count() != 5)
 			return;
@@ -76,7 +76,7 @@ modded class GC_LobbyPlayerController
 	protected void GC_RpcDo_ServerStatus(int requestId, int players, int admins, int fps, int uptime, int activeAI,
 		int revision, array<int> history)
 	{
-		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this && SCR_Global.IsAdmin(GetPlayerId()))
+		if (GC_AdminSession.GetManager() && GetGame().GetPlayerController() == this && GC_AdminSession.HasAccess(this))
 			m_OnGC_ServerStatus.Invoke(requestId, players, admins, fps, uptime, activeAI, revision, history);
 	}
 }

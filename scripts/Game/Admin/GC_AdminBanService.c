@@ -1,9 +1,9 @@
-//! Owns one in-flight native ban-service operation for this GC Lobby lifetime.
+//! Owns one in-flight native ban-service operation for this game session.
 //! Native persistence is authoritative; no local replacement ban database exists.
 class GC_AdminBanService
 {
-	protected GC_LobbyManager m_Manager;
-	protected GC_LobbyPlayerController m_RequesterController;
+	protected GC_AdminSession m_Manager;
+	protected SCR_PlayerController m_RequesterController;
 	protected BanServiceApi m_Api;
 	protected ref StateBackendCallback m_Callback;
 	protected ref BanListPageParams m_PageParams;
@@ -19,7 +19,7 @@ class GC_AdminBanService
 	protected int m_iExpiresAt;
 
 	//------------------------------------------------------------------------------------------------
-	void GC_AdminBanService(GC_LobbyManager manager)
+	void GC_AdminBanService(GC_AdminSession manager)
 	{
 		m_Manager = manager;
 	}
@@ -27,7 +27,7 @@ class GC_AdminBanService
 	//------------------------------------------------------------------------------------------------
 	string Request(int requesterId, string operation, int targetId, UUID identity, string reason, int duration, int page, int requestId)
 	{
-		if (m_bStopped || !m_Manager || GC_LobbyManager.GetManager() != m_Manager || !Replication.IsServer())
+		if (m_bStopped || !m_Manager || GC_AdminSession.GetManager() != m_Manager || !Replication.IsServer())
 			return "rejected-inactive-mode";
 		if (m_Callback)
 			return "rejected-ban-service-busy";
@@ -40,7 +40,7 @@ class GC_AdminBanService
 		if (!m_Api)
 			return "unavailable-ban-service";
 
-		GC_LobbyPlayerController requester = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(requesterId));
+		SCR_PlayerController requester = SCR_PlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(requesterId));
 		if (!requester)
 			return "rejected-stale-requester";
 		m_RequesterController = requester;
@@ -84,7 +84,7 @@ class GC_AdminBanService
 	//------------------------------------------------------------------------------------------------
 	protected void Poll()
 	{
-		if (m_bStopped || !m_Manager || GC_LobbyManager.GetManager() != m_Manager || !Replication.IsServer())
+		if (m_bStopped || !m_Manager || GC_AdminSession.GetManager() != m_Manager || !Replication.IsServer())
 		{
 			Shutdown();
 			return;
@@ -123,7 +123,7 @@ class GC_AdminBanService
 		GC_AdminActionLogger.Log(m_iRequester, m_sOperation,
 			string.Format("operation=%1 actorIdentity=%2 identity=%3 request=%4", m_iSequence, m_sRequesterIdentity, m_sTargetIdentity, m_iRequestId),
 			string.Format("%1 apiCode=%2 currentAdmin=%3", outcome, m_Callback.m_eLastError, requesterCurrent), m_iTarget, m_sTargetIdentity);
-		GC_LobbyPlayerController controller;
+		SCR_PlayerController controller;
 		if (requesterCurrent)
 			controller = m_RequesterController;
 		if (controller)
@@ -137,7 +137,7 @@ class GC_AdminBanService
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void SendBanPage(GC_LobbyPlayerController controller)
+	protected void SendBanPage(SCR_PlayerController controller)
 	{
 		array<OnlineBanListData> bans = {};
 		m_Api.GetPageItems(bans);
