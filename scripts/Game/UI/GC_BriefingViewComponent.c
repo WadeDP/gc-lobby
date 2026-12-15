@@ -50,6 +50,10 @@ class GC_BriefingViewComponent : SCR_ScriptedWidgetComponent
     protected static const int SECTION_LAYOUT_SETTLE_DELAY = 50;
 	protected static const int PLAYER_READY_RETRY_MS = 250;
 	protected static const int PLAYER_READY_MAX_RETRIES = 20;
+	// Authored orders are nonnegative. Special tabs have variable display numbers.
+	static const int TAB_NONE = -1;
+	protected static const int TAB_SCENARIO = -2;
+	protected static const int TAB_PARAMETERS = -3;
 
     protected GC_BriefingTitlesComponent m_Titles;
     protected GC_LobbyManager m_LobbyManager;
@@ -193,6 +197,33 @@ class GC_BriefingViewComponent : SCR_ScriptedWidgetComponent
 
         super.HandlerDeattached(w);
     }
+
+	//------------------------------------------------------------------------------------------------
+	int GetSelectedTab()
+	{
+		if (m_ScenarioTab && m_ScenarioTab.IsSelected())
+			return TAB_SCENARIO;
+		if (m_ParametersTab && m_ParametersTab.IsSelected())
+			return TAB_PARAMETERS;
+		if (m_Titles)
+			return m_Titles.GetSelectedOrder();
+
+		return TAB_NONE;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void RestoreTab(int tab)
+	{
+		if (tab == TAB_NONE || !m_Titles)
+			return;
+
+		if (m_ScenarioTab)
+			m_ScenarioTab.SetSelected(tab == TAB_SCENARIO);
+		if (m_ParametersTab)
+			m_ParametersTab.SetSelected(tab == TAB_PARAMETERS);
+		m_Titles.RestoreOrder(Math.Max(tab, TAB_NONE));
+		RefreshBriefings();
+	}
 
     protected void OnTitleSelected(GC_BriefingTitleRowComponent row)
     {

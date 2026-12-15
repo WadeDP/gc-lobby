@@ -1,7 +1,7 @@
 FrameWidgetClass : "{6A58000000000001}UI/layouts/Common/Lobby_Slide_Out.layout" {
  Name "MapBriefingSlideOut"
  Slot FrameWidgetSlot "{6A58000000000002}" {
-  Anchor 1 0.5 1 0.5
+  Anchor 0 0.5 0 0.5
   PositionX 0
   OffsetLeft 0
   PositionY 0
@@ -10,9 +10,14 @@ FrameWidgetClass : "{6A58000000000001}UI/layouts/Common/Lobby_Slide_Out.layout" 
   OffsetRight -949.2
   SizeY 820
   OffsetBottom -820
-  Alignment 1 0.5
+  Alignment 0 0.5
  }
  "Z Order" 10
+ components {
+  GC_SlideOutComponent "{6A58000000000003}" {
+   m_eDirection 1
+  }
+ }
  {
   OverlayWidgetClass "{6A58000000000004}" {
    Prefab "{6A58000000000004}"
@@ -36,7 +41,6 @@ FrameWidgetClass : "{6A58000000000001}UI/layouts/Common/Lobby_Slide_Out.layout" 
          Slot OverlayWidgetSlot "{6A41000000000007}" {
           Padding 0 0 0 0
          }
-         "Fill Origin" Right
          {
           SizeLayoutWidgetClass "{6A41000000000008}" {
            Prefab "{6A41000000000008}"
@@ -48,13 +52,13 @@ FrameWidgetClass : "{6A58000000000001}UI/layouts/Common/Lobby_Slide_Out.layout" 
           OverlayWidgetClass "{6A41000000000014}" {
            Prefab "{6A41000000000014}"
            Slot LayoutSlot "{6A41000000000015}" {
-            Padding 0 0 6 0
+            Padding 6 0 0 0
            }
           }
           OverlayWidgetClass "{6A50000000000210}" {
            Prefab "{6A50000000000210}"
            Slot LayoutSlot "{6A50000000000211}" {
-            Padding 0 0 6 0
+            Padding 6 0 0 0
            }
           }
          }

@@ -3,6 +3,10 @@ modded class GC_LobbyPlayerController
 {
 	protected Widget m_wGC_MapBriefing;
 	protected bool m_bGC_MapBriefingPinned;
+	protected int m_iGC_MapTab = GC_BriefingViewComponent.TAB_NONE;
+	protected GC_BriefingViewComponent m_GC_MapBriefingView;
+	protected Widget m_wGC_VerticalTools;
+	protected Widget m_wGC_HorizontalTools;
 	bool m_bGC_BriefingHidden;
 	protected static const ResourceName GC_MAP_BRIEFING_LAYOUT = "{9D73A4B260E918C5}UI/layouts/Briefing/Lobby_Map_Briefing.layout";
 
@@ -14,12 +18,19 @@ modded class GC_LobbyPlayerController
 		if (GetGame().GetPlayerController() != this || !GC_LobbyGameMode.GetGameMode())
 			return;
 
+		GC_LayoutMapTools(config.RootWidgetRef);
 		m_wGC_MapBriefing = GetGame().GetWorkspace().CreateWidgets(GC_MAP_BRIEFING_LAYOUT, config.RootWidgetRef);
 		GC_SlideOutComponent drawer = GC_GetMapBriefingDrawer();
 		if (!drawer)
 			return;
 
 		drawer.SetInitialPosition(m_bGC_MapBriefingPinned);
+		Widget view = m_wGC_MapBriefing.FindAnyWidget("BriefingView");
+		if (view)
+			m_GC_MapBriefingView = GC_BriefingViewComponent.Cast(view.FindHandler(GC_BriefingViewComponent));
+		if (m_bGC_MapBriefingPinned && m_GC_MapBriefingView)
+			m_GC_MapBriefingView.RestoreTab(m_iGC_MapTab);
+
 		config.RootWidgetRef.Update();
 		Widget index = m_wGC_MapBriefing.FindAnyWidget("BriefingTitles");
 		if (index)
@@ -28,6 +39,31 @@ modded class GC_LobbyPlayerController
 			if (titles)
 				titles.LayoutOnOpen();
 		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! The native menu already anchors top left. Supply its button parent before
+	//! SCR_MapToolMenuUI registers entries, leaving populated or custom bars alone.
+	protected void GC_LayoutMapTools(Widget root)
+	{
+		Widget menu = root.FindAnyWidget("ToolMenu");
+		if (!menu || m_wGC_HorizontalTools)
+			return;
+
+		VerticalLayoutWidget column = VerticalLayoutWidget.Cast(menu.FindAnyWidget("ToolMenuHoriz"));
+		if (!column || column.GetChildren() || !column.IsVisible() || !FrameWidget.Cast(column.GetParent()))
+			return;
+
+		m_wGC_HorizontalTools = GetGame().GetWorkspace().CreateWidget(
+			WidgetType.HorizontalLayoutWidgetTypeID, column.GetFlags(), Color.White, 0, column.GetParent());
+		if (!m_wGC_HorizontalTools)
+			return;
+
+		m_wGC_VerticalTools = column;
+		column.SetName("GC_OriginalToolColumn");
+		column.SetVisible(false);
+		m_wGC_HorizontalTools.SetName("ToolMenuHoriz");
+		FrameSlot.SetSizeToContent(m_wGC_HorizontalTools, true);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -55,7 +91,22 @@ modded class GC_LobbyPlayerController
 		// Hover can temporarily expand the drawer without changing the player's choice.
 		GC_SlideOutComponent drawer = GC_GetMapBriefingDrawer();
 		if (drawer)
+		{
 			m_bGC_MapBriefingPinned = drawer.IsPinned();
+			m_iGC_MapTab = GC_BriefingViewComponent.TAB_NONE;
+			if (m_bGC_MapBriefingPinned && m_GC_MapBriefingView)
+				m_iGC_MapTab = m_GC_MapBriefingView.GetSelectedTab();
+		}
+		m_GC_MapBriefingView = null;
+		if (m_wGC_HorizontalTools)
+			m_wGC_HorizontalTools.RemoveFromHierarchy();
+		if (m_wGC_VerticalTools && m_wGC_VerticalTools.GetName() == "GC_OriginalToolColumn")
+		{
+			m_wGC_VerticalTools.SetName("ToolMenuHoriz");
+			m_wGC_VerticalTools.SetVisible(true);
+		}
+		m_wGC_HorizontalTools = null;
+		m_wGC_VerticalTools = null;
 		if (m_wGC_MapBriefing)
 			m_wGC_MapBriefing.RemoveFromHierarchy();
 		m_wGC_MapBriefing = null;

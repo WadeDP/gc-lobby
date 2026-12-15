@@ -187,6 +187,19 @@ class GC_BriefingTitlesComponent : SCR_ScriptedWidgetComponent
         m_OnTitleSelected.Invoke(selectedRow);
     }
 
+	//------------------------------------------------------------------------------------------------
+	int GetSelectedOrder()
+	{
+		return m_iSelectedBriefingOrder;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void RestoreOrder(int order)
+	{
+		// ConfigureBriefings validates this against the current audience.
+		m_iSelectedBriefingOrder = order;
+	}
+
     void ClearSelection()
     {
         m_iSelectedBriefingOrder = -1;
