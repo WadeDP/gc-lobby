@@ -7,13 +7,13 @@ class GC_PeerNames
 	protected ref map<PeerConfig, string> m_Launch = new map<PeerConfig, string>();
 
 	//------------------------------------------------------------------------------------------------
-	static GC_PeerNames Prepare(array<ref PeerConfig> peers, int delay)
+	static GC_PeerNames Prepare(array<ref PeerConfig> peers, int delay, string login = "")
 	{
-		if (!peers || peers.Count() < 2 || !GetGame() || !GC_LobbyGameMode.Cast(GetGame().GetGameMode()))
+		if (!peers || (peers.Count() < 2 && login.IsEmpty()) || !GetGame() || !GC_LobbyGameMode.Cast(GetGame().GetGameMode()))
 			return null;
 
 		GC_PeerNames names = new GC_PeerNames();
-		names.Apply(peers);
+		names.Apply(peers, login);
 		if (names.m_Original.IsEmpty())
 			return null;
 
@@ -75,7 +75,7 @@ class GC_PeerNames
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void Apply(array<ref PeerConfig> peers)
+	protected void Apply(array<ref PeerConfig> peers, string login)
 	{
 		int index;
 		string name;
@@ -85,19 +85,25 @@ class GC_PeerNames
 				continue;
 
 			index++;
-			if (index == 1 || !peer.RplAutoJoin)
+			if (!peer.RplAutoJoin)
 				continue;
 
 			string args = peer.Params;
 			args.ToLower();
-			if (args.Contains("-username"))
+			string extra;
+			if (index > 1 && !args.Contains("-username"))
+			{
+				if (name.IsEmpty())
+					name = BaseName();
+				extra = string.Format(" -userName \"%1 (%2)\"", name, index);
+			}
+			if (!login.IsEmpty())
+				extra += " -scrDefine GC_WORKBENCH_PEER_LOGIN -gcPeerPassword " + login;
+			if (extra.IsEmpty())
 				continue;
 
-			if (name.IsEmpty())
-				name = BaseName();
-
 			m_Original.Set(peer, peer.Params);
-			peer.Params += string.Format(" -userName \"%1 (%2)\"", name, index);
+			peer.Params += extra;
 			m_Launch.Set(peer, peer.Params);
 		}
 	}
@@ -123,11 +129,35 @@ class GC_PeerNames
 	}
 }
 
-//! The stock tool constructs the CLI immediately before launching its clients.
-//! Registering a second launcher duplicates menu items and splits saved settings.
+//! The stock tool has no launch event for adding server-only arguments or
+//! preparing peer names. Keep both changes on its active direct-world config.
 [BaseContainerProps()]
 modded class DedicatedServerPluginCLI_Server
 {
+	//------------------------------------------------------------------------------------------------
+	//! The server and auto-joining clients must compile the same scripts.
+	//! Leave the whole launch alone if a peer supplies its own destination.
+	protected bool GC_CanLoginPeers(array<ref PeerConfig> peers)
+	{
+		if (!peers)
+			return false;
+
+		bool found;
+		foreach (PeerConfig peer : peers)
+		{
+			if (!peer.Enabled || !peer.RplAutoJoin)
+				continue;
+
+			string args = peer.Params;
+			args.ToLower();
+			if (args.Contains("-client") || args.Contains("-gcpeerpassword"))
+				return false;
+
+			found = true;
+		}
+		return found;
+	}
+
 	//------------------------------------------------------------------------------------------------
 	override bool GetCLI(out string outParam, WorldEditorAPI api)
 	{
@@ -147,10 +177,10 @@ modded class DedicatedServerPluginCLI_Server
 		if (!plugin)
 			return true;
 
-		// The stock plugin has no getter for its protected peer list. Read it only
-		// for its own active local-server configuration and fail closed on API changes.
+		// The stock plugin has no getters for its parameters or peer list.
 		typename type = plugin.Type();
-		bool runPeers;
+		bool runPeers, hasParams;
+		string params;
 		DedicatedServerPluginCLI config;
 		array<ref PeerConfig> peers;
 		for (int i, count = type.GetVariableCount(); i < count; i++)
@@ -158,14 +188,27 @@ modded class DedicatedServerPluginCLI_Server
 			string field = type.GetVariableName(i);
 			if (field == "m_Config")
 				type.GetVariableValue(plugin, i, config);
+			else if (field == "m_sParams")
+				hasParams = type.GetVariableValue(plugin, i, params);
 			else if (field == "m_bRunPeers")
 				type.GetVariableValue(plugin, i, runPeers);
 			else if (field == "m_aPeersConfig")
 				type.GetVariableValue(plugin, i, peers);
 		}
 
-		if (config == this && runPeers)
-			GC_PeerNames.Prepare(peers, 1);
+		if (config != this || !runPeers)
+			return true;
+
+		// Direct-world servers can listen on every interface. Give only this
+		// launch's auto-joining peers a fresh native login, never a saved password.
+		params.ToLower();
+		string login;
+		if (hasParams && m_sAdminPassword.IsEmpty() && !params.Contains("-adminpassword")
+			&& !params.Contains("-passwordadmin") && !params.Contains("-config") && GC_CanLoginPeers(peers))
+			login = UUID.GenV4();
+
+		if (GC_PeerNames.Prepare(peers, 1, login) && !login.IsEmpty())
+			outParam += " -scrDefine GC_WORKBENCH_PEER_LOGIN -adminPassword " + login;
 		return true;
 	}
 }

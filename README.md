@@ -369,6 +369,19 @@ support the new file.
 
 ### Automatic admin login
 
+In Workbench's **Dedicated Server Tool**, run the open GC Lobby world with
+**Run Peers** enabled and **Admin Password** blank. Each enabled **Auto Join**
+peer signs in once through the game's `#login` command. Use `#logout` to test
+ordinary player permissions until the next join. Set an admin password to
+test manual sign-in or to use separately launched clients.
+
+Workbench generates a fresh password for that run. The tool can listen on
+all network interfaces, so keep launch logs private until the server stops.
+The server and its peers use a matching test-only script define. A custom
+peer `-client` destination, a server password argument or a JSON server
+config disables this shortcut. Normal dedicated servers keep their usual
+authentication rules, even with a blank password.
+
 With `Start-GCMission.bat`, you can label Arma identity UIDs in the base server
 config. For example, inside `game`:
 

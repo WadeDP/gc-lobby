@@ -5,6 +5,19 @@ class GC_AdminSignInDialog : SCR_EditboxDialogUi
 	protected bool m_bPending;
 
 	//------------------------------------------------------------------------------------------------
+	//! Same native command path as the standard chat, without chat UI history.
+	static bool SendLogin(PlayerController controller, string password)
+	{
+		SCR_ChatComponent chat = SCR_ChatComponent.Cast(controller.FindComponent(SCR_ChatComponent));
+		ScriptedChatEntity chatEntity = ScriptedChatEntity.Cast(GetGame().GetChat());
+		if (!chat || !chatEntity)
+			return false;
+
+		chat.SendMessage("#login " + password, chatEntity.GetChannelId(chatEntity.GetDefaultChannel()));
+		return true;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	override protected void OnMenuOpen(SCR_ConfigurableDialogUiPreset preset)
 	{
 		super.OnMenuOpen(preset);
@@ -33,18 +46,15 @@ class GC_AdminSignInDialog : SCR_EditboxDialogUi
 			return;
 		}
 
-		SCR_ChatComponent chat = SCR_ChatComponent.Cast(controller.FindComponent(SCR_ChatComponent));
-		ScriptedChatEntity chatEntity = ScriptedChatEntity.Cast(GetGame().GetChat());
-		if (!chat || !chatEntity)
-		{
-			SetWarningMessage("Sign-in is unavailable. Rejoin the server and try again.");
-			return;
-		}
-
 		string password = m_Editbox.GetValue();
 		if (password.Contains("\n") || password.Contains("\r"))
 		{
 			SetWarningMessage("Enter the admin password on one line.");
+			return;
+		}
+		if (!SendLogin(controller, password))
+		{
+			SetWarningMessage("Sign-in is unavailable. Rejoin the server and try again.");
 			return;
 		}
 
@@ -53,8 +63,6 @@ class GC_AdminSignInDialog : SCR_EditboxDialogUi
 		SetWarningMessage("");
 		SetMessage("Signing in...");
 		m_Editbox.SetValue("");
-		// Same native command path as the standard chat, without chat UI history.
-		chat.SendMessage("#login " + password, chatEntity.GetChannelId(chatEntity.GetDefaultChannel()));
 		password = string.Empty;
 		GetGame().GetCallqueue().CallLater(OnSignInTimeout, 10000);
 		OnRoleChanged(controller.GetPlayerId());
