@@ -2,6 +2,17 @@ FrameWidgetClass {
  Name "LobbySpectatorHUD"
  "Z Order" 100
  {
+  FrameWidgetClass : "{79C8E2442DF142AB}UI/layouts/Mission/Lobby_StagingCountdown.layout" {
+   Name "SpectatorRespawnCountdown"
+   Slot FrameWidgetSlot {
+    Anchor 0 0 1 1
+    OffsetLeft 0
+    OffsetTop 0
+    OffsetRight 0
+    OffsetBottom 0
+   }
+   "Is Visible" 0
+  }
   FrameWidgetClass : "{D378A10029000003}UI/layouts/Spectator/Lobby_Spectator_Health.layout" { Name "SpectatorSelectedHealth" }
   FrameWidgetClass : "{D378A10029000001}UI/layouts/Spectator/Lobby_Spectator_Event_Log.layout" { Name "SpectatorEventLog" }
   FrameWidgetClass "{6A63000000000010}" : "{D89BBA18F99053D6}UI/layouts/HUD/Chat/ChatHud.layout" {

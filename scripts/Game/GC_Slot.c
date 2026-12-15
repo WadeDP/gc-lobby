@@ -22,6 +22,15 @@ class GC_Slot
 	//! Unique slot ID
 	protected int m_iID;
 
+	//! Authority-only ordering for the current death. Disconnects keep the reservation.
+	protected static int s_iDeathSequence;
+	protected int m_iDeathOrder;
+
+	int GetDeathOrder()
+	{
+		return m_iDeathOrder;
+	}
+
 	//! Current server-session player identifier.
 	protected int m_iPlayerId = -1;
 
@@ -468,6 +477,8 @@ class GC_Slot
 	//! Marks the represented character as dead for the current match.
 	void MarkKIA()
 	{
+		if (!IsKIA())
+			m_iDeathOrder = ++s_iDeathSequence;
 		m_eState = GC_SlotState.KIA;
 		NotifyChanged();
 	}

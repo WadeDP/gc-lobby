@@ -57,6 +57,7 @@ modded class GC_LobbyManager
 			return false;
 
 		m_mGC_FactionRespawnTickets.Set(factionKey, tickets);
+		GC_LobbyManager.Cast(this).GC_RefreshRespawnNotices();
 		PrintFormat("GC | Respawn tickets | faction=%1 tickets=%2", factionKey, tickets);
 		return true;
 	}
@@ -99,13 +100,8 @@ modded class GC_LobbyManager
 		// location still resolves moving anchors immediately before the spawn.
 		foreach (string defaultFaction, GC_RespawnLocation defaultLocation : m_mGC_RespawnLocations)
 			wave.m_mDefaultLocations.Set(defaultFaction, defaultLocation);
-		foreach (GC_Slot candidate : GetSlots())
-		{
-			string candidateFaction;
-			if (GC_CanJoinRespawnWave(candidate, factionKeys, candidateFaction))
-				wave.m_aCandidates.Insert(new GC_RespawnWaveCandidate(candidate));
-		}
-		if (randomOrder)
+		wave.m_aCandidates = GC_LobbyManager.Cast(this).GC_RespawnCandidates(factionKeys);
+		if (randomOrder && !useTickets)
 		{
 			for (int i = wave.m_aCandidates.Count() - 1; i > 0; i--)
 			{
@@ -155,8 +151,13 @@ modded class GC_LobbyManager
 			GC_RespawnWaveCandidate request = wave.m_aCandidates[wave.m_iCursor++];
 			GC_Slot slot = GetSlot(request.m_iSlot);
 			string factionKey;
-			if (!slot || slot.GetPlayerId() != request.m_iPlayer || slot.GetUUID() != request.m_sIdentity
-				|| !GC_CanJoinRespawnWave(slot, wave.m_aFactions, factionKey) || wave.m_aAttemptedPlayers.Contains(slot.GetPlayerId()))
+			if (!slot || slot.GetDeathOrder() != request.m_iDeathOrder || slot.GetPlayerId() != request.m_iPlayer || slot.GetUUID() != request.m_sIdentity
+				|| !GC_CanJoinRespawnWave(slot, wave.m_aFactions, factionKey) || factionKey != request.m_sFaction
+				|| wave.m_aAttemptedPlayers.Contains(slot.GetPlayerId()))
+				continue;
+			// A delayed faction policy already owns this life and its ticket.
+			GC_AuthoredRespawnRequest reserved = m_mGC_AuthoredRespawns.Get(request.m_iSlot);
+			if (reserved && reserved.m_bAdmitted && GC_IsAuthoredRespawnEligible(reserved))
 				continue;
 			int tickets = m_mGC_FactionRespawnTickets.Get(factionKey);
 			if (wave.m_bUseTickets && tickets <= 0)
@@ -198,6 +199,7 @@ modded class GC_LobbyManager
 				wave.m_Completion.ResumeAfterRespawnWave();
 		}
 		m_bGC_RespawnWaveActive = !m_aGC_RespawnWaves.IsEmpty();
+		GC_LobbyManager.Cast(this).GC_RefreshRespawnNotices();
 		if (m_bGC_RespawnWaveActive)
 			GetGame().GetCallqueue().CallLater(GC_ProcessRespawnWaves, 1);
 	}
@@ -211,6 +213,7 @@ modded class GC_LobbyManager
 				wave.m_Completion.CancelRespawnWaveWait();
 		}
 		m_aGC_RespawnWaves.Clear();
+		GC_LobbyManager.Cast(this).GC_ClearRespawnNotices();
 		m_bGC_RespawnWaveActive = false;
 	}
 
@@ -288,8 +291,15 @@ modded class GC_LobbyManager
 	{
 		if (!m_bGC_AuthoredRespawnsStarted || !HasMissionRuleAuthority() || GetLobbyPhase() != SCR_EGameModeState.GAME)
 			return;
-		if (!slot || m_mGC_AuthoredRespawns.Contains(slot.GetID()))
+		if (!slot)
 			return;
+		GC_AuthoredRespawnRequest prior = m_mGC_AuthoredRespawns.Get(slot.GetID());
+		if (prior && prior.m_Claim.m_iDeathOrder == slot.GetDeathOrder())
+		{
+			if (retry && !prior.m_bAdmitted)
+				GC_AdmitAuthoredRespawn(prior);
+			return;
+		}
 		SCR_AIGroup group = ResolveSlotGroup(slot);
 		if (!group || !group.GetFaction())
 			return;
@@ -320,12 +330,8 @@ modded class GC_LobbyManager
 	{
 		if (!m_bGC_AuthoredRespawnsStarted || !HasMissionRuleAuthority() || GetLobbyPhase() != SCR_EGameModeState.GAME)
 			return;
-		foreach (GC_Slot slot : GetSlots())
-		{
-			string faction;
-			if (GC_CanJoinRespawnWave(slot, null, faction))
-				GC_QueueAuthoredRespawn(slot, true);
-		}
+		foreach (GC_RespawnWaveCandidate candidate : GC_LobbyManager.Cast(this).GC_RespawnCandidates(null))
+			GC_QueueAuthoredRespawn(GetSlot(candidate.m_iSlot), true);
 	}
 
 	protected bool GC_IsAuthoredRespawnEligible(GC_AuthoredRespawnRequest request)
@@ -333,7 +339,8 @@ modded class GC_LobbyManager
 		if (!request || !HasMissionRuleAuthority() || GetLobbyPhase() != SCR_EGameModeState.GAME)
 			return false;
 		GC_Slot slot = GetSlot(request.m_Claim.m_iSlot);
-		if (!slot || slot != request.m_Slot || !slot.IsKIA() || slot.GetPlayerId() != request.m_Claim.m_iPlayer
+		if (!slot || slot != request.m_Slot || !slot.IsKIA() || slot.GetDeathOrder() != request.m_Claim.m_iDeathOrder
+			|| slot.GetPlayerId() != request.m_Claim.m_iPlayer
 			|| slot.GetUUID() != request.m_Claim.m_sIdentity)
 			return false;
 		SCR_AIGroup group = ResolveSlotGroup(slot);
@@ -350,7 +357,7 @@ modded class GC_LobbyManager
 		if (!request)
 			return;
 		int slotId = request.m_Claim.m_iSlot;
-		if (m_mGC_AuthoredRespawns.Get(slotId) != request)
+		if (request.m_bAdmitted || m_mGC_AuthoredRespawns.Get(slotId) != request)
 			return;
 		GC_AuthoredFactionRespawn policy = request.m_Policy;
 		int tickets = GC_GetFactionRespawnTickets(policy.m_sFaction);
@@ -370,6 +377,10 @@ modded class GC_LobbyManager
 		int delay = policy.m_iIntervalMs;
 		if (policy.m_bWave)
 			delay -= Math.Mod(world.GetWorldTime(), delay);
+		ChimeraWorld clock = GetGame().GetWorld();
+		request.m_Deadline = clock.GetServerTimestamp().PlusMilliseconds(delay);
+		request.m_bAdmitted = true;
+		GC_LobbyManager.Cast(this).GC_RefreshRespawnNotices();
 		GetGame().GetCallqueue().CallLater(GC_ApplyAuthoredRespawn, delay, false, request);
 	}
 
@@ -381,6 +392,7 @@ modded class GC_LobbyManager
 		if (m_mGC_AuthoredRespawns.Get(slotId) != request)
 			return;
 		m_mGC_AuthoredRespawns.Remove(slotId);
+		GC_LobbyManager.Cast(this).GC_RefreshRespawnNotices();
 		if (!GC_IsAuthoredRespawnEligible(request))
 			return;
 		string result = RespawnAdminSlot(request.m_Slot, false, request.m_Destination, 0, true);

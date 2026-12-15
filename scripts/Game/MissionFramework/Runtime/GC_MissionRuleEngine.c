@@ -374,6 +374,8 @@ class GC_MissionRuleEngine
 	{
 		m_bWaitingForRespawnWave = false;
 		m_bRunning = false;
+		if (m_ActionManager)
+			m_ActionManager.GC_RefreshRespawnNotices();
 		m_ActionManager = null;
 		foreach (string groupName, GC_AIGroupObservation group : m_mAIGroupNames)
 		{
@@ -781,6 +783,8 @@ class GC_MissionRuleEngine
 			if (state.m_bPending && state.m_fDue <= m_fNow)
 			{
 				state.m_bPending = false;
+				if (m_ActionManager && HasWaveAction(state))
+					m_ActionManager.GC_RefreshRespawnNotices();
 				if (CanRun(state))
 					Execute(state);
 			}
@@ -1329,6 +1333,8 @@ class GC_MissionRuleEngine
 		{
 			state.m_bPending = true;
 			state.m_fDue = m_fNow + delay;
+			if (m_ActionManager && HasWaveAction(state))
+				m_ActionManager.GC_RefreshRespawnNotices();
 			return;
 		}
 		Execute(state);
@@ -1388,6 +1394,56 @@ class GC_MissionRuleEngine
 		while (index > 0 && m_aScheduledActions[index - 1].m_fDue > pending.m_fDue)
 			index--;
 		m_aScheduledActions.InsertAt(pending, index);
+		if (m_ActionManager && action.m_eDo == GC_ERuleAction.RESPAWN_WAVE)
+			m_ActionManager.GC_RefreshRespawnNotices();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected bool HasWaveAction(GC_MissionRuleState state)
+	{
+		if (!state.m_Rule.m_aThen || (state.m_Rule.m_Random && state.m_Rule.m_Random.m_bPickOneRandomAction))
+			return false;
+		foreach (GC_RuleAction action : state.m_Rule.m_aThen)
+		{
+			if (action.m_eDo == GC_ERuleAction.RESPAWN_WAVE)
+				return true;
+		}
+		return false;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Read the scheduler itself. Never guess the next evaluation of a condition or a random choice.
+	void CollectRespawnPreviews(array<ref GC_RespawnWavePreview> waves, WorldTimestamp now, float elapsed)
+	{
+		foreach (GC_ScheduledRuleAction pending : m_aScheduledActions)
+		{
+			if (pending.m_Action.m_eDo == GC_ERuleAction.RESPAWN_WAVE)
+				AddWavePreview(waves, pending.m_Action, now, pending.m_fDue - elapsed);
+		}
+		foreach (GC_MissionRuleState state : m_aStates)
+		{
+			if (!state.m_bPending || !state.m_bValid || state.m_bDisabled || !HasWaveAction(state))
+				continue;
+			foreach (GC_RuleAction action : state.m_Rule.m_aThen)
+			{
+				if (action.m_eDo == GC_ERuleAction.RESPAWN_WAVE)
+					AddWavePreview(waves, action, now, state.m_fDue - elapsed + Math.Max(0, action.m_fActionDelay));
+			}
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void AddWavePreview(array<ref GC_RespawnWavePreview> waves, GC_RuleAction action, WorldTimestamp now, float seconds)
+	{
+		if (seconds <= 0)
+			return;
+		GC_RespawnWavePreview wave = new GC_RespawnWavePreview();
+		wave.m_Deadline = now.PlusSeconds(seconds);
+		wave.m_aFactions.Copy(action.m_aFlagNames);
+		wave.m_iMaximum = action.m_iAmount;
+		wave.m_bUseTickets = action.m_bFlagAnswer;
+		wave.m_bRandomOrder = !wave.m_bUseTickets && action.m_bRandomOrder;
+		waves.Insert(wave);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -1764,6 +1820,8 @@ class GC_MissionRuleEngine
 			if (action.m_iOperation == 1 || action.m_iOperation == 2)
 			{
 				state.m_bPending = false;
+				if (m_ActionManager)
+					m_ActionManager.GC_RefreshRespawnNotices();
 				if (state.m_aChoices)
 				{
 					foreach (GC_MissionRuleState child : state.m_aChoices)

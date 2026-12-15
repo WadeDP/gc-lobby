@@ -36,6 +36,8 @@ class GC_AuthoredRespawnDestination : GC_RespawnLocation
 
 class GC_AuthoredRespawnRequest
 {
+	WorldTimestamp m_Deadline;
+	bool m_bAdmitted;
 	GC_Slot m_Slot;
 	ref GC_RespawnWaveCandidate m_Claim;
 	GC_AuthoredFactionRespawn m_Policy;

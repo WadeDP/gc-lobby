@@ -18,6 +18,10 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 	protected GC_SpectatorMarkerOverlay m_SpectatorMarkerOverlay;
 	protected bool m_bSpectatorMapOpen;
 	protected bool m_bInterfaceVisible = true;
+	protected Widget m_wRespawn;
+	protected int m_iRespawnSecond;
+	protected int m_iRespawnTickets;
+	protected float m_fRespawnRefresh;
 	protected bool m_bTeamView;
 	protected ref array<GC_SpectatorOptionButtonComponent> m_aOptions = {};
 	protected Widget m_wOptionTooltipLayer;
@@ -69,6 +73,7 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 		}
 
 		Widget root = GetRootWidget();
+		m_wRespawn = root.FindAnyWidget("SpectatorRespawnCountdown");
 		m_HealthController = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
 		if (m_HealthController)
 			m_HealthController.m_OnGC_SpectatorHealth.Insert(RefreshHealthOptions);
@@ -241,6 +246,13 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 		if (!m_bInterfaceVisible)
 			return;
 
+		m_fRespawnRefresh -= tDelta;
+		if (m_fRespawnRefresh <= 0)
+		{
+			m_fRespawnRefresh = 0.1;
+			UpdateRespawnCountdown();
+		}
+
 		if (IsFocused())
 		{
 			if (m_EventLog)
@@ -259,6 +271,56 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 			m_SpectatorMapOverlay.Update(tDelta);
 	}
 
+	//------------------------------------------------------------------------------------------------
+	protected void UpdateRespawnCountdown()
+	{
+		if (!m_wRespawn || !m_HealthController)
+			return;
+		int tickets;
+		int remaining = m_HealthController.GC_RespawnSeconds(tickets);
+		if (remaining <= 0)
+		{
+			if (m_iRespawnSecond > 0)
+				m_wRespawn.SetVisible(false);
+			m_iRespawnSecond = 0;
+			return;
+		}
+
+		Widget card = m_wRespawn.FindAnyWidget("StagingCountdownCard");
+		float top = 28;
+		if (m_HealthController.GC_AnnouncementActive())
+			top += 38;
+		if (m_HealthController.GC_SetupActive())
+			top += 38;
+		if (top > 28)
+			top = Math.Max(top, GC_AdminMessagePopupComponent.GetNextMessageTop());
+		FrameSlot.SetPos(card, 0, top);
+		if (remaining == m_iRespawnSecond && tickets == m_iRespawnTickets)
+			return;
+
+		m_iRespawnSecond = remaining;
+		m_iRespawnTickets = tickets;
+		TextWidget title = TextWidget.Cast(card.FindAnyWidget("StagingCountdownTitle"));
+		TextWidget timer = TextWidget.Cast(card.FindAnyWidget("StagingCountdownTime"));
+		string label = WidgetManager.Translate("#GC-Respawn_Title");
+		if (tickets >= 0)
+		{
+			string key = "#GC-Respawn_Tickets";
+			if (tickets == 1)
+				key = "#GC-Respawn_Ticket";
+			label = string.Format(WidgetManager.Translate(key), tickets);
+		}
+		title.SetText(label);
+		timer.SetText(string.Format("%1:%2", remaining / 60, (remaining % 60).ToString(2)));
+		if (remaining <= 5)
+			timer.SetColor(Color.FromInt(0xFFFFD34E));
+		else
+			timer.SetColor(Color.White);
+		m_wRespawn.SetVisible(true);
+		GC_CountdownHud.Fit(m_wRespawn, timer);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void SetMarkerOverlay(GC_SpectatorMarkerOverlay markerOverlay)
 	{
 		m_SpectatorMarkerOverlay = markerOverlay;
@@ -267,6 +329,8 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 	void SetInterfaceVisible(bool visible)
 	{
 		m_bInterfaceVisible = visible;
+		if (visible)
+			UpdateRespawnCountdown();
 		if (m_EventLog)
 			m_EventLog.SetActive(visible && m_bEventLogEnabled);
 		if (!visible)

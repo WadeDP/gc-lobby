@@ -1198,6 +1198,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 		if (slot.IsKIA())
 		{
+			GC_LobbyManager.Cast(this).GC_RejoinRespawn(slot);
 			SetPlayerVoiceChannel(playerId, GC_VoiceChannelType.GLOBAL);
 			SetSpectator(playerId, true);
 			return;
@@ -2121,8 +2122,13 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
         if (!slot || !m_Roster.GetSlots().Contains(slot))
             return;
 
-        if (Replication.IsServer() && !m_bPublishingSlotBatch)
-            UpdateSlot(slot);
+		if (Replication.IsServer())
+		{
+			if (!m_bPublishingSlotBatch)
+				UpdateSlot(slot);
+			if (GetLobbyPhase() == SCR_EGameModeState.GAME)
+				GC_LobbyManager.Cast(this).GC_RefreshRespawnNotices();
+		}
 
 		ReconcileFactionReadiness();
         m_OnSlotPresentationChanged.Invoke(slot);

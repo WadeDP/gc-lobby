@@ -9,7 +9,7 @@ class GC_WaveRespawnAction : GC_ActionBase
 	int m_iMaximumPlayers;
 	[Attribute("1", UIWidgets.CheckBox, "Checked: each successful respawn costs one ticket from that player's faction. Players without a ticket wait for a later wave. Failed respawns refund the ticket. Unchecked: respawn without requiring or spending tickets.")]
 	bool m_bUseTickets;
-	[Attribute("0", UIWidgets.CheckBox, "Checked: choose eligible players in random order, without choosing anyone twice. Unchecked: use the lobby slot order. Useful when the player limit or available tickets cannot cover everyone. One action runs one wave; use event conditions and timers to schedule more waves.")]
+	[Attribute("0", UIWidgets.CheckBox, "Ticketed waves always take the longest-waiting casualties first. For unticketed waves, check to shuffle eligible players instead.")]
 	bool m_bRandomOrder;
 
 	//------------------------------------------------------------------------------------------------

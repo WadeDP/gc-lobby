@@ -2,14 +2,25 @@
 class GC_RespawnWaveCandidate
 {
 	int m_iSlot;
+	int m_iDeathOrder;
+	FactionKey m_sFaction;
 	int m_iPlayer;
 	UUID m_sIdentity;
 
 	void GC_RespawnWaveCandidate(GC_Slot slot)
 	{
 		m_iSlot = slot.GetID();
+		m_iDeathOrder = slot.GetDeathOrder();
 		m_iPlayer = slot.GetPlayerId();
 		m_sIdentity = slot.GetUUID();
+	}
+	//------------------------------------------------------------------------------------------------
+	void InsertByDeath(array<ref GC_RespawnWaveCandidate> queue)
+	{
+		int index = queue.Count();
+		while (index > 0 && queue[index - 1].m_iDeathOrder > m_iDeathOrder)
+			index--;
+		queue.InsertAt(this, index);
 	}
 }
 

@@ -1,6 +1,9 @@
 StringTable {
  ItemClassName "CustomStringTableItem"
  Items {
+  CustomStringTableItem "{6CBAC24FD194A0A2}" { Id "GC-Respawn_Tickets" Target_en_us "RESPAWN  ·  %1 TICKETS" }
+  CustomStringTableItem "{6CBAC24FD194A0A1}" { Id "GC-Respawn_Ticket" Target_en_us "RESPAWN  ·  %1 TICKET" }
+  CustomStringTableItem "{6CBAC24FD194A0A0}" { Id "GC-Respawn_Title" Target_en_us "RESPAWN" }
   CustomStringTableItem "{6C841ADDA1F50010}" { Id "GC-Lottery_Open" Target_en_us "Start lottery..." }
   CustomStringTableItem "{6C841ADDA1F50011}" { Id "GC-Lottery_Title" Target_en_us "Lottery duration" }
   CustomStringTableItem "{6C841ADDA1F50012}" { Id "GC-Lottery_Start" Target_en_us "Start lottery" }

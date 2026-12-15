@@ -81,3 +81,11 @@ area assigns its name and the reference in one undoable editor action.
 Some files contain several related types: `Actions/GC_FrameworkActions.c` holds flag, event-control, message, random-reset, end-mission and respawn-ticket actions; `Conditions/GC_NumberConditions.c` holds count comparisons. Search by class name when following a serialized type.
 
 Place new code with its responsibility. Keep authored settings beside their condition/action and shared execution state in `Runtime`; avoid a generic helpers folder. Folder changes do not rename serialized classes, fields or callback contracts. Keep tests and development evidence outside this release addon.
+
+## Spectator respawn countdown
+
+Lobby shows the next known respawn only to eligible casualties on the spectator screen. It sends the selected owner a server deadline and the faction balance when those values change. Clients count down locally. Living players, spectators without a claimed dead slot and casualties outside the available tickets or wave cap see neither value.
+
+Ticketed waves use the server's death order, oldest first, across the selected factions. Each faction has its own ticket pool. Only successful wave spawns spend tickets. Individual and aligned faction policies reserve their ticket at admission, so their counter shows the unreserved balance and may read zero on the final admitted life. Unticketed waves omit the balance. A capped random unticketed draw has no guaranteed recipients in advance.
+
+Scheduled Respawn Wave actions and delayed faction policies supply their own deadlines. For a custom server clock call `manager.GC_AnnounceRespawnWave(faction, secondsUntilWave, maximumPlayers, useTickets)` when setting or replacing the next deadline. The defaults are unlimited players and ticket use. Pass zero seconds to cancel. Use the same cap and ticket policy when calling `GC_QueueRespawnWave` at the deadline. An announcement only updates the display. It never schedules gameplay, grants a ticket or changes the mission clock.
