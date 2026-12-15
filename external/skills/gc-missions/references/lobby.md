@@ -25,7 +25,7 @@ Start with these seven page titles in this order for each player's experience. U
 
 | Order | Page title | Default headings and content |
 | --- | --- | --- |
-| 0 | Summary | **OVERVIEW** · Give the premise and duration in one neutral sentence. **SLOTTING** · List playable sides, split and role restrictions. **SETUP** · Flag any start rule that affects role choice or readiness. |
+| 0 | Summary | Write one or two plain, spoiler-free sentences describing the mission. The page title is the only heading. Omit slotting, setup, timers, respawns and other rules. |
 | 1 | Situation | **PRELIMS** · Place, local time and relevant conditions. **SITUATION** · In two or three sentences, explain what just happened and why the objective matters. |
 | 2 | Enemy Forces | **COMPOSITION & DISPOSITION** · What this side knows about the opposition and its whereabouts. **SUPPORT** · Known or possible assets. Distinguish reports from confirmed facts. Keep hidden triggers, routes and random selections secret. |
 | 3 | Friendly Forces | **COMPOSITION** · Identify the player's unit, available groups and starting locations. **SERVICE & SUPPORT** · Where to find transport, supplies and medical support, including important limits. |
@@ -35,8 +35,9 @@ Start with these seven page titles in this order for each player's experience. U
 
 ### Writing the pages
 
-- Draft **Mission** and **Mission Notes** from the actual conditions and actions first. Then write the supporting pages and condense the public facts into **Summary**. Preserve the display order above. Drop empty headings and adapt pages when the scenario warrants it. Never invent callsigns, frequencies, weather, timings or rules to fill space.
-- Write directly to the player. Use plain verbs, short paragraphs and one fact per bullet. Use `<h2>UPPERCASE HEADING</h2>` inside a page, a blank line between sections and `<b>` sparingly for the order, outcomes and key numbers. Skip repeated page titles, long backstory and editor terminology.
+- Draft **Mission** and **Mission Notes** from the actual conditions and actions first. Then write the supporting pages. Preserve the display order above. Drop empty headings and adapt pages when the scenario warrants it. Never invent callsigns, frequencies, weather, timings or rules to fill space.
+- Write **Summary** last as a short description of the premise and objective. For example, “Cut off in Belleau Wood, CDF airborne troops must hold Brussels Farm until relief arrives.” Leave role choices to the slotting screen and setup rules to **Mission Notes**.
+- On the remaining pages, write directly to the player. Use plain verbs, short paragraphs and one fact per bullet. Use `<h2>UPPERCASE HEADING</h2>` inside a page, a blank line between sections and `<b>` sparingly for the order, outcomes and key numbers. Skip repeated page titles, long backstory and editor terminology.
 - Use local time for the setting and elapsed `MM:SS` for the match clock. Name the clock origin and say whether setup counts. Distinguish a spawn from an arrival and an opening time from a deadline. Give a range for uncertain events only when players should know it.
 
 Example for a fictional retrieval mission. Replace the facts and marker with verified ones.
