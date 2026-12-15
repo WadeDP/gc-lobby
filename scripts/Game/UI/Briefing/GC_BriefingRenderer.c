@@ -11,11 +11,16 @@ class GC_BriefingRenderer
 	protected static const string BLOCK_IMAGE_TAG_CLOSE = "/>";
 	protected static const ResourceName BLOCK_TEXT_LAYOUT = "{6A4D000000000004}UI/layouts/Briefing/Lobby_Briefing_Block_Text.layout";
 	protected static const ResourceName BLOCK_IMAGE_LAYOUT = "{6A4D000000000005}UI/layouts/Briefing/Lobby_Briefing_Block_Image.layout";
+	protected static const ResourceName BLOCK_INTERACTIVE_LAYOUT = "{6A4D000000000021}UI/layouts/Briefing/Lobby_Briefing_Block_Interactive.layout";
+	protected static const string INLINE_IMAGE_ATTRIBUTE = "inline=\"true\"";
 
 	protected Widget m_wBlockImageFlow;
 	protected ScrollLayoutWidget m_wSectionScroll;
 	protected GC_BriefingScenarioComponent m_ScenarioComponent;
 	protected ref array<RichTextWidget> m_aBlockTextWidgets = {};
+	protected ref array<ref GC_BriefingInteractiveRenderer> m_aBlockInteractiveRenderers = {};
+	protected GC_LobbyManager m_LobbyManager;
+	protected GC_BriefingMapFocusController m_MapFocusController;
 	protected ref array<SizeLayoutWidget> m_aBlockImageSizes = {};
 	protected ref array<float> m_aBlockImageNativeWidths = {};
 	protected ref array<float> m_aBlockImageNativeHeights = {};
@@ -39,25 +44,40 @@ class GC_BriefingRenderer
 		return true;
 	}
 
-	bool ConfigureBlocks(string content)
+	//! Renders text and block images in order. Text between images may carry
+	//! GC Lobby inline markup (markers, actions, links, inline images), which is
+	//! rendered by its own interactive block.
+	bool ConfigureBlocks(string content, GC_LobbyManager lobbyManager = null, GC_BriefingMapFocusController mapFocusController = null)
 	{
 	    Clear();
 	    if (!m_wBlockImageFlow)
 	        return false;
 
+	    m_LobbyManager = lobbyManager;
+	    m_MapFocusController = mapFocusController;
+
 	    int cursor;
 	    int imageCount;
 	    while (cursor < content.Length())
 	    {
-	        int tagStart = content.IndexOfFrom(cursor, BLOCK_IMAGE_TAG_PREFIX);
+	        int tagStart = FindNextBlockImageTag(content, cursor);
 	        if (tagStart < 0)
 	        {
-	            AddBlockText(content.Substring(cursor, content.Length() - cursor));
+	            if (!AddBlockText(content.Substring(cursor, content.Length() - cursor)))
+	            {
+	                Clear();
+	                return false;
+	            }
+
 	            cursor = content.Length();
 	            continue;
 	        }
 
-	        AddBlockText(content.Substring(cursor, tagStart - cursor));
+	        if (!AddBlockText(content.Substring(cursor, tagStart - cursor)))
+	        {
+	            Clear();
+	            return false;
+	        }
 
 	        int tagEnd = content.IndexOfFrom(tagStart, BLOCK_IMAGE_TAG_CLOSE);
 	        if (tagEnd < 0 || imageCount >= MAX_BLOCK_IMAGES)
@@ -95,10 +115,35 @@ class GC_BriefingRenderer
 	    return GC_BriefingParser.HasBlockImageTag(content);
 	}
 
-	protected void AddBlockText(string content)
+	//! Next image tag that is a block image. Inline images stay part of the text.
+	protected int FindNextBlockImageTag(string content, int searchStart)
+	{
+	    int tagStart = content.IndexOfFrom(searchStart, BLOCK_IMAGE_TAG_PREFIX);
+	    while (tagStart >= 0)
+	    {
+	        int tagEnd = content.IndexOfFrom(tagStart, BLOCK_IMAGE_TAG_CLOSE);
+	        if (tagEnd < 0)
+	            return tagStart;
+
+	        string tag = content.Substring(tagStart, tagEnd - tagStart);
+	        if (!tag.Contains(INLINE_IMAGE_ATTRIBUTE))
+	            return tagStart;
+
+	        tagStart = content.IndexOfFrom(tagEnd, BLOCK_IMAGE_TAG_PREFIX);
+	    }
+
+	    return -1;
+	}
+
+	protected bool AddBlockText(string content)
 	{
 	    if (content.IsEmpty() || !m_wBlockImageFlow)
-	        return;
+	        return true;
+
+	    int tagType;
+	    int tagStart;
+	    if (GC_BriefingParser.FindNextInlineTag(content, 0, tagType, tagStart))
+	        return AddBlockInteractive(content);
 
 	    Widget textRoot = GetGame().GetWorkspace().CreateWidgets(BLOCK_TEXT_LAYOUT, m_wBlockImageFlow);
 	    RichTextWidget textBlock = RichTextWidget.Cast(textRoot);
@@ -107,11 +152,42 @@ class GC_BriefingRenderer
 	        if (textRoot)
 	            textRoot.RemoveFromHierarchy();
 
-	        return;
+	        return true;
 	    }
 
 	    textBlock.SetText(content);
 	    m_aBlockTextWidgets.Insert(textBlock);
+	    return true;
+	}
+
+	//! Text with inline markup between block images. Returns false when the markup
+	//! is malformed, so the section shows the standard invalid-markup notice.
+	protected bool AddBlockInteractive(string content)
+	{
+	    Widget root = GetGame().GetWorkspace().CreateWidgets(BLOCK_INTERACTIVE_LAYOUT, m_wBlockImageFlow);
+	    if (!root)
+	        return false;
+
+	    RichTextWidget before = RichTextWidget.Cast(root.FindAnyWidget("BriefingBlockInteractiveBefore"));
+	    Widget inlineFlow = root.FindAnyWidget("BriefingBlockInteractiveInline");
+	    RichTextWidget after = RichTextWidget.Cast(root.FindAnyWidget("BriefingBlockInteractiveAfter"));
+	    if (!before || !inlineFlow || !after)
+	    {
+	        root.RemoveFromHierarchy();
+	        return false;
+	    }
+
+	    GC_BriefingInteractiveRenderer renderer = new GC_BriefingInteractiveRenderer();
+	    renderer.Initialize(root, before, inlineFlow, after);
+	    if (!renderer.Configure(content, m_LobbyManager, m_MapFocusController))
+	    {
+	        renderer.Detach();
+	        root.RemoveFromHierarchy();
+	        return false;
+	    }
+
+	    m_aBlockInteractiveRenderers.Insert(renderer);
+	    return true;
 	}
 
 	protected bool AddBlockImage(string tag)
@@ -270,6 +346,14 @@ class GC_BriefingRenderer
 	    if (m_ScenarioComponent)
 	        m_ScenarioComponent.Clear();
 
+	    foreach (GC_BriefingInteractiveRenderer renderer : m_aBlockInteractiveRenderers)
+	    {
+	        if (renderer)
+	            renderer.Detach();
+	    }
+
+	    m_aBlockInteractiveRenderers.Clear();
+
 	    if (m_wBlockImageFlow)
 	    {
 	        m_wBlockImageFlow.SetVisible(false);
@@ -297,6 +381,8 @@ class GC_BriefingRenderer
 		m_wBlockImageFlow = null;
 		m_wSectionScroll = null;
 		m_ScenarioComponent = null;
+		m_LobbyManager = null;
+		m_MapFocusController = null;
 	}
 
 
@@ -310,6 +396,11 @@ class GC_BriefingRenderer
 		{
 			if (textBlock)
 				contentHeight += textBlock.GetContentHeight();
+		}
+		foreach (GC_BriefingInteractiveRenderer renderer : m_aBlockInteractiveRenderers)
+		{
+			if (renderer)
+				contentHeight += renderer.GetContentHeight();
 		}
 		foreach (float imageHeight : m_aBlockImageDisplayHeights)
 			contentHeight += imageHeight + BLOCK_IMAGE_VERTICAL_PADDING;
