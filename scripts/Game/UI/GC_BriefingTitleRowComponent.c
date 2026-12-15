@@ -16,6 +16,7 @@ class GC_BriefingTitleRowComponent : SCR_ButtonBaseComponent
     [Attribute("scenarios", UIWidgets.EditBox, "Image name from the briefing icon set")]
     protected string m_sIconName;
 
+    protected Faction m_ParameterFaction;
     protected bool m_bHovered;
     protected int m_iBriefingOrder = -1;
     protected TextWidget m_wOrder;
@@ -79,6 +80,17 @@ class GC_BriefingTitleRowComponent : SCR_ButtonBaseComponent
         PlaySound(SCR_SoundEvent.SOUND_FE_BUTTON_HOVER);
         return super.OnFocus(w, x, y);
     }
+
+	//------------------------------------------------------------------------------------------------
+	void SetParameterFaction(Faction faction)
+	{
+		m_ParameterFaction = faction;
+		m_wRightAccent.SetVisible(false);
+		m_wRoot.FindAnyWidget("IconSize").SetVisible(false);
+		m_wRoot.FindAnyWidget("OrderSize").SetVisible(false);
+		m_wTitle.SetText(faction.GetFactionName());
+		UpdateVisuals();
+	}
 
     void SetSelected(bool selected)
     {
@@ -207,6 +219,11 @@ class GC_BriefingTitleRowComponent : SCR_ButtonBaseComponent
         {
             m_wLeftAccent.SetColor(accentColor);
             m_wLeftAccent.SetOpacity(accentOpacity);
+			if (m_ParameterFaction)
+			{
+				m_wLeftAccent.SetColor(m_ParameterFaction.GetFactionColor());
+				m_wLeftAccent.SetOpacity(1);
+			}
         }
 
         if (m_wRightAccent)

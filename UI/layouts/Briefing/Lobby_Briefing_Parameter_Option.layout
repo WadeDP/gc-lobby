@@ -24,7 +24,7 @@ ButtonWidgetClass {
     HorizontalAlign 3
    }
    AllowHeightOverride 1
-   HeightOverride 40
+   HeightOverride 44
    "Ignore Cursor" 1
    {
     OverlayWidgetClass "{6A4D00000000001D}" {

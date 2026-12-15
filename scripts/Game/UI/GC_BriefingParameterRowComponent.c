@@ -1,5 +1,4 @@
-//! Runtime row used by the scenario parameter modal. The row keeps its
-//! controls local; only the complete draft is sent by the parent on Apply.
+//! Draft controls remain mounted while switching factions.
 class GC_BriefingParameterRowComponent : SCR_ScriptedWidgetComponent
 {
 	ref ScriptInvoker<GC_BriefingParameterRowComponent> m_OnChanged = new ScriptInvoker<GC_BriefingParameterRowComponent>();
@@ -26,6 +25,9 @@ class GC_BriefingParameterRowComponent : SCR_ScriptedWidgetComponent
 	protected SCR_EventHandlerComponent m_EditHandler;
 	protected GC_LobbyIntegerParameterDefinition m_IntegerDefinition;
 	protected GC_LobbyFloatParameterDefinition m_FloatDefinition;
+	protected GC_LobbySelectionParameterDefinition m_Cycle;
+	protected int m_iOption;
+	protected int m_iFloatStep;
 	protected int m_iDefinitionIndex;
 	protected bool m_bEditable;
 	protected bool m_bUpdatingEditText;
@@ -150,7 +152,33 @@ class GC_BriefingParameterRowComponent : SCR_ScriptedWidgetComponent
 		if (m_wLabel)
 			m_wLabel.SetText(definition.GetLabel());
 		if (m_wDescription)
+		{
 			m_wDescription.SetText(definition.GetDescription());
+			m_wDescription.SetVisible(!definition.GetDescription().IsEmpty());
+		}
+
+		string display = value.GetNormalizedValue();
+		if (m_FloatDefinition)
+			display = value.GetFloatValue().ToString(-1, m_FloatDefinition.GetPrecision());
+		if (value.GetType() == GC_ELobbyParameterType.BOOL)
+		{
+			display = "Off";
+			if (value.GetBoolValue())
+				display = "On";
+		}
+		GC_LobbySelectionParameterDefinition choices = GC_LobbySelectionParameterDefinition.Cast(definition);
+		if (choices)
+		{
+			foreach (GC_LobbyParameterOption choice : choices.GetOptions())
+			{
+				if (choice.GetKey() == value.GetSelectionKey())
+					display = choice.GetLabel();
+			}
+		}
+		if (display.IsEmpty())
+			display = "—";
+		TextWidget.Cast(m_wRoot.FindAnyWidget("ParameterReadOnly")).SetText(display);
+		SetEditable(editable);
 
 		SetControlVisible(m_wEditControl, false);
 		SetControlVisible(m_wBoolControl, false);
@@ -169,7 +197,22 @@ class GC_BriefingParameterRowComponent : SCR_ScriptedWidgetComponent
 			return;
 		}
 
-		GC_LobbySelectionParameterDefinition selectionDefinition = GC_LobbySelectionParameterDefinition.Cast(definition);
+		GC_LobbySelectionParameterDefinition selectionDefinition = choices;
+		if (choices && choices.m_bCycleOptions)
+		{
+			m_Cycle = choices;
+			foreach (int choiceIndex, GC_LobbyParameterOption item : choices.GetOptions())
+			{
+				if (item.GetKey() == value.GetSelectionKey())
+					m_iOption = choiceIndex;
+			}
+			m_wStepper.SetVisible(true);
+			m_wStepValue.SetText(display);
+			TextWidget.Cast(m_wStepper.FindAnyWidget("ParameterValueStepDownText")).SetText("<");
+			TextWidget.Cast(m_wStepper.FindAnyWidget("ParameterValueStepUpText")).SetText(">");
+			return;
+		}
+
 		if (selectionDefinition && m_Combo)
 		{
 			m_wCombo.SetVisible(true);
@@ -210,18 +253,27 @@ class GC_BriefingParameterRowComponent : SCR_ScriptedWidgetComponent
 					{
 						m_wSliderControl.SetVisible(true);
 						m_Slider.SetSliderSettings(m_IntegerDefinition.GetMinimum(), m_IntegerDefinition.GetMaximum(), m_IntegerDefinition.GetStep(), "%1");
-						m_Slider.SetValue(value.GetIntValue());
+						m_Slider.SetValue(value.GetIntValue(), false);
+						UpdateSliderText(value.GetIntValue());
 						m_wSliderControl.SetEnabled(editable);
 					}
 					return;
 			}
 		}
 
+		if (m_FloatDefinition && m_FloatDefinition.GetPresentation() == GC_ELobbyFloatPresentation.SPIN_BOX)
+		{
+			m_iFloatStep = Math.Round((value.GetFloatValue() - m_FloatDefinition.GetMinimum()) / m_FloatDefinition.GetStep());
+			m_wStepper.SetVisible(true);
+			m_wStepValue.SetText(display);
+			return;
+		}
+
 		if (m_FloatDefinition && m_FloatDefinition.GetPresentation() == GC_ELobbyFloatPresentation.SLIDER && m_Slider)
 		{
 			m_wSliderControl.SetVisible(true);
 			m_Slider.SetSliderSettings(m_FloatDefinition.GetMinimum(), m_FloatDefinition.GetMaximum(), m_FloatDefinition.GetStep(), "%1");
-			m_Slider.SetValue(value.GetFloatValue());
+			m_Slider.SetValue(value.GetFloatValue(), false);
 			m_wSliderControl.SetEnabled(editable);
 			UpdateSliderText(value.GetFloatValue());
 			return;
@@ -238,9 +290,21 @@ class GC_BriefingParameterRowComponent : SCR_ScriptedWidgetComponent
 		}
 	}
 
+	string GetFactionKey() { return m_Definition.GetOwnerFactionKey(); }
+
+	//------------------------------------------------------------------------------------------------
+	void SetDraft(bool changed)
+	{
+		m_wRoot.FindAnyWidget("DraftFill").SetVisible(changed);
+		m_wRoot.FindAnyWidget("DraftEdge").SetVisible(changed);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void SetEditable(bool editable)
 	{
 		m_bEditable = editable;
+		m_wRoot.FindAnyWidget("ParameterEditors").SetVisible(editable);
+		m_wRoot.FindAnyWidget("ParameterReadOnly").SetVisible(!editable);
 		if (m_wEdit)
 			m_wEdit.SetEnabled(editable);
 		if (m_wEditControl)
@@ -302,7 +366,7 @@ class GC_BriefingParameterRowComponent : SCR_ScriptedWidgetComponent
 		if (m_wBoolBackground)
 		{
 			if (m_bBoolValue)
-				m_wBoolBackground.SetColor(Color.FromRGBA(190, 150, 70, 170));
+				m_wBoolBackground.SetColor(GC_LobbyPalette.Selection());
 			else
 				m_wBoolBackground.SetColor(Color.FromRGBA(30, 30, 30, 210));
 		}
@@ -391,23 +455,50 @@ class GC_BriefingParameterRowComponent : SCR_ScriptedWidgetComponent
 
 	protected void OnStepDownClicked(SCR_ButtonBaseComponent button)
 	{
-		if (!IsInteractionAllowed() || !m_IntegerDefinition)
-			return;
-
-		int value = m_wStepValue.GetText().ToInt() - m_IntegerDefinition.GetStep();
-		value = Math.Clamp(value, m_IntegerDefinition.GetMinimum(), m_IntegerDefinition.GetMaximum());
-		UpdateStepperText(value);
-		m_OnChanged.Invoke(this);
+		Step(-1);
 	}
 
+	//------------------------------------------------------------------------------------------------
 	protected void OnStepUpClicked(SCR_ButtonBaseComponent button)
 	{
-		if (!IsInteractionAllowed() || !m_IntegerDefinition)
+		Step(1);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected float GetSteppedFloat()
+	{
+		return m_FloatDefinition.GetMinimum() + m_iFloatStep * m_FloatDefinition.GetStep();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void Step(int direction)
+	{
+		if (!IsInteractionAllowed())
 			return;
 
-		int value = m_wStepValue.GetText().ToInt() + m_IntegerDefinition.GetStep();
-		value = Math.Clamp(value, m_IntegerDefinition.GetMinimum(), m_IntegerDefinition.GetMaximum());
-		UpdateStepperText(value);
+		if (m_Cycle)
+		{
+			array<ref GC_LobbyParameterOption> options = m_Cycle.GetOptions();
+			m_iOption = (m_iOption + direction + options.Count()) % options.Count();
+			m_wStepValue.SetText(options[m_iOption].GetLabel());
+		}
+		else if (m_FloatDefinition)
+		{
+			float next = m_FloatDefinition.GetMinimum() + (m_iFloatStep + direction) * m_FloatDefinition.GetStep();
+			if (m_iFloatStep + direction < 0 || next > m_FloatDefinition.GetMaximum())
+				return;
+
+			m_iFloatStep += direction;
+			m_wStepValue.SetText(GetSteppedFloat().ToString(-1, m_FloatDefinition.GetPrecision()));
+		}
+		else if (m_IntegerDefinition)
+		{
+			int value = m_wStepValue.GetText().ToInt() + direction * m_IntegerDefinition.GetStep();
+			UpdateStepperText(Math.Clamp(value, m_IntegerDefinition.GetMinimum(), m_IntegerDefinition.GetMaximum()));
+		}
+		else
+			return;
+
 		m_OnChanged.Invoke(this);
 	}
 
@@ -514,7 +605,9 @@ class GC_BriefingParameterRowComponent : SCR_ScriptedWidgetComponent
 
 		if (m_FloatDefinition)
 		{
-			if (m_FloatDefinition.GetPresentation() == GC_ELobbyFloatPresentation.EDIT_BOX)
+			if (m_FloatDefinition.GetPresentation() == GC_ELobbyFloatPresentation.SPIN_BOX)
+				result.SetFloat(m_iDefinitionIndex, GetSteppedFloat());
+			else if (m_FloatDefinition.GetPresentation() == GC_ELobbyFloatPresentation.EDIT_BOX)
 			{
 				if (!m_wEdit || !IsFloatText(m_wEdit.GetText()))
 					return null;
@@ -539,6 +632,11 @@ class GC_BriefingParameterRowComponent : SCR_ScriptedWidgetComponent
 		GC_LobbySelectionParameterDefinition selectionDefinition = GC_LobbySelectionParameterDefinition.Cast(m_Definition);
 		if (selectionDefinition && m_Combo)
 		{
+			if (m_Cycle)
+			{
+				result.SetSelection(m_iDefinitionIndex, m_Cycle.GetOptions()[m_iOption].GetKey());
+				return result;
+			}
 			int selectedIndex = m_Combo.GetCurrentIndex();
 			array<ref GC_LobbyParameterOption> options = selectionDefinition.GetOptions();
 			if (selectedIndex < 0 || selectedIndex >= options.Count())

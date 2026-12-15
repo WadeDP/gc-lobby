@@ -1,24 +1,26 @@
-//! Side selection is presentation only. Every changed value is authorized again
-//! by the manager; pending drafts survive until acknowledgement AND replication.
+//! Switching faction changes visibility only. Apply commits one atomic draft.
 class GC_LobbyParametersComponent : SCR_ScriptedWidgetComponent
 {
 	protected static const ResourceName ROW_LAYOUT = "{6A4D000000000008}UI/layouts/Briefing/Lobby_Briefing_Parameter_Row.layout";
-	protected static const ResourceName SIDE_LAYOUT = "{A592C710D3314B80}UI/layouts/Admin/Lobby_AdminIconButton.layout";
-	protected Widget m_wRows;
+	protected static const ResourceName SIDE_LAYOUT = "{6A4B000000000001}UI/layouts/Briefing/Lobby_Briefing_Title_Row.layout";
 	protected Widget m_wSides;
 	protected ScrollLayoutWidget m_wScroll;
+	protected TextWidget m_wPermission;
+	protected ref array<GC_BriefingTitleRowComponent> m_aSides = {};
+	protected ref array<string> m_aKeys = {};
+	protected string m_sSelected;
+	protected Widget m_wRows;
 	protected TextWidget m_wStatus;
 	protected ref GC_CountdownAudio m_LockAudio = new GC_CountdownAudio();
 	protected TextWidget m_wLock;
-	protected TextWidget m_wPermission;
 	protected SCR_ButtonBaseComponent m_ApplyButton;
 	protected SCR_ButtonBaseComponent m_RevertButton;
 	protected GC_LobbyManager m_LobbyManager;
 	protected GC_LobbyPlayerController m_Controller;
 	protected ref array<GC_BriefingParameterRowComponent> m_aRows = {};
-	protected ref array<SCR_ButtonTextComponent> m_aSideButtons = {};
-	protected ref array<string> m_aSideKeys = {};
-	protected FactionKey m_SelectedFactionKey;
+	protected Faction m_ViewerFaction;
+	protected bool m_bViewerAdmin;
+	protected ref array<int> m_aChanges = {};
 	protected int m_iBaseRevision;
 	protected bool m_bDirty;
 	protected bool m_bStale;
@@ -30,22 +32,19 @@ class GC_LobbyParametersComponent : SCR_ScriptedWidgetComponent
 	override void HandlerAttached(Widget w)
 	{
 		super.HandlerAttached(w);
-		m_wRows = w.FindAnyWidget("ScenarioParametersRows");
 		m_wSides = w.FindAnyWidget("ParametersSides");
+		m_wPermission = TextWidget.Cast(w.FindAnyWidget("ParametersPermission"));
 		m_wScroll = ScrollLayoutWidget.Cast(w.FindAnyWidget("ScenarioParametersScroll"));
+		m_wRows = w.FindAnyWidget("ScenarioParametersRows");
 		m_wStatus = TextWidget.Cast(w.FindAnyWidget("ScenarioParametersStatus"));
 		m_wLock = TextWidget.Cast(w.FindAnyWidget("ParametersLock"));
-		m_wPermission = TextWidget.Cast(w.FindAnyWidget("ParametersPermission"));
 		m_ApplyButton = SCR_ButtonBaseComponent.Cast(w.FindAnyWidget("ScenarioParametersApply").FindHandler(SCR_ButtonBaseComponent));
 		m_RevertButton = SCR_ButtonBaseComponent.Cast(w.FindAnyWidget("ScenarioParametersRevert").FindHandler(SCR_ButtonBaseComponent));
 		m_ApplyButton.m_OnClicked.Insert(OnApplyClicked);
 		m_RevertButton.m_OnClicked.Insert(OnRevertClicked);
 		m_LobbyManager = GC_LobbyManager.GetManager();
 		if (m_LobbyManager)
-		{
 			m_LobbyManager.m_OnScenarioParametersChanged.Insert(OnParametersChanged);
-			m_LobbyManager.m_OnFactionTopologyChanged.Insert(OnFactionsChanged);
-		}
 		GetGame().GetCallqueue().CallLater(InitializeView, 0);
 	}
 
@@ -57,16 +56,12 @@ class GC_LobbyParametersComponent : SCR_ScriptedWidgetComponent
 		if (m_Controller)
 			m_Controller.m_OnScenarioParameterResult.Remove(OnSubmissionResult);
 		if (m_LobbyManager)
-		{
 			m_LobbyManager.m_OnScenarioParametersChanged.Remove(OnParametersChanged);
-			m_LobbyManager.m_OnFactionTopologyChanged.Remove(OnFactionsChanged);
-		}
 		if (m_ApplyButton)
 			m_ApplyButton.m_OnClicked.Remove(OnApplyClicked);
 		if (m_RevertButton)
 			m_RevertButton.m_OnClicked.Remove(OnRevertClicked);
 		ClearRows();
-		ClearSides();
 		super.HandlerDeattached(w);
 	}
 
@@ -83,84 +78,23 @@ class GC_LobbyParametersComponent : SCR_ScriptedWidgetComponent
 				SetStatus("Parameters unavailable.");
 			return;
 		}
+		if (!m_LobbyManager.HasScenarioParameters())
+			return;
 		m_Controller.m_OnScenarioParameterResult.Insert(OnSubmissionResult);
-		Faction faction = m_LobbyManager.GetPlayerFaction(m_Controller.GetPlayerId());
-		if (faction)
-			m_SelectedFactionKey = faction.GetFactionKey();
-		BuildSides();
-		LoadCurrentValues();
+		RefreshViewer();
 		GetGame().GetCallqueue().CallLater(UpdateAccess, 500, true);
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void ClearSides()
+	protected void RefreshViewer()
 	{
-		foreach (SCR_ButtonTextComponent button : m_aSideButtons)
-		{
-			if (!button)
-				continue;
-			button.m_OnClicked.Remove(OnSideClicked);
-			if (button.GetRootWidget())
-				button.GetRootWidget().RemoveFromHierarchy();
-		}
-		m_aSideButtons.Clear();
-		m_aSideKeys.Clear();
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void BuildSides()
-	{
-		ClearSides();
-		foreach (Faction faction : m_LobbyManager.GetRegisteredFactions())
-		{
-			if (!faction)
-				continue;
-			string key = faction.GetFactionKey();
-			Widget root = GetGame().GetWorkspace().CreateWidgets(SIDE_LAYOUT, m_wSides);
-			root.SetName("ParameterSide" + key);
-			SCR_ButtonTextComponent button = SCR_ButtonTextComponent.Cast(root.FindHandler(SCR_ButtonTextComponent));
-			button.SetText(faction.GetFactionName());
-			button.m_OnClicked.Insert(OnSideClicked);
-			m_aSideButtons.Insert(button);
-			m_aSideKeys.Insert(key);
-		}
-		if (!m_aSideKeys.Contains(m_SelectedFactionKey) && !m_aSideKeys.IsEmpty())
-			m_SelectedFactionKey = m_aSideKeys[0];
-		UpdateSideSelection();
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void UpdateSideSelection()
-	{
-		foreach (int index, SCR_ButtonTextComponent button : m_aSideButtons)
-			button.SetToggled(m_aSideKeys[index] == m_SelectedFactionKey, false, false);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void OnFactionsChanged(Faction faction)
-	{
-		if (!m_Controller)
-			return;
-		BuildSides();
-		if (!m_bDirty && !m_bSubmitting)
-			LoadCurrentValues();
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void OnSideClicked(SCR_ButtonBaseComponent button)
-	{
-		int index = m_aSideButtons.Find(SCR_ButtonTextComponent.Cast(button));
-		if (index < 0)
-			return;
-		if (m_bDirty || m_bSubmitting)
-			SetStatus("Apply or revert before switching sides.");
-		else if (m_SelectedFactionKey != m_aSideKeys[index])
-		{
-			m_SelectedFactionKey = m_aSideKeys[index];
-			LoadCurrentValues();
-			m_wScroll.SetSliderPos(0, 0);
-		}
-		UpdateSideSelection();
+		int playerId = m_Controller.GetPlayerId();
+		m_ViewerFaction = m_LobbyManager.GetPlayerFaction(playerId);
+		m_bViewerAdmin = SCR_Global.IsAdmin(playerId);
+		if (m_ViewerFaction)
+			m_sSelected = m_ViewerFaction.GetFactionKey();
+		m_Controller.RequestParameterView();
+		LoadCurrentValues();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -175,6 +109,37 @@ class GC_LobbyParametersComponent : SCR_ScriptedWidgetComponent
 				row.GetWidgetRoot().RemoveFromHierarchy();
 		}
 		m_aRows.Clear();
+		foreach (GC_BriefingTitleRowComponent side : m_aSides)
+		{
+			if (!side)
+				continue;
+			side.m_OnClicked.Remove(OnSideClicked);
+			if (side.GetRootWidget())
+				side.GetRootWidget().RemoveFromHierarchy();
+		}
+		m_aSides.Clear();
+		m_aKeys.Clear();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnSideClicked(SCR_ButtonBaseComponent button)
+	{
+		int index = m_aSides.Find(GC_BriefingTitleRowComponent.Cast(button));
+		if (index < 0 || m_sSelected == m_aKeys[index])
+			return;
+		m_sSelected = m_aKeys[index];
+		ShowSelectedSide();
+		m_wScroll.SetSliderPos(0, 0);
+		UpdateAccess();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void ShowSelectedSide()
+	{
+		foreach (int index, GC_BriefingTitleRowComponent side : m_aSides)
+			side.SetSelected(m_aKeys[index] == m_sSelected);
+		foreach (GC_BriefingParameterRowComponent row : m_aRows)
+			row.GetWidgetRoot().SetVisible(row.GetFactionKey() == m_sSelected);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -186,20 +151,39 @@ class GC_LobbyParametersComponent : SCR_ScriptedWidgetComponent
 		m_iBaseRevision = m_LobbyManager.GetScenarioParameterRevision();
 		if (!m_wRows)
 			return;
-		foreach (int index, GC_LobbyParameterDefinition definition : m_LobbyManager.GetScenarioParameterDefinitions())
+		m_aChanges.Clear();
+		GC_LobbyParameterCatalog catalog = m_LobbyManager.GetScenarioParameterCatalog();
+		foreach (int index, GC_LobbyParameterDefinition definition : catalog.GetDefinitions())
 		{
-			if (definition.GetOwnerFactionKey() != m_SelectedFactionKey)
+			if (!m_bViewerAdmin && !definition.IsVisibleToFaction(m_ViewerFaction))
 				continue;
-			GC_LobbyParameterValue value = m_LobbyManager.GetScenarioParameterCatalog().FindValue(index);
+
+			string key = definition.GetOwnerFactionKey();
+			if (!m_aKeys.Contains(key))
+			{
+				Faction faction = GetGame().GetFactionManager().GetFactionByKey(key);
+				if (!faction)
+					continue;
+				Widget tab = GetGame().GetWorkspace().CreateWidgets(SIDE_LAYOUT, m_wSides);
+				tab.SetName("ParameterSide" + key);
+				GC_BriefingTitleRowComponent side = GC_BriefingTitleRowComponent.Cast(tab.FindHandler(GC_BriefingTitleRowComponent));
+				side.SetParameterFaction(faction);
+				side.m_OnClicked.Insert(OnSideClicked);
+				m_aSides.Insert(side);
+				m_aKeys.Insert(key);
+			}
 			Widget root = GetGame().GetWorkspace().CreateWidgets(ROW_LAYOUT, m_wRows);
 			GC_BriefingParameterRowComponent row = GC_BriefingParameterRowComponent.Cast(root.FindHandler(GC_BriefingParameterRowComponent));
-			row.Configure(definition, value, false, index);
+			row.Configure(definition, catalog.FindValue(index), false, index);
 			row.m_OnChanged.Insert(OnRowChanged);
 			m_aRows.Insert(row);
 		}
+		if (!m_aKeys.Contains(m_sSelected) && !m_aKeys.IsEmpty())
+			m_sSelected = m_aKeys[0];
+		ShowSelectedSide();
 		SetStatus("");
 		if (m_aRows.IsEmpty())
-			SetStatus("No parameters for this side.");
+			SetStatus("No visible parameters");
 		UpdateAccess();
 	}
 
@@ -210,19 +194,29 @@ class GC_LobbyParametersComponent : SCR_ScriptedWidgetComponent
 		if (!m_Controller || !m_LobbyManager || GC_LobbyManager.GetManager() != m_LobbyManager)
 			return;
 		int playerId = m_Controller.GetPlayerId();
+		if (m_ViewerFaction != m_LobbyManager.GetPlayerFaction(playerId) || m_bViewerAdmin != SCR_Global.IsAdmin(playerId))
+		{
+			RefreshViewer();
+			return;
+		}
 		int editable;
+		bool selectedEditable;
 		foreach (GC_BriefingParameterRowComponent row : m_aRows)
 		{
 			bool allowed = !m_bSubmitting && !m_bStale && m_LobbyManager.CanModifyScenarioParameter(playerId, row.GetDefinitionIndex());
 			if (row.IsEditable() != allowed)
 				row.SetEditable(allowed);
 			if (allowed)
+			{
 				editable++;
+				if (row.GetFactionKey() == m_sSelected)
+					selectedEditable = true;
+			}
 		}
 		int remaining = m_LobbyManager.GC_GetParameterLockRemaining();
-		string lockText = "CO choices lock during briefing";
+		string lockText = "Pre-briefing";
 		if (remaining > 0)
-			lockText = string.Format("CO choices lock in %1:%2", remaining / 60, (remaining % 60).ToString(2));
+			lockText = string.Format("CO lock in %1:%2", remaining / 60, (remaining % 60).ToString(2));
 		else if (remaining == 0)
 			lockText = "Locked · admins only";
 		else if (remaining == -2)
@@ -235,15 +229,20 @@ class GC_LobbyParametersComponent : SCR_ScriptedWidgetComponent
 		else
 			m_LockAudio.Reset();
 		if (remaining > 0 && remaining <= 30)
-			m_wLock.SetColor(Color.FromRGBA(242, 186, 77, 255));
+			m_wLock.SetColor(GC_LobbyPalette.Selection(255));
 		else
 			m_wLock.SetColor(Color.FromRGBA(220, 220, 220, 255));
-		string permission = "View only";
-		if (SCR_Global.IsAdmin(playerId) && m_LobbyManager.GetLobbyPhase() != SCR_EGameModeState.POSTGAME)
-			permission = "Admin · edit either side";
-		else if (editable > 0)
-			permission = "CO · edit your side";
+		string permission = "VIEW ONLY";
+		if (selectedEditable)
+		{
+			permission = "COMMANDING OFFICER";
+			if (m_bViewerAdmin)
+				permission = "ADMIN OVERRIDE";
+		}
 		m_wPermission.SetText(permission);
+		bool showActions = selectedEditable || m_bDirty || m_bSubmitting;
+		m_ApplyButton.GetRootWidget().SetVisible(showActions);
+		m_RevertButton.GetRootWidget().SetVisible(showActions);
 		m_ApplyButton.SetEnabled(editable > 0 && m_bDirty && !m_bSubmitting && !m_bStale);
 		m_RevertButton.SetEnabled((m_bDirty || m_bStale) && !m_bSubmitting);
 	}
@@ -260,8 +259,16 @@ class GC_LobbyParametersComponent : SCR_ScriptedWidgetComponent
 	{
 		if (!row || !row.IsEditable())
 			return;
-		m_bDirty = true;
-		SetStatus("Unsaved changes");
+		int index = row.GetDefinitionIndex();
+		bool changed = !GC_LobbyParameterCatalog.AreValuesEqual(row.BuildValue(), m_LobbyManager.GetScenarioParameterCatalog().FindValue(index));
+		row.SetDraft(changed);
+		m_aChanges.RemoveItem(index);
+		if (changed)
+			m_aChanges.Insert(index);
+		m_bDirty = !m_aChanges.IsEmpty();
+		SetStatus("");
+		if (m_bDirty)
+			SetStatus("Unsaved changes");
 		UpdateAccess();
 	}
 
@@ -284,7 +291,7 @@ class GC_LobbyParametersComponent : SCR_ScriptedWidgetComponent
 		if (revision != m_iBaseRevision && m_bDirty)
 		{
 			m_bStale = true;
-			SetStatus("Parameters changed. Revert to load the latest values.");
+			SetStatus("New values available · Revert to refresh");
 			UpdateAccess();
 		}
 		else if (!m_bDirty)
@@ -305,7 +312,7 @@ class GC_LobbyParametersComponent : SCR_ScriptedWidgetComponent
 		}
 		m_bSubmitting = false;
 		m_bStale = revision != m_iBaseRevision;
-		SetStatus("Not applied. Check access or revert to the latest values.");
+		SetStatus("Not applied · Check values or access");
 		UpdateAccess();
 	}
 
@@ -324,26 +331,18 @@ class GC_LobbyParametersComponent : SCR_ScriptedWidgetComponent
 		if (!m_Controller || !m_bDirty || m_bStale || m_bSubmitting)
 			return;
 		array<ref GC_LobbyParameterValue> values = {};
-		foreach (GC_LobbyParameterValue current : m_LobbyManager.GetScenarioParameterValues())
-		{
-			GC_LobbyParameterValue copy = new GC_LobbyParameterValue();
-			copy.CopyFrom(current);
-			values.Insert(copy);
-		}
 		foreach (GC_BriefingParameterRowComponent row : m_aRows)
 		{
+			if (!m_aChanges.Contains(row.GetDefinitionIndex()))
+				continue;
+
 			GC_LobbyParameterValue draft = row.BuildValue();
-			if (!draft)
+			if (!draft || !row.IsEditable())
 			{
-				SetStatus("Check the entered value.");
+				SetStatus("Check value or access");
 				return;
 			}
-			values[draft.GetDefinitionIndex()] = draft;
-		}
-		if (!m_LobbyManager.GetScenarioParameterCatalog().ValidateValues(values))
-		{
-			SetStatus("Check the values and allowed ranges.");
-			return;
+			values.Insert(draft);
 		}
 		m_bSubmitting = true;
 		m_iAcceptedRevision = -1;

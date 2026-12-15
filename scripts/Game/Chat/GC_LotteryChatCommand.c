@@ -1,7 +1,9 @@
-//! Only locally generated lottery notices receive the announcement styling.
-class GC_LotteryChatMessage : SCR_ChatMessage
+//! Only locally generated lobby notices receive the announcement styling.
+class GC_LobbyNoticeChatMessage : SCR_ChatMessage
 {
-	void GC_LotteryChatMessage(string message) {}
+	string m_sIcon;
+
+	void GC_LobbyNoticeChatMessage(string message) {}
 }
 
 //! Use native slash-command parsing. Unrelated modes retain their command handler.
@@ -27,11 +29,19 @@ modded class SCR_ChatPanelManager
 	//------------------------------------------------------------------------------------------------
 	void GC_ShowLotteryMessage(string message)
 	{
+		GC_ShowLobbyNotice("SLOT LOTTERY", message, "gameMechanics");
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void GC_ShowLobbyNotice(string title, string message, string icon)
+	{
 		if (!GC_LobbyManager.GetManager() || message.IsEmpty())
 			return;
 
 		// Native delivery wakes the history panel without opening the editor or taking focus.
-		OnNewMessage(new GC_LotteryChatMessage("SLOT LOTTERY  |  " + message));
+		GC_LobbyNoticeChatMessage notice = new GC_LobbyNoticeChatMessage(title + "  |  " + message);
+		notice.m_sIcon = icon;
+		OnNewMessage(notice);
 		GC_AdminMessagePopupComponent.PlayNotificationSound();
 	}
 

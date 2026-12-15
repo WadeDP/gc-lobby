@@ -38,7 +38,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 	protected ref GC_LobbyParameterCatalog m_ParameterCatalog;
 
-	[Attribute("180", UIWidgets.EditBox, "Seconds after briefing begins before CO parameters lock; mission start locks earlier", params: "30 3600 1")]
+	[Attribute("120", UIWidgets.EditBox, "Seconds after briefing begins before CO parameters lock; mission start locks earlier", params: "30 3600 1")]
 	protected int m_iParameterLockSeconds;
 
 	[Attribute("1", UIWidgets.CheckBox, "Allow these mission events to run on the server in their matching mission phases. An empty mission event list does nothing.")]
@@ -5058,13 +5058,12 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		return !GC_AreParametersLocked() && GetFactionCommanderPlayerId(definition.GetOwnerFactionKey()) == playerId;
 	}
 
-	//! Applies one complete client draft atomically on the server. The player id
+	//! Merges only submitted changes into the authoritative batch atomically on the server. The player id
 	//! is derived by GC_LobbyPlayerController from the owning RPC endpoint.
 	bool TryApplyScenarioParameters(int playerId, int baseRevision, array<ref GC_LobbyParameterValue> values)
 	{
-		if (m_bShutdown || !Replication.IsServer())
+		if (m_bShutdown || GetManager() != this || !Replication.IsServer())
 		{
-			Print("GC | Parameters | request rejected: manager inactive or caller is not authority", LogLevel.WARNING);
 			GC_AdminActionLogger.Log(playerId, "apply-parameters", "scenario-parameters", "rejected-inactive-or-not-authority");
 			return false;
 		}
@@ -5072,7 +5071,6 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		PlayerManager playerManager = GetGame().GetPlayerManager();
 		if (playerId <= 0 || !playerManager || !playerManager.IsPlayerConnected(playerId))
 		{
-			PrintFormat("GC | Parameters | request rejected: invalid player=%1", playerId, level: LogLevel.WARNING);
 			GC_AdminActionLogger.Log(playerId, "apply-parameters", "scenario-parameters", "rejected-not-logged-in");
 			return false;
 		}
@@ -5085,46 +5083,40 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 		if (!IsScenarioParameterCatalogValid() || baseRevision != GetScenarioParameterRevision())
 		{
-			PrintFormat("GC | Parameters | request rejected: stale or invalid catalog player=%1 baseRevision=%2 currentRevision=%3", playerId, baseRevision, GetScenarioParameterRevision(), level: LogLevel.WARNING);
 			GC_AdminActionLogger.Log(playerId, "apply-parameters", "scenario-parameters", "rejected-stale-catalog");
 			return false;
 		}
 
-		if (!m_ParameterCatalog.ValidateValues(values))
+		array<ref GC_LobbyParameterValue> merged = {};
+		foreach (GC_LobbyParameterValue current : m_ParameterCatalog.GetValues())
+			merged.Insert(current);
+
+		if (!values || values.IsEmpty() || values.Count() > merged.Count())
 		{
-			PrintFormat("GC | Parameters | request rejected: invalid complete batch player=%1", playerId, level: LogLevel.WARNING);
-			GC_AdminActionLogger.Log(playerId, "apply-parameters", "scenario-parameters", "rejected-invalid-values");
+			GC_AdminActionLogger.Log(playerId, "apply-parameters", "scenario-parameters", "rejected-invalid-batch");
 			return false;
 		}
 
-		bool hasChanges;
+		array<int> changed = {};
 		foreach (GC_LobbyParameterValue value : values)
 		{
-			GC_LobbyParameterValue currentValue = m_ParameterCatalog.FindValue(value.GetDefinitionIndex());
-			if (!currentValue || GC_LobbyParameterCatalog.AreValuesEqual(currentValue, value))
-				continue;
-			hasChanges = true;
-
-			if (!CanModifyScenarioParameter(playerId, value.GetDefinitionIndex()))
+			if (!value || changed.Contains(value.GetDefinitionIndex()) || !CanModifyScenarioParameter(playerId, value.GetDefinitionIndex()))
 			{
-				GC_LobbyParameterDefinition definition = m_ParameterCatalog.FindDefinition(value.GetDefinitionIndex());
-				string escapedLabel = definition.GetLabel();
-				escapedLabel.Replace("\\", "\\\\");
-				escapedLabel.Replace("\"", "\\\"");
-				escapedLabel.Replace("\n", "\\n");
-				escapedLabel.Replace("\r", "\\r");
-				PrintFormat("GC | Parameters | request rejected: owner mismatch player=%1 index=%2 label=\"%3\"", playerId, value.GetDefinitionIndex(), escapedLabel, level: LogLevel.WARNING);
-				GC_AdminActionLogger.Log(playerId, "apply-parameters", "scenario-parameters", "rejected-owner-mismatch");
+				GC_AdminActionLogger.Log(playerId, "apply-parameters", "scenario-parameters", "rejected-access-or-index");
 				return false;
 			}
+
+			int index = value.GetDefinitionIndex();
+			if (GC_LobbyParameterCatalog.AreValuesEqual(merged[index], value))
+			{
+				GC_AdminActionLogger.Log(playerId, "apply-parameters", "scenario-parameters", "rejected-no-change");
+				return false;
+			}
+			changed.Insert(index);
+			merged[index] = value;
 		}
 
-		if (!hasChanges)
-		{
-			GC_AdminActionLogger.Log(playerId, "apply-parameters", "scenario-parameters", "rejected-no-changes");
-			return false;
-		}
-		if (!m_ParameterCatalog.ApplyValues(values))
+		if (!m_ParameterCatalog.ApplyValues(merged))
 		{
 			GC_AdminActionLogger.Log(playerId, "apply-parameters", "scenario-parameters", "rejected-apply-failed");
 			return false;
@@ -5132,41 +5124,24 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 		int revision = m_ParameterCatalog.GetRevision();
 		m_OnScenarioParametersChanged.Invoke(revision);
-		PrintScenarioParameterValues(playerId);
-		Rpc(RpcDo_SetScenarioParameters, revision, m_ParameterCatalog.GetValues());
-		GC_AdminActionLogger.Log(playerId, "apply-parameters", "scenario-parameters", "succeeded");
+		PlayerManager players = GetGame().GetPlayerManager();
+		array<int> recipients = {};
+		players.GetPlayers(recipients);
+		foreach (int recipient : recipients)
+		{
+			GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(players.GetPlayerController(recipient));
+			if (controller)
+				controller.SendParameterView();
+		}
+		GC_AdminActionLogger.Log(playerId, "apply-parameters", string.Format("revision=%1 changes=%2", revision, changed.Count()), "succeeded");
 		return true;
 	}
 
-	protected void PrintScenarioParameterValues(int playerId)
+	//------------------------------------------------------------------------------------------------
+	void ReceiveParameterView(int revision, array<ref GC_LobbyParameterValue> values)
 	{
-		foreach (GC_LobbyParameterValue value : m_ParameterCatalog.GetValues())
-		{
-			if (!value)
-				continue;
-
-			string normalized = value.GetNormalizedValue();
-			normalized.Replace("\\", "\\\\");
-			normalized.Replace("\"", "\\\"");
-			normalized.Replace("\n", "\\n");
-			normalized.Replace("\r", "\\r");
-			GC_LobbyParameterDefinition definition = m_ParameterCatalog.FindDefinition(value.GetDefinitionIndex());
-			string escapedLabel = definition.GetLabel();
-			escapedLabel.Replace("\\", "\\\\");
-			escapedLabel.Replace("\"", "\\\"");
-			escapedLabel.Replace("\n", "\\n");
-			escapedLabel.Replace("\r", "\\r");
-			PrintFormat("GC | Parameters | player=%1 revision=%2 index=%3 label=\"%4\" value=\"%5\"", playerId, m_ParameterCatalog.GetRevision(), value.GetDefinitionIndex(), escapedLabel, normalized);
-		}
-	}
-
-	[RplRpc(RplChannel.Reliable, RplRcver.Broadcast)]
-	protected void RpcDo_SetScenarioParameters(int revision, array<ref GC_LobbyParameterValue> values)
-	{
-		if (Replication.IsServer() || !m_ParameterCatalog)
-			return;
-
-		if (m_ParameterCatalog.ApplySnapshot(revision, values))
+		if (!Replication.IsServer() && GetManager() == this && !m_bShutdown && EnsureParameterCatalog()
+			&& m_ParameterCatalog.ApplySnapshot(revision, values))
 			m_OnScenarioParametersChanged.Invoke(revision);
 	}
 

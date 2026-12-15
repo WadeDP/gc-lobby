@@ -89,3 +89,79 @@ Lobby shows the next known respawn only to eligible casualties on the spectator 
 Ticketed waves use the server's death order, oldest first, across the selected factions. Each faction has its own ticket pool. Only successful wave spawns spend tickets. Individual and aligned faction policies reserve their ticket at admission, so their counter shows the unreserved balance and may read zero on the final admitted life. Unticketed waves omit the balance. A capped random unticketed draw has no guaranteed recipients in advance.
 
 Scheduled Respawn Wave actions and delayed faction policies supply their own deadlines. For a custom server clock call `manager.GC_AnnounceRespawnWave(faction, secondsUntilWave, maximumPlayers, useTickets)` when setting or replacing the next deadline. The defaults are unlimited players and ticket use. Pass zero seconds to cancel. Use the same cap and ticket policy when calling `GC_QueueRespawnWave` at the deadline. An announcement only updates the display. It never schedules gameplay, grants a ticket or changes the mission clock.
+
+## Briefing parameters
+
+Add definitions to the game mode's **Parameters** list. The US/USSR template
+includes `budget`, `interval`, `callsign`, `orders` and `roe` for each side.
+Keys are optional for display and unique within a faction when supplied.
+Players can inspect both sides by default. **Hide From Other Factions** limits
+a setting to its owner, authenticated admins and any explicitly listed viewers.
+Existing visibility lists take effect only when hiding is enabled. Authored
+labels, defaults and option data ship with the mission. Keep secrets out of
+those fields. Private choices use owner RPCs and the shared join snapshot
+contains their authored defaults.
+
+The current CO can edit their faction before the briefing deadline (120 seconds
+by default). Match start locks earlier. Admins can override either side until
+postgame. Apply submits all changed rows together, including other tabs.
+The server rejects stale, duplicate, invalid and unauthorized changes atomically.
+
+### Choose an input
+
+| Definition | Player control | Author settings |
+| --- | --- | --- |
+| Boolean | On/off toggle | Default state |
+| Integer | Numeric entry, stepper or slider | Minimum, maximum and step |
+| Float | Numeric entry, stepper or slider | Range, step and decimal places |
+| String | Single-line text | Default and maximum length up to 256 |
+| Selection | Dropdown or previous/next buttons | Stable option keys, labels and default key |
+
+Use **Cycle Options** for short lists with compact labels. Keep the dropdown
+for longer choices. Choose enough decimal places to distinguish adjacent
+steps. The template uses a stepper for individual tickets and a slider for
+the 0–60 minute wave interval. Changing the presentation keeps the same
+typed value, validation and script key.
+
+### Use a parameter in an event
+
+1. Add **Parameter Condition** to an event. For example, choose faction `US`,
+   key `budget`, comparison **At least**, and numeric value `1`.
+2. Choose the event's normal phase and trigger. To also check it immediately
+   after an edit, set **On Change Event** on the parameter to that top-level
+   event name. Multiple edits targeting it in one batch request one check.
+   The normal event conditions, chance, delays and limits still apply.
+3. Add the desired actions to the event. Use a match-start event for initial
+   defaults or for choices committed before match-only rules become active.
+
+Use Numeric Value for integers and floats. Value matches exact text, lowercase
+`true` or `false`, or a selection's key. A missing key or an ordered comparison
+on text makes the condition unavailable, including inside a None group.
+
+### Use a parameter in compiled scripts
+
+Assign a `GC_MissionScript` subclass to **On Change Script** for a per-input
+callback. A custom script condition can read the same values. For example,
+this read-only check uses the template's selection key.
+
+```c
+[BaseContainerProps()]
+class Example_AsBriefed : GC_MissionScript
+{
+	override bool Run(GC_LobbyManager manager)
+	{
+		GC_LobbyParameterValue choice = manager.GC_ReadParameter("US", "roe");
+		return choice && choice.GetType() == GC_ELobbyParameterType.SELECTION
+			&& choice.GetSelectionKey() == "briefing";
+	}
+}
+```
+
+Reads return detached server values. The other getters are `GetBoolValue()`,
+`GetIntValue()`, `GetFloatValue()` and `GetStringValue()`. Treat player text
+as data. A change script runs after commit while the framework is active.
+Its return value cannot veto the edit. Scripts run before named event checks.
+For old and new values, subscribe to the manager's server-only
+`m_OnParameterCommitted(definition, previous, current, playerId)` invoker
+and remove the listener on teardown. Defaults and client snapshots do not
+fire change callbacks.

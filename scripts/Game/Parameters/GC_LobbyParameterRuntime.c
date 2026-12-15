@@ -2,10 +2,30 @@
 //! the mission-operation ticket owner and its authoritative slot spawn path.
 modded class GC_LobbyManager
 {
+	//! Server only, once per changed input after the entire batch commits.
+	ref ScriptInvoker<GC_LobbyParameterDefinition, GC_LobbyParameterValue, GC_LobbyParameterValue, int> m_OnParameterCommitted = new ScriptInvoker<GC_LobbyParameterDefinition, GC_LobbyParameterValue, GC_LobbyParameterValue, int>();
 	protected bool m_bGC_ParameterWarningSent;
 	protected bool m_bGC_ParameterLockSent;
 	protected SCR_EGameModeState m_eGC_ParameterPhase = -1;
 	protected ref map<string, int> m_mGC_LastParameterWave = new map<string, int>();
+
+	//------------------------------------------------------------------------------------------------
+	//! Read a detached value from mission actions and conditions.
+	GC_LobbyParameterValue GC_ReadParameter(FactionKey factionKey, string key)
+	{
+		if (!Replication.IsServer() || m_bShutdown || GetManager() != this || key.IsEmpty() || !EnsureParameterCatalog())
+			return null;
+
+		foreach (int index, GC_LobbyParameterDefinition definition : m_ParameterCatalog.GetDefinitions())
+		{
+			if (definition.GetOwnerFactionKey() != factionKey || definition.GetParameterKey() != key)
+				continue;
+			GC_LobbyParameterValue copy = new GC_LobbyParameterValue();
+			copy.CopyFrom(m_ParameterCatalog.FindValue(index));
+			return copy;
+		}
+		return null;
+	}
 
 	//------------------------------------------------------------------------------------------------
 	override void OnGameStateChanged(SCR_EGameModeState state)
@@ -19,7 +39,7 @@ modded class GC_LobbyManager
 	override bool TryApplyScenarioParameters(int playerId, int baseRevision, array<ref GC_LobbyParameterValue> values)
 	{
 		array<ref GC_LobbyParameterValue> previousValues = {};
-		if (m_ParameterCatalog)
+		if (Replication.IsServer() && GetManager() == this && !m_bShutdown && EnsureParameterCatalog())
 		{
 			foreach (GC_LobbyParameterValue previous : m_ParameterCatalog.GetValues())
 				previousValues.Insert(previous);
@@ -27,6 +47,37 @@ modded class GC_LobbyManager
 		if (!super.TryApplyScenarioParameters(playerId, baseRevision, values))
 			return false;
 		GC_ApplyParameterBudgetChanges(previousValues);
+		array<string> events = {};
+		foreach (GC_LobbyParameterValue oldValue : previousValues)
+		{
+			int index = oldValue.GetDefinitionIndex();
+			GC_LobbyParameterValue current = m_ParameterCatalog.FindValue(index);
+			if (GC_LobbyParameterCatalog.AreValuesEqual(oldValue, current))
+				continue;
+
+			GC_LobbyParameterDefinition definition = m_ParameterCatalog.FindDefinition(index);
+			GC_LobbyParameterValue copy = new GC_LobbyParameterValue();
+			copy.CopyFrom(current);
+			m_OnParameterCommitted.Invoke(definition, oldValue, copy, playerId);
+			if (definition.m_OnChangeScript && GC_HasFrameworkSource(m_MissionRuleEngine))
+			{
+				bool result;
+				GC_RunFrameworkScript(m_MissionRuleEngine, definition.m_OnChangeScript, result);
+			}
+			if (!definition.m_sOnChangeEvent.IsEmpty() && !events.Contains(definition.m_sOnChangeEvent))
+				events.Insert(definition.m_sOnChangeEvent);
+		}
+		foreach (string eventName : events)
+		{
+			if (!GC_HasFrameworkSource(m_MissionRuleEngine))
+				break;
+
+			// Use the same queued Check now operation as an authored event action.
+			GC_EventControlAction check = new GC_EventControlAction();
+			check.m_sEventName = eventName;
+			check.m_iOperation = 3;
+			m_MissionRuleEngine.QueueFrameworkAction(check.BuildAction());
+		}
 		return true;
 	}
 
@@ -35,6 +86,25 @@ modded class GC_LobbyManager
 	{
 		GetGame().GetCallqueue().Remove(GC_TickParameters);
 		super.Shutdown();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_AnnounceParameters(string message)
+	{
+		if (!Replication.IsServer() || GetManager() != this || m_bShutdown)
+			return;
+
+		Rpc(RpcDo_GC_ParameterNotice, message);
+		if (GetGame().GetPlayerController())
+			SCR_ChatPanelManager.GetInstance().GC_ShowLobbyNotice("PARAMETERS", message, "settings");
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Broadcast)]
+	protected void RpcDo_GC_ParameterNotice(string message)
+	{
+		if (!Replication.IsServer() && GetManager() == this && !m_bShutdown)
+			SCR_ChatPanelManager.GetInstance().GC_ShowLobbyNotice("PARAMETERS", message, "settings");
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -48,13 +118,15 @@ modded class GC_LobbyManager
 			return;
 		if (phase == SCR_EGameModeState.BRIEFING)
 		{
-			AnnounceLobbyNotice("Parameters", string.Format("COs: choose your side's parameters within %1 seconds. After that, only admins can make changes.", GC_GetParameterLockRemaining()));
+			m_bGC_ParameterWarningSent = false;
+			m_bGC_ParameterLockSent = false;
+			GC_AnnounceParameters(string.Format("COs have %1 seconds to set their side's parameters.", GC_GetParameterLockRemaining()));
 			GetGame().GetCallqueue().CallLater(GC_TickParameters, 1000, true);
 		}
 		else if (phase == SCR_EGameModeState.GAME)
 		{
 			if (!m_bGC_ParameterLockSent)
-				AnnounceLobbyNotice("Parameters", "Parameters locked. Only admins can make changes.");
+				GC_AnnounceParameters("Parameters locked. Only admins can make changes.");
 			m_bGC_ParameterLockSent = true;
 			if (!EnsureParameterCatalog())
 				return;
@@ -83,12 +155,12 @@ modded class GC_LobbyManager
 			if (remaining > 0 && remaining <= 30 && !m_bGC_ParameterWarningSent)
 			{
 				m_bGC_ParameterWarningSent = true;
-				AnnounceLobbyNotice("Parameters", string.Format("Parameters lock in %1 seconds. Apply your changes now.", remaining));
+				GC_AnnounceParameters(string.Format("Parameters lock in %1 seconds. Apply your changes now.", remaining));
 			}
 			if (remaining == 0 && !m_bGC_ParameterLockSent)
 			{
 				m_bGC_ParameterLockSent = true;
-				AnnounceLobbyNotice("Parameters", "Parameters locked. Only admins can make changes.");
+				GC_AnnounceParameters("Parameters locked. Only admins can make changes.");
 				GetGame().GetCallqueue().Remove(GC_TickParameters);
 			}
 			return;

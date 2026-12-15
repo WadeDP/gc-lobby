@@ -46,7 +46,6 @@ class GC_BriefingViewComponent : SCR_ScriptedWidgetComponent
     protected static const float MIN_INLINE_FONT_SCALE = 0.75;
     protected static const float MAX_INLINE_FONT_SCALE = 2.0;
     protected static const float COMPACT_WIDTH = 287;
-    protected static const float PARAMETERS_WIDTH = 1240;
     protected static const int SECTION_LAYOUT_SETTLE_DELAY = 50;
 	protected static const int PLAYER_READY_RETRY_MS = 250;
 	protected static const int PLAYER_READY_MAX_RETRIES = 20;
@@ -445,7 +444,7 @@ class GC_BriefingViewComponent : SCR_ScriptedWidgetComponent
         GetGame().GetCallqueue().Remove(PrepareSectionLayout);
         GetGame().GetCallqueue().Remove(CommitSectionLayout);
         CancelMarkerFocus();
-        SetViewWidth(PARAMETERS_WIDTH);
+        SetViewWidth(m_fExpandedWidth);
         SetViewHeight(m_fMaxViewHeight);
 
         if (m_wDocumentPanel)

@@ -29,7 +29,8 @@ enum GC_ELobbyIntegerPresentation
 enum GC_ELobbyFloatPresentation
 {
 	EDIT_BOX = 0,
-	SLIDER
+	SLIDER,
+	SPIN_BOX
 }
 
 [BaseContainerProps()]
@@ -41,7 +42,7 @@ class GC_LobbyParameterOption
 	[Attribute("option", UIWidgets.EditBox, "Stable option key")]
 	string m_sKey;
 
-	[Attribute("", UIWidgets.EditBox, "Opaque future script payload")]
+	[Attribute("", UIWidgets.EditBox, "Mission script payload for this option")]
 	string m_sPayload;
 
 	string GetLabel() { return m_sLabel; }
@@ -69,8 +70,22 @@ class GC_LobbyParameterDefinition
 	[Attribute("", UIWidgets.Auto, "Required authoritative owner faction key")]
 	protected FactionKey m_sOwnerFactionKey;
 
-	[Attribute("", UIWidgets.Auto, "Additional base-game faction keys allowed to view this parameter. Empty is owner-only")]
+	[Attribute("", UIWidgets.Auto, "Additional factions allowed when Hide From Other Factions is enabled")]
 	protected ref array<FactionKey> m_aVisibleFactionKeys;
+
+	[Attribute("0", UIWidgets.CheckBox, "Hide this choice from other factions and unassigned players. Admins always see it.")]
+	protected bool m_bHideFromOtherFactions;
+
+	[Attribute("", UIWidgets.EditBox, "Stable mission script and condition key, unique within this faction. Optional.")]
+	protected string m_sParameterKey;
+
+	[Attribute("", UIWidgets.Auto, "Optional top-level mission event to check after this input changes. Normal phase, conditions and limits apply.")]
+	GC_MissionEventName m_sOnChangeEvent;
+
+	[Attribute("", UIWidgets.Object, "Optional server script to run once after a successful change. Read the committed inputs with GC_ReadParameter.")]
+	ref GC_MissionScript m_OnChangeScript;
+
+	string GetParameterKey() { return m_sParameterKey; }
 
 	string GetLabel() { return m_sLabel; }
 	string GetDescription() { return m_sDescription; }
@@ -87,6 +102,9 @@ class GC_LobbyParameterDefinition
 
 	bool IsVisibleToFaction(Faction faction)
 	{
+		if (!m_bHideFromOtherFactions)
+			return true;
+
 		if (!faction)
 			return false;
 
@@ -156,7 +174,7 @@ class GC_LobbyFloatParameterDefinition : GC_LobbyParameterDefinition
 	[Attribute("0.1", UIWidgets.EditBox, "Floating-point step")]
 	protected float m_fStep;
 
-	[Attribute("2", UIWidgets.SpinBox, "Displayed decimal places")]
+	[Attribute("2", UIWidgets.SpinBox, "Displayed decimal places", params: "0 6 1")]
 	protected int m_iPrecision;
 
 	[Attribute("0", UIWidgets.ComboBox, "Floating-point control presentation", enumType: GC_ELobbyFloatPresentation)]
@@ -176,7 +194,7 @@ class GC_LobbyStringParameterDefinition : GC_LobbyParameterDefinition
 	[Attribute("", UIWidgets.EditBox, "Default string value")]
 	protected string m_sDefaultValue;
 
-	[Attribute("256", UIWidgets.SpinBox, "Maximum string length")]
+	[Attribute("256", UIWidgets.SpinBox, "Maximum string length", params: "0 256 1")]
 	protected int m_iMaximumLength;
 
 	string GetDefaultValue() { return m_sDefaultValue; }
@@ -191,6 +209,9 @@ class GC_LobbySelectionParameterDefinition : GC_LobbyParameterDefinition
 
 	[Attribute("", UIWidgets.Object, "Available parameter options")]
 	protected ref array<ref GC_LobbyParameterOption> m_aOptions;
+
+	[Attribute("0", UIWidgets.CheckBox, "Use previous and next buttons for short lists instead of a dropdown")]
+	bool m_bCycleOptions;
 
 	string GetDefaultKey() { return m_sDefaultKey; }
 
@@ -408,6 +429,7 @@ class GC_LobbyParameterCatalog
 	protected ref array<ref GC_LobbyParameterValue> m_aValues = {};
 	protected int m_iRevision;
 	protected bool m_bValid = true;
+	protected bool m_bInitialized;
 
 	void GC_LobbyParameterCatalog(array<ref GC_LobbyParameterDefinition> definitions = null)
 	{
@@ -431,6 +453,11 @@ class GC_LobbyParameterCatalog
 	//! yet been initialized. Invalid authoring disables the complete feature.
 	bool Initialize()
 	{
+		// Definitions are immutable for the lifetime of this game mode.
+		// Retry early failures while factions initialize, then reuse validation.
+		if (m_bInitialized)
+			return true;
+
 		m_bValid = ValidateAuthoring();
 		if (!m_bValid)
 		{
@@ -444,6 +471,7 @@ class GC_LobbyParameterCatalog
 			m_iRevision = 0;
 		}
 
+		m_bInitialized = true;
 		return true;
 	}
 
@@ -520,6 +548,7 @@ class GC_LobbyParameterCatalog
 		}
 
 		array<string> effectOwners = {};
+		array<string> keys = {};
 		foreach (GC_LobbyParameterDefinition definition : definitions)
 		{
 			if (!definition)
@@ -537,7 +566,16 @@ class GC_LobbyParameterCatalog
 				return false;
 			}
 
-			if (!ValidateDefinition(definition))
+			string key = definition.GetParameterKey();
+			if (!key.IsEmpty())
+			{
+				string scopedKey = definition.GetOwnerFactionKey() + ":" + key;
+				if (key.Length() > GC_LobbyParameterDefinition.MAX_KEY_LENGTH || keys.Contains(scopedKey))
+					return false;
+				keys.Insert(scopedKey);
+			}
+
+			if (!ValidateDefinition(definition) || (definition.m_OnChangeScript && !definition.m_OnChangeScript.IsValid()))
 				return false;
 
 			if (definition.GetEffect() != GC_ELobbyParameterEffect.NONE)
@@ -791,7 +829,7 @@ class GC_LobbyParameterCatalog
 
 	bool ApplySnapshot(int revision, array<ref GC_LobbyParameterValue> values)
 	{
-		if (revision <= m_iRevision || !ValidateValues(values))
+		if (revision < m_iRevision || !ValidateValues(values))
 			return false;
 
 		CopyValidatedValues(values);
@@ -800,11 +838,29 @@ class GC_LobbyParameterCatalog
 		return true;
 	}
 
+	//! Shared JIP data cannot identify a viewer. Replace private choices with
+	//! authored defaults until an authorized owner snapshot arrives.
+	array<ref GC_LobbyParameterValue> ValuesForViewer(Faction faction, bool admin)
+	{
+		array<ref GC_LobbyParameterValue> result = {};
+		foreach (GC_LobbyParameterValue value : m_aValues)
+		{
+			int index = value.GetDefinitionIndex();
+			GC_LobbyParameterDefinition definition = FindDefinition(index);
+			if (admin || definition.IsVisibleToFaction(faction))
+				result.Insert(value);
+			else
+				result.Insert(CreateValueForDefinition(index, definition));
+		}
+		return result;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	bool Save(ScriptBitWriter writer)
 	{
 		writer.WriteInt(m_iRevision);
 		writer.WriteInt(m_aValues.Count());
-		foreach (GC_LobbyParameterValue value : m_aValues)
+		foreach (GC_LobbyParameterValue value : ValuesForViewer(null, false))
 		{
 			if (!value || !value.RplSave(writer))
 				return false;
@@ -885,6 +941,7 @@ class GC_LobbyParameterCatalog
 
 	void Clear()
 	{
+		m_bInitialized = false;
 		m_aValues.Clear();
 		m_iRevision = 0;
 	}

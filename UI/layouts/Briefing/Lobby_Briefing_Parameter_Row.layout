@@ -1,459 +1,446 @@
-SizeLayoutWidgetClass {
+VerticalLayoutWidgetClass {
  Name "ScenarioParameterRow"
- Slot LayoutSlot {
-  HorizontalAlign 3
-  Padding 0 4 0 4
- }
- AllowHeightOverride 1
- HeightOverride 112
- components {
-  GC_BriefingParameterRowComponent "{6A4D000000000009}" {
-  }
- }
+ Slot LayoutSlot { HorizontalAlign 3 Padding 0 0 4 0 }
+ components { GC_BriefingParameterRowComponent "{6A4D000000000009}" {} }
  {
-  VerticalLayoutWidgetClass {
-   Name "ScenarioParameterRowColumn"
-   Slot AlignableSlot {
-    HorizontalAlign 3
-    VerticalAlign 3
-   }
+  OverlayWidgetClass {
+   Slot LayoutSlot { HorizontalAlign 3 Padding 0 2 0 2 }
    {
-    TextWidgetClass {
-     Name "ParameterLabel"
-     Color 0.94 0.94 0.94 1
-     Text ""
-     "Font Size" 20
-    }
-    TextWidgetClass {
-     Name "ParameterDescription"
-     Color 0.72 0.72 0.72 1
-     Text ""
-     "Font Size" 16
-     Wrap 1
-    }
+    PanelWidgetClass { Name "DraftFill" Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 } Color 0.9 0.68 0.27 0.10 style full "Ignore Cursor" 1 "Is Visible" 0 }
     SizeLayoutWidgetClass {
-     Name "ParameterValueEditControl"
-     Slot LayoutSlot {
-      HorizontalAlign 3
-      Padding 0 4 0 0
-     }
-     AllowHeightOverride 1
-     HeightOverride 40
-     {
-      OverlayWidgetClass {
-       Slot AlignableSlot {
-        HorizontalAlign 3
-        VerticalAlign 3
-       }
-       {
-        PanelWidgetClass {
-         Slot OverlayWidgetSlot {
-          HorizontalAlign 3
-          VerticalAlign 3
-         }
-         Color 0.04 0.04 0.04 0.95
-         style full
-        }
-        EditBoxWidgetClass {
-         Name "ParameterValueEdit"
-         Slot OverlayWidgetSlot {
-          HorizontalAlign 3
-          VerticalAlign 3
-          Padding 12 0 12 0
-         }
-         components {
-         SCR_EventHandlerComponent "{6A4D00000000000A}" {
-         }
-         }
-         "Font Size" 18
-        }
-       }
-      }
-     }
-    }
-    SizeLayoutWidgetClass {
-     Name "ParameterValueBoolControl"
-     Slot LayoutSlot {
-      HorizontalAlign 0
-      Padding 0 4 0 0
-     }
+     Name "DraftEdge"
+     Slot OverlayWidgetSlot { HorizontalAlign 0 VerticalAlign 3 }
      AllowWidthOverride 1
-     WidthOverride 180
-     AllowHeightOverride 1
-     HeightOverride 40
+     WidthOverride 3
      "Is Visible" 0
-     {
-      ButtonWidgetClass {
-       Name "ParameterValueBoolButton"
-       Slot AlignableSlot {
-        HorizontalAlign 3
-        VerticalAlign 3
-       }
-       Color 1 1 1 0
-       components {
-        SCR_EventHandlerComponent "{6A4D00000000000C}" {
-        }
-        SCR_ButtonBaseComponent "{6A4D000000000020}" {
-         m_BackgroundDefault 1 1 1 0
-         m_BackgroundHovered 1 1 1 0
-         m_BackgroundClicked 1 1 1 0
-         m_bShowBorderOnFocus 1
-         m_bShowBorderOnHover 1
-        }
-       }
-       {
-        OverlayWidgetClass {
-         Slot ButtonWidgetSlot {
-          HorizontalAlign 3
-          VerticalAlign 3
-         }
-         "Ignore Cursor" 1
-         {
-          ImageWidgetClass {
-           Name "ParameterValueBoolBackground"
-           Slot OverlayWidgetSlot {
-            HorizontalAlign 3
-            VerticalAlign 3
-           }
-           "Ignore Cursor" 1
-           Color 0.08 0.08 0.08 0.95
-          }
-          TextWidgetClass {
-           Name "ParameterValueBoolText"
-           Slot OverlayWidgetSlot {
-            HorizontalAlign 3
-            VerticalAlign 3
-           }
-           "Ignore Cursor" 1
-           Color 0.94 0.94 0.94 1
-           Text ""
-           "Font Size" 18
-           "Horizontal Alignment" Center
-           "Vertical Alignment" Center
-          }
-         }
-        }
-       }
-      }
-     }
+     { PanelWidgetClass { Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 3 } Color 0.9 0.68 0.27 1 style full "Ignore Cursor" 1 } }
     }
-    SizeLayoutWidgetClass {
-     Name "ParameterValueCombo"
-     Slot LayoutSlot {
-      HorizontalAlign 3
-      Padding 0 4 0 0
-     }
-     AllowHeightOverride 1
-     HeightOverride 40
-     "Is Visible" 0
-     components {
-       SCR_ComboBoxComponent "{6A4D000000000014}" {
-        m_fMaxListHeight 240
-        m_bCreateListBelow 1
-        m_sElementLayout "{6A4D00000000001A}UI/layouts/Briefing/Lobby_Briefing_Parameter_Option.layout"
-       }
-     }
+    VerticalLayoutWidgetClass {
+     Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 Padding 8 9 4 10 }
      {
-      ButtonWidgetClass {
-       Name "ComboButton"
-       Slot AlignableSlot {
-        HorizontalAlign 3
-        VerticalAlign 3
-       }
-       Color 1 1 1 0
-       components {
-        SCR_EventHandlerComponent "{6A4D000000000015}" {
-        }
-        SCR_ButtonBaseComponent "{6A4D000000000016}" {
-        }
-       }
+      VerticalLayoutWidgetClass {
+       Slot LayoutSlot { HorizontalAlign 3 Padding 0 0 0 6 }
        {
-        OverlayWidgetClass {
-         Slot ButtonWidgetSlot {
-          HorizontalAlign 3
-          VerticalAlign 3
-         }
-         {
-          OverlayWidgetClass {
-           Name "OverlayText"
-           Slot OverlayWidgetSlot {
-            HorizontalAlign 3
-            VerticalAlign 3
-           }
-           {
-            PanelWidgetClass {
-             Name "Background"
-             Slot OverlayWidgetSlot {
-              HorizontalAlign 3
-              VerticalAlign 3
-             }
-             Color 0.04 0.04 0.04 0.95
-             style full
-            }
-            TextWidgetClass {
-             Name "Content"
-             Slot OverlayWidgetSlot {
-              HorizontalAlign 3
-              VerticalAlign 1
-              Padding 12 0 44 0
-             }
-             Color 0.94 0.94 0.94 1
-             Text ""
-             "Font Size" 18
-            }
-           }
-          }
-          TextWidgetClass {
-           Slot OverlayWidgetSlot {
-            HorizontalAlign 2
-            VerticalAlign 1
-            Padding 0 0 14 0
-           }
-           "Ignore Cursor" 1
-           Color 0.85 0.85 0.85 1
-           Text "v"
-           "Font Size" 18
-          }
-         }
-        }
+        TextWidgetClass { Name "ParameterLabel" Slot LayoutSlot { HorizontalAlign 3 } "Font Size" 20 Wrap 1 Color 0.96 0.96 0.96 1 }
+        TextWidgetClass { Name "ParameterDescription" Slot LayoutSlot { HorizontalAlign 3 Padding 0 2 0 0 } "Font Size" 16 Wrap 1 Color 0.68 0.71 0.72 1 }
        }
       }
-     }
-    }
-    SizeLayoutWidgetClass {
-     Name "ParameterValueSliderControl"
-     Slot LayoutSlot {
-       HorizontalAlign 0
-       Padding 0 4 0 0
-      }
-      AllowWidthOverride 1
-      WidthOverride 360
-      AllowHeightOverride 1
-      HeightOverride 42
-      "Is Visible" 0
-     components {
-      SCR_SliderComponent "{6A4D00000000000D}" {
-       m_iDecimalPrecision 2
-       m_bRoundValue 1
-      }
-     }
-     {
-      HorizontalLayoutWidgetClass {
-       Name "ParameterValueSliderLine"
-       Slot AlignableSlot {
-        HorizontalAlign 3
-        VerticalAlign 3
-       }
+      VerticalLayoutWidgetClass {
+       Slot LayoutSlot { HorizontalAlign 3 }
        {
-        SliderWidgetClass {
-         Name "Slider"
-         Slot LayoutSlot {
-           VerticalAlign 1
-           Padding 0 0 12 0
-           SizeMode Fill
-         }
-         components {
-          SCR_EventHandlerComponent "{6A4D00000000000E}" {
-          }
-         }
-        }
+        TextWidgetClass { Name "ParameterReadOnly" Slot LayoutSlot { HorizontalAlign 3 Padding 0 3 0 4 } Wrap 1 "Font Size" 19 "Is Visible" 0 }
         SizeLayoutWidgetClass {
-         AllowWidthOverride 1
-         WidthOverride 80
+         Name "ParameterEditors"
+         Slot LayoutSlot { HorizontalAlign 3 Padding 0 4 0 0 }
+         AllowHeightOverride 1
+         HeightOverride 44
          {
           OverlayWidgetClass {
-           Slot AlignableSlot {
-            HorizontalAlign 3
-            VerticalAlign 3
-           }
+           Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 3 }
            {
-            PanelWidgetClass {
-             Slot OverlayWidgetSlot {
-              HorizontalAlign 3
-              VerticalAlign 3
-             }
-             Color 0.04 0.04 0.04 0.98
-             style full
-            }
-            TextWidgetClass {
-             Name "SliderText"
-             Slot OverlayWidgetSlot {
-              HorizontalAlign 3
-              VerticalAlign 3
-             }
-             "Ignore Cursor" 1
-             Color 0.94 0.94 0.94 1
-             Text ""
-             "Font Size" 18
-             "Horizontal Alignment" Center
-             "Vertical Alignment" Center
-            }
-           }
-          }
-         }
-        }
-       }
-      }
-     }
-    }
-    SizeLayoutWidgetClass {
-     Name "ParameterValueStepper"
-     Slot LayoutSlot {
-      HorizontalAlign 0
-      Padding 0 6 0 0
-     }
-     AllowWidthOverride 1
-     WidthOverride 168
-     AllowHeightOverride 1
-     HeightOverride 42
-     "Is Visible" 0
-     {
-      OverlayWidgetClass {
-       Slot AlignableSlot {
-        HorizontalAlign 3
-        VerticalAlign 3
-       }
-       {
-        PanelWidgetClass {
-         Slot OverlayWidgetSlot {
-          HorizontalAlign 3
-          VerticalAlign 3
-         }
-         Color 0.35 0.35 0.35 0.95
-         style outline_2px
-        }
-        HorizontalLayoutWidgetClass {
-         Slot OverlayWidgetSlot {
-          HorizontalAlign 3
-          VerticalAlign 3
-         }
-         {
-          SizeLayoutWidgetClass {
-           AllowWidthOverride 1
-           WidthOverride 44
-           {
-            ButtonWidgetClass {
-             Name "ParameterValueStepDown"
-             Slot AlignableSlot {
-              HorizontalAlign 3
-              VerticalAlign 3
-             }
-             Color 1 1 1 0
-             components {
-              SCR_ButtonBaseComponent "{6A4D00000000000F}" {
-               m_BackgroundDefault 0.08 0.08 0.08 0.98
-               m_BackgroundHovered 1 1 1 0.12
-              }
-             }
+            SizeLayoutWidgetClass {
+             Name "ParameterValueEditControl"
+             Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 }
              {
               OverlayWidgetClass {
-               Slot ButtonWidgetSlot {
+               Slot AlignableSlot {
                 HorizontalAlign 3
                 VerticalAlign 3
                }
                {
                 PanelWidgetClass {
-                 Name "Background"
                  Slot OverlayWidgetSlot {
                   HorizontalAlign 3
                   VerticalAlign 3
                  }
-                 Color 0.08 0.08 0.08 0.98
+                 Color 1 1 1 0.075
                  style full
                 }
-                TextWidgetClass "{6A4D000000000011}" {
-                 Name "ParameterValueStepDownText"
+                EditBoxWidgetClass {
+                 Name "ParameterValueEdit"
                  Slot OverlayWidgetSlot {
-                  HorizontalAlign 1
-                  VerticalAlign 1
+                  HorizontalAlign 3
+                  VerticalAlign 3
+                  Padding 12 0 12 0
                  }
-                 "Ignore Cursor" 1
-                 Text "-"
-                 "Font Size" 24
-                 "Min Font Size" 22
+                 components {
+                 SCR_EventHandlerComponent "{6A4D00000000000A}" {
+                 }
+                 }
+                 "Font Size" 18
                 }
                }
               }
              }
             }
-           }
-          }
-          SizeLayoutWidgetClass {
-           AllowWidthOverride 1
-           WidthOverride 80
-           {
-            OverlayWidgetClass {
-             Slot AlignableSlot {
-              HorizontalAlign 3
-              VerticalAlign 3
-             }
+            SizeLayoutWidgetClass {
+             Name "ParameterValueBoolControl"
+             Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 }
+             "Is Visible" 0
              {
-              PanelWidgetClass {
-               Slot OverlayWidgetSlot {
+              ButtonWidgetClass {
+               Name "ParameterValueBoolButton"
+               Slot AlignableSlot {
                 HorizontalAlign 3
                 VerticalAlign 3
                }
-               Color 0.04 0.04 0.04 0.98
-               style full
-              }
-              TextWidgetClass {
-               Name "ParameterValueStepValue"
-               Slot OverlayWidgetSlot {
-                HorizontalAlign 1
-                VerticalAlign 1
+               Color 1 1 1 0
+               components {
+                SCR_EventHandlerComponent "{6A4D00000000000C}" {
+                }
+                SCR_ButtonBaseComponent "{6A4D000000000020}" {
+                 m_BackgroundDefault 1 1 1 0
+                 m_BackgroundHovered 1 1 1 0
+                 m_BackgroundClicked 1 1 1 0
+                 m_bShowBorderOnFocus 1
+                 m_bShowBorderOnHover 1
+                }
                }
-               "Ignore Cursor" 1
-               Color 0.94 0.94 0.94 1
-               Text ""
-               "Font Size" 20
+               {
+                OverlayWidgetClass {
+                 Slot ButtonWidgetSlot {
+                  HorizontalAlign 3
+                  VerticalAlign 3
+                 }
+                 "Ignore Cursor" 1
+                 {
+                  ImageWidgetClass {
+                   Name "ParameterValueBoolBackground"
+                   Slot OverlayWidgetSlot {
+                    HorizontalAlign 3
+                    VerticalAlign 3
+                   }
+                   "Ignore Cursor" 1
+                   Color 0.08 0.08 0.08 0.95
+                  }
+                  TextWidgetClass {
+                   Name "ParameterValueBoolText"
+                   Slot OverlayWidgetSlot {
+                    HorizontalAlign 3
+                    VerticalAlign 3
+                   }
+                   "Ignore Cursor" 1
+                   Color 0.94 0.94 0.94 1
+                   Text ""
+                   "Font Size" 18
+                   "Horizontal Alignment" Center
+                   "Vertical Alignment" Center
+                  }
+                 }
+                }
+               }
               }
              }
             }
-           }
-          }
-          SizeLayoutWidgetClass {
-           AllowWidthOverride 1
-           WidthOverride 44
-           {
-            ButtonWidgetClass {
-             Name "ParameterValueStepUp"
-             Slot AlignableSlot {
-              HorizontalAlign 3
-              VerticalAlign 3
-             }
-             Color 1 1 1 0
+            SizeLayoutWidgetClass {
+             Name "ParameterValueCombo"
+             Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 }
+             "Is Visible" 0
              components {
-              SCR_ButtonBaseComponent "{6A4D000000000010}" {
-               m_BackgroundDefault 0.08 0.08 0.08 0.98
-               m_BackgroundHovered 1 1 1 0.12
+               SCR_ComboBoxComponent "{6A4D000000000014}" {
+                m_fMaxListHeight 240
+                m_bCreateListBelow 1
+                m_sElementLayout "{6A4D00000000001A}UI/layouts/Briefing/Lobby_Briefing_Parameter_Option.layout"
+               }
+             }
+             {
+              ButtonWidgetClass {
+               Name "ComboButton"
+               Slot AlignableSlot {
+                HorizontalAlign 3
+                VerticalAlign 3
+               }
+               Color 1 1 1 0
+               components {
+                SCR_EventHandlerComponent "{6A4D000000000015}" {
+                }
+                SCR_ButtonBaseComponent "{6A4D000000000016}" {
+                }
+               }
+               {
+                OverlayWidgetClass {
+                 Slot ButtonWidgetSlot {
+                  HorizontalAlign 3
+                  VerticalAlign 3
+                 }
+                 {
+                  OverlayWidgetClass {
+                   Name "OverlayText"
+                   Slot OverlayWidgetSlot {
+                    HorizontalAlign 3
+                    VerticalAlign 3
+                   }
+                   {
+                    PanelWidgetClass {
+                     Name "Background"
+                     Slot OverlayWidgetSlot {
+                      HorizontalAlign 3
+                      VerticalAlign 3
+                     }
+                     Color 1 1 1 0.075
+                     style full
+                    }
+                    TextWidgetClass {
+                     Name "Content"
+                     Slot OverlayWidgetSlot {
+                      HorizontalAlign 3
+                      VerticalAlign 1
+                      Padding 12 0 44 0
+                     }
+                     Color 0.94 0.94 0.94 1
+                     Text ""
+                     "Font Size" 18
+                    }
+                   }
+                  }
+                  TextWidgetClass {
+                   Slot OverlayWidgetSlot {
+                    HorizontalAlign 2
+                    VerticalAlign 1
+                    Padding 0 0 14 0
+                   }
+                   "Ignore Cursor" 1
+                   Color 0.85 0.85 0.85 1
+                   Text "v"
+                   "Font Size" 18
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+            SizeLayoutWidgetClass {
+             Name "ParameterValueSliderControl"
+             Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 }
+              "Is Visible" 0
+             components {
+              SCR_SliderComponent "{6A4D00000000000D}" {
+               m_iDecimalPrecision 2
+               m_bRoundValue 1
               }
              }
              {
+              HorizontalLayoutWidgetClass {
+               Name "ParameterValueSliderLine"
+               Slot AlignableSlot {
+                HorizontalAlign 3
+                VerticalAlign 3
+               }
+               {
+                SliderWidgetClass {
+                 Name "Slider"
+                 Color 0.9 0.68 0.27 1
+                 Size 44 44
+                 Slot LayoutSlot {
+                   VerticalAlign 3
+                   Padding 0 0 4 0
+                   SizeMode Fill
+                 }
+                 components {
+                  SCR_EventHandlerComponent "{6A4D00000000000E}" {
+                  }
+                 }
+                }
+                SizeLayoutWidgetClass {
+                 AllowWidthOverride 1
+                 WidthOverride 64
+                 {
+                  OverlayWidgetClass {
+                   Slot AlignableSlot {
+                    HorizontalAlign 3
+                    VerticalAlign 3
+                   }
+                   {
+                    PanelWidgetClass {
+                     Slot OverlayWidgetSlot {
+                      HorizontalAlign 3
+                      VerticalAlign 3
+                     }
+                     Color 0.04 0.04 0.04 0.98
+                     style full
+                    }
+                    TextWidgetClass {
+                     Name "SliderText"
+                     Slot OverlayWidgetSlot {
+                      HorizontalAlign 3
+                      VerticalAlign 3
+                     }
+                     "Ignore Cursor" 1
+                     Color 0.94 0.94 0.94 1
+                     Text ""
+                     "Font Size" 18
+                     "Horizontal Alignment" Center
+                     "Vertical Alignment" Center
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+            SizeLayoutWidgetClass {
+             Name "ParameterValueStepper"
+             Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 }
+             "Is Visible" 0
+             {
               OverlayWidgetClass {
-               Slot ButtonWidgetSlot {
+               Slot AlignableSlot {
                 HorizontalAlign 3
                 VerticalAlign 3
                }
                {
                 PanelWidgetClass {
-                 Name "Background"
                  Slot OverlayWidgetSlot {
                   HorizontalAlign 3
                   VerticalAlign 3
                  }
-                 Color 0.08 0.08 0.08 0.98
-                 style full
+                 Color 0.35 0.35 0.35 0.95
+                 style outline_2px
                 }
-                TextWidgetClass "{6A4D000000000012}" {
-                 Name "ParameterValueStepUpText"
+                HorizontalLayoutWidgetClass {
                  Slot OverlayWidgetSlot {
-                  HorizontalAlign 1
-                  VerticalAlign 1
+                  HorizontalAlign 3
+                  VerticalAlign 3
                  }
-                 "Ignore Cursor" 1
-                 Text "+"
-                 "Font Size" 24
-                 "Min Font Size" 22
+                 {
+                  SizeLayoutWidgetClass {
+                   AllowWidthOverride 1
+                   WidthOverride 44
+                   {
+                    ButtonWidgetClass {
+                     Name "ParameterValueStepDown"
+                     Slot AlignableSlot {
+                      HorizontalAlign 3
+                      VerticalAlign 3
+                     }
+                     Color 1 1 1 0
+                     components {
+                      SCR_ButtonBaseComponent "{6A4D00000000000F}" {
+                       m_BackgroundDefault 0.08 0.08 0.08 0.98
+                       m_BackgroundHovered 1 1 1 0.12
+                      }
+                     }
+                     {
+                      OverlayWidgetClass {
+                       Slot ButtonWidgetSlot {
+                        HorizontalAlign 3
+                        VerticalAlign 3
+                       }
+                       {
+                        PanelWidgetClass {
+                         Name "Background"
+                         Slot OverlayWidgetSlot {
+                          HorizontalAlign 3
+                          VerticalAlign 3
+                         }
+                         Color 0.08 0.08 0.08 0.98
+                         style full
+                        }
+                        TextWidgetClass "{6A4D000000000011}" {
+                         Name "ParameterValueStepDownText"
+                         Slot OverlayWidgetSlot {
+                          HorizontalAlign 1
+                          VerticalAlign 1
+                         }
+                         "Ignore Cursor" 1
+                         Text "-"
+                         "Font Size" 24
+                         "Min Font Size" 22
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  }
+                  SizeLayoutWidgetClass {
+                   Slot LayoutSlot { SizeMode Fill VerticalAlign 3 }
+                   {
+                    OverlayWidgetClass {
+                     Slot AlignableSlot {
+                      HorizontalAlign 3
+                      VerticalAlign 3
+                     }
+                     {
+                      PanelWidgetClass {
+                       Slot OverlayWidgetSlot {
+                        HorizontalAlign 3
+                        VerticalAlign 3
+                       }
+                       Color 0.04 0.04 0.04 0.98
+                       style full
+                      }
+                      TextWidgetClass {
+                       Name "ParameterValueStepValue"
+                       "Horizontal Alignment" Center
+                       "Min Font Size" 16
+                       Slot OverlayWidgetSlot {
+                        HorizontalAlign 3
+                        VerticalAlign 1
+                       }
+                       "Ignore Cursor" 1
+                       Color 0.94 0.94 0.94 1
+                       Text ""
+                       "Font Size" 18
+                      }
+                     }
+                    }
+                   }
+                  }
+                  SizeLayoutWidgetClass {
+                   AllowWidthOverride 1
+                   WidthOverride 44
+                   {
+                    ButtonWidgetClass {
+                     Name "ParameterValueStepUp"
+                     Slot AlignableSlot {
+                      HorizontalAlign 3
+                      VerticalAlign 3
+                     }
+                     Color 1 1 1 0
+                     components {
+                      SCR_ButtonBaseComponent "{6A4D000000000010}" {
+                       m_BackgroundDefault 0.08 0.08 0.08 0.98
+                       m_BackgroundHovered 1 1 1 0.12
+                      }
+                     }
+                     {
+                      OverlayWidgetClass {
+                       Slot ButtonWidgetSlot {
+                        HorizontalAlign 3
+                        VerticalAlign 3
+                       }
+                       {
+                        PanelWidgetClass {
+                         Name "Background"
+                         Slot OverlayWidgetSlot {
+                          HorizontalAlign 3
+                          VerticalAlign 3
+                         }
+                         Color 0.08 0.08 0.08 0.98
+                         style full
+                        }
+                        TextWidgetClass "{6A4D000000000012}" {
+                         Name "ParameterValueStepUpText"
+                         Slot OverlayWidgetSlot {
+                          HorizontalAlign 1
+                          VerticalAlign 1
+                         }
+                         "Ignore Cursor" 1
+                         Text "+"
+                         "Font Size" 24
+                         "Min Font Size" 22
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
                 }
                }
               }

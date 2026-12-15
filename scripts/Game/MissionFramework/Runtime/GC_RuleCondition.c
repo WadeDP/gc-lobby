@@ -23,6 +23,9 @@ class GC_RuleCondition
 	[Attribute("0", UIWidgets.ComboBox, "Choose a group of checks, a named true/false flag, or a fixed test answer.", enums: {ParamEnum("Group of checks", "0"), ParamEnum("Flag is true", "1"), ParamEnum("Test answer", "2")})]
 	int m_iCheck;
 
+	static const int PARAMETER = 15;
+	ref GC_ParameterCondition m_Parameter;
+
 	[Attribute("0", UIWidgets.CheckBox, "Turn a passing answer into a failing answer, and a failing answer into a passing answer.")]
 	bool m_bReverseAnswer;
 
@@ -91,10 +94,13 @@ class GC_RuleCondition
 	//! Validate before inversion, so malformed data can never become a passing check.
 	bool IsValid(int depth = 0)
 	{
-		if (depth > 16 || m_iCheck < 0 || m_iCheck > 14)
+		if (depth > 16 || m_iCheck < 0 || m_iCheck > PARAMETER)
 			return false;
 		switch (m_iCheck)
 		{
+			case PARAMETER:
+				return m_Parameter && !m_Parameter.m_sFaction.IsEmpty() && !m_Parameter.m_sKey.IsEmpty()
+					&& m_Parameter.m_iComparison >= 0 && m_Parameter.m_iComparison <= 3;
 			case 14:
 				return !m_sAIGroup.IsEmpty() && m_eAIGroupMode >= EGroupControlMode.NONE && m_eAIGroupMode < EGroupControlMode.LAST;
 			case 13:
@@ -496,6 +502,9 @@ class GC_RuleCondition
 			return false;
 		switch (m_iCheck)
 		{
+			case PARAMETER:
+				bool parameterAnswer;
+				return m_Parameter && m_Parameter.TryEvaluate(parameterAnswer);
 			case 14:
 				GC_AIGroupObservation group;
 				return aiGroups && aiGroups.Find(this, group) && group && group.IsAvailable(this);
@@ -543,6 +552,9 @@ class GC_RuleCondition
 			case 1:
 				if (flags)
 					flags.Find(m_sFlagName, answer);
+				break;
+			case PARAMETER:
+				m_Parameter.TryEvaluate(answer);
 				break;
 			case 14:
 				answer = aiGroups.Get(this).Passes(this);

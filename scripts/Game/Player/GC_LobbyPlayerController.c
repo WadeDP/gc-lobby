@@ -1900,14 +1900,13 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		Rpc(RpcAsk_SetNetworkCameraTarget, -1);
 	}
 
-	//! Sends one complete local parameter draft. The server derives the player
+	//! Sends only changed parameter values. The server derives the player
 	//! identity from this owning controller and never trusts a client id.
 	void RequestApplyScenarioParameters(int baseRevision, array<ref GC_LobbyParameterValue> values)
 	{
 		if (!values)
 			return;
 
-		PrintFormat("GC | Parameters RPC | request queued: player=%1 revision=%2 values=%3", GetPlayerId(), baseRevision, values.Count());
 		m_iScenarioParameterRequest++;
 		Rpc(RpcAsk_RequestScenarioParameters, m_iScenarioParameterRequest, baseRevision, values);
 	}
@@ -1944,6 +1943,42 @@ class GC_LobbyPlayerController : SCR_PlayerController
 			lobbyManager.TryAdvanceLobbyPhase(GetPlayerId(), requestedPhase);
 	}
 
+	void RequestParameterView()
+	{
+		if (!Replication.IsServer() && GetGame().GetPlayerController() == this)
+			Rpc(RpcAsk_ParameterView);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
+	protected void RpcAsk_ParameterView()
+	{
+		SendParameterView();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void SendParameterView()
+	{
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		int playerId = GetPlayerId();
+		if (!Replication.IsServer() || !manager || playerId <= 0 || !GetGame().GetPlayerManager().IsPlayerConnected(playerId)
+			|| !manager.HasScenarioParameters() || GetGame().GetPlayerController() == this)
+			return;
+
+		GC_LobbyParameterCatalog catalog = manager.GetScenarioParameterCatalog();
+		Rpc(RpcDo_ParameterView, catalog.GetRevision(), catalog.ValuesForViewer(manager.GetPlayerFaction(playerId), SCR_Global.IsAdmin(playerId)));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
+	protected void RpcDo_ParameterView(int revision, array<ref GC_LobbyParameterValue> values)
+	{
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (manager && GetGame().GetPlayerController() == this)
+			manager.ReceiveParameterView(revision, values);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
 	protected void RpcAsk_RequestScenarioParameters(int requestId, int baseRevision, array<ref GC_LobbyParameterValue> values)
 	{
@@ -1959,7 +1994,7 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Acknowledgement is separate from the authoritative snapshot broadcast.
+	//! Acknowledgement is separate from the authoritative owner snapshot.
 	//! Ignore responses superseded by a newer request from this controller.
 	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
 	protected void RpcDo_ScenarioParameterResult(int requestId, bool accepted, int revision)
