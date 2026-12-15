@@ -11,8 +11,60 @@ class GC_LobbySpectatorBodyComponent : ScriptComponent
 	protected float m_fFollowDestinationExpiry;
 	protected int m_iVoiceSignal = -1;
 	protected float m_fPreviousVoiceSignal;
+	protected GC_LobbyManager m_VoiceManager;
+	protected int m_iReceivedVoiceSlot;
 	protected static const float LOWERED_VOICE_MARKER = 2;
 	protected static const float SPECTATOR_VOICE_MARKER = 3;
+
+	//------------------------------------------------------------------------------------------------
+	//! Keep the current receive route for the same 500 ms as the speaking indicator.
+	//! Priority can arrive after playback starts or end between packets.
+	void ReceiveLobbyVoice(GC_LobbyManager manager, int playerId, int slot)
+	{
+		if (slot < 0)
+		{
+			EndLobbyVoice();
+			return;
+		}
+
+		if (m_VoiceManager != manager)
+		{
+			UnbindVoiceGain();
+			m_VoiceManager = manager;
+			manager.m_OnPriorityVoiceChanged.Insert(RefreshLobbyVoiceGain);
+		}
+		m_iReceivedVoiceSlot = slot;
+		SetLobbyVoiceLowered(manager.ShouldLowerLobbyVoice(playerId, SCR_PlayerController.GetLocalPlayerId(), slot));
+		GetGame().GetCallqueue().Remove(EndLobbyVoice);
+		GetGame().GetCallqueue().CallLater(EndLobbyVoice, 500);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void RefreshLobbyVoiceGain()
+	{
+		int senderId = GetGame().GetPlayerManager().GetPlayerIdFromControlledEntity(GetOwner());
+		IEntity listener = SCR_PlayerController.GetLocalControlledEntity();
+		if (!m_VoiceManager || m_VoiceManager != GC_LobbyManager.GetManager() || senderId <= 0 || !listener || !listener.FindComponent(GC_LobbySpectatorBodyComponent))
+			return;
+
+		SetLobbyVoiceLowered(m_VoiceManager.ShouldLowerLobbyVoice(senderId, SCR_PlayerController.GetLocalPlayerId(), m_iReceivedVoiceSlot));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void EndLobbyVoice()
+	{
+		UnbindVoiceGain();
+		SetLobbyVoiceLowered(false);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void UnbindVoiceGain()
+	{
+		if (m_VoiceManager)
+			m_VoiceManager.m_OnPriorityVoiceChanged.Remove(RefreshLobbyVoiceGain);
+		m_VoiceManager = null;
+		GetGame().GetCallqueue().Remove(EndLobbyVoice);
+	}
 
 	//------------------------------------------------------------------------------------------------
 	//! Native VoN copies only a fixed set of sender signals into each stream. These
@@ -30,12 +82,8 @@ class GC_LobbySpectatorBodyComponent : ScriptComponent
 				return;
 			m_fPreviousVoiceSignal = signals.GetSignalValue(m_iVoiceSignal);
 		}
-		GetGame().GetCallqueue().Remove(SetLobbyVoiceLowered);
 		if (lowered)
-		{
 			signals.SetSignalValue(m_iVoiceSignal, LOWERED_VOICE_MARKER);
-			GetGame().GetCallqueue().CallLater(SetLobbyVoiceLowered, 250, false, false);
-		}
 		else
 			signals.SetSignalValue(m_iVoiceSignal, SPECTATOR_VOICE_MARKER);
 	}
@@ -43,9 +91,9 @@ class GC_LobbySpectatorBodyComponent : ScriptComponent
 	//------------------------------------------------------------------------------------------------
 	protected void RestoreVoiceSignal()
 	{
+		UnbindVoiceGain();
 		if (m_iVoiceSignal < 0)
 			return;
-		GetGame().GetCallqueue().Remove(SetLobbyVoiceLowered);
 		SignalsManagerComponent signals = SignalsManagerComponent.Cast(GetOwner().FindComponent(SignalsManagerComponent));
 		if (signals && (signals.GetSignalValue(m_iVoiceSignal) == LOWERED_VOICE_MARKER || signals.GetSignalValue(m_iVoiceSignal) == SPECTATOR_VOICE_MARKER))
 			signals.SetSignalValue(m_iVoiceSignal, m_fPreviousVoiceSignal);

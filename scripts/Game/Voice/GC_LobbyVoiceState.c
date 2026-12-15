@@ -102,8 +102,8 @@ class GC_LobbyVoiceState
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! T priority is local to the listener's selected channel. A faction call
-	//! competes there only if the T speaker also receives that faction.
+	//! Faction priority competes with both routes heard by that faction's listeners.
+	//! Chat priority stays local to the selected room.
 	bool ShouldLowerVoice(int playerId, int listenerId, int slot, GC_LobbyRoster roster)
 	{
 		if (m_mPriorityRooms.IsEmpty() || m_mPriorityRooms.Contains(playerId))
@@ -113,14 +113,14 @@ class GC_LobbyVoiceState
 			return false;
 
 		string chat = listener.GetRoomKey();
-		Faction faction;
+		Faction listenerFaction = roster.GetPlayerFaction(listenerId);
 		string factionRoom;
+		if (listenerFaction)
+			factionRoom = "faction:" + listenerFaction.GetFactionKey();
 		if (slot == GC_LobbyRadio.FACTION)
 		{
-			faction = roster.GetPlayerFaction(listenerId);
-			if (!faction || roster.GetPlayerFaction(playerId) != faction)
+			if (!listenerFaction || roster.GetPlayerFaction(playerId) != listenerFaction)
 				return false;
-			factionRoom = "faction:" + faction.GetFactionKey();
 		}
 		else if (slot == GC_LobbyRadio.CHAT)
 		{
@@ -133,9 +133,9 @@ class GC_LobbyVoiceState
 
 		foreach (int speakerId, string activeRoom : m_mPriorityRooms)
 		{
-			if (faction && activeRoom == factionRoom)
+			if (listenerFaction && activeRoom == factionRoom)
 				return true;
-			if (activeRoom != chat || (faction && roster.GetPlayerFaction(speakerId) != faction))
+			if (activeRoom != chat || (slot == GC_LobbyRadio.FACTION && roster.GetPlayerFaction(speakerId) != listenerFaction))
 				continue;
 
 			// Global and admin-assigned rooms can mix factions. Only admin and
@@ -147,7 +147,7 @@ class GC_LobbyVoiceState
 				return true;
 
 			Faction commandFaction = roster.GetPlayerFaction(speakerId);
-			if (commandFaction && roster.GetPlayerFaction(listenerId) == commandFaction && roster.GetPlayerFaction(playerId) == commandFaction)
+			if (commandFaction && listenerFaction == commandFaction && roster.GetPlayerFaction(playerId) == commandFaction)
 				return true;
 		}
 		return false;
