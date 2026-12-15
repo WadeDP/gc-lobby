@@ -8,7 +8,7 @@ Start with every applicable standard below. Where the brief is silent, follow th
 - **Assets.** Keep vehicles, distinctive loadouts and new mods that improve play. When options play equally well, prefer the smaller additional download. Check dependencies and server stability using [mod selection](mods.md).
 - **Map and setup.** Create a black, auto-framed AO and timed setup zones. Choose duration and restrictions to fit each side. Verify that spawn footprints, intended routes and objectives work within those limits. See [Lobby](lobby.md).
 - **Briefing.** Follow the [standard GC briefing](lobby.md#standard-gc-briefings). Give unassigned players a short mission description under Summary. Give each side its task, essential deadline and useful intelligence. Omit redundant pages, visible UI details and scripted surprises. Verify the remaining claims against the mission.
-- **AI.** Give each group a purpose and appropriate waypoint sequence or trigger. Vary behavior where it adds interest. Deliberate static guards are fine. Verify the behavior in play.
+- **AI.** Mix mobile groups with individually placed [static sentries](content.md#static-ai-sentries) where the terrain offers useful posts. Use `GC_StaticSentryComponent` for a specific tower platform, window or gatehouse. Use Defend for an area. Verify both in play.
 - **Replayability.** Vary meaningful choices and let AI react where it fits. See [dynamic missions](dynamic.md).
 - **Endings.** Give players a concrete objective beyond kill counts, a mission deadline and appropriate casualty limits. Define the result for each path and which wins if they coincide. Use Lobby's End Mission action with its standard two-minute countdown. See [logic](logic.md).
 
