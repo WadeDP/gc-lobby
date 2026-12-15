@@ -7,8 +7,10 @@ modded class GC_LobbyPlayerController
 	protected GC_BriefingViewComponent m_GC_MapBriefingView;
 	protected Widget m_wGC_VerticalTools;
 	protected Widget m_wGC_HorizontalTools;
-	protected Widget m_wGC_ToolMenu;
-	protected static const float GC_TOOL_MENU_LIFT = 24;
+	protected Widget m_wGC_ToolContainer;
+	protected Widget m_wGC_ToolFrames;
+	protected static const float GC_NATIVE_TOOL_TOP = 48;
+	protected static const float GC_MAP_TOOL_TOP = 24;
 	bool m_bGC_BriefingHidden;
 	protected static const ResourceName GC_MAP_BRIEFING_LAYOUT = "{9D73A4B260E918C5}UI/layouts/Briefing/Lobby_Map_Briefing.layout";
 
@@ -67,15 +69,27 @@ modded class GC_LobbyPlayerController
 		m_wGC_HorizontalTools.SetName("ToolMenuHoriz");
 		FrameSlot.SetSizeToContent(m_wGC_HorizontalTools, true);
 
-		// Raise only the button row. The journal shares its parent container.
-		if (HorizontalLayoutWidget.Cast(menu.GetParent()))
+		// Move the clipping boundary with the row. Keep the journal and other
+		// tool panels at their original screen position with positive padding.
+		HorizontalLayoutWidget container = HorizontalLayoutWidget.Cast(menu.GetParent());
+		if (!container || container.GetName() != "ToolMenuContainer" || !FrameWidget.Cast(container.GetParent()))
+			return;
+
+		float left, top, right, bottom;
+		FrameSlot.GetOffsets(container, left, top, right, bottom);
+		if (top != GC_NATIVE_TOOL_TOP)
+			return;
+
+		m_wGC_ToolContainer = container;
+		FrameSlot.SetOffsets(container, left, GC_MAP_TOOL_TOP, right, bottom);
+		Widget frames = container.FindAnyWidget("ToolFramesOverlay");
+		if (frames && frames.GetParent() == container)
 		{
-			float left, top, right, bottom;
-			LayoutSlot.GetPadding(menu, left, top, right, bottom);
+			LayoutSlot.GetPadding(frames, left, top, right, bottom);
 			if (top == 0)
 			{
-				m_wGC_ToolMenu = menu;
-				LayoutSlot.SetPadding(menu, left, -GC_TOOL_MENU_LIFT, right, bottom);
+				m_wGC_ToolFrames = frames;
+				LayoutSlot.SetPadding(frames, left, GC_NATIVE_TOOL_TOP - GC_MAP_TOOL_TOP, right, bottom);
 			}
 		}
 	}
@@ -112,14 +126,21 @@ modded class GC_LobbyPlayerController
 				m_iGC_MapTab = m_GC_MapBriefingView.GetSelectedTab();
 		}
 		m_GC_MapBriefingView = null;
-		if (m_wGC_ToolMenu && HorizontalLayoutWidget.Cast(m_wGC_ToolMenu.GetParent()))
+		float left, top, right, bottom;
+		if (m_wGC_ToolContainer && FrameWidget.Cast(m_wGC_ToolContainer.GetParent()))
 		{
-			float left, top, right, bottom;
-			LayoutSlot.GetPadding(m_wGC_ToolMenu, left, top, right, bottom);
-			if (top == -GC_TOOL_MENU_LIFT)
-				LayoutSlot.SetPadding(m_wGC_ToolMenu, left, 0, right, bottom);
+			FrameSlot.GetOffsets(m_wGC_ToolContainer, left, top, right, bottom);
+			if (top == GC_MAP_TOOL_TOP)
+				FrameSlot.SetOffsets(m_wGC_ToolContainer, left, GC_NATIVE_TOOL_TOP, right, bottom);
 		}
-		m_wGC_ToolMenu = null;
+		if (m_wGC_ToolContainer && m_wGC_ToolFrames && m_wGC_ToolFrames.GetParent() == m_wGC_ToolContainer)
+		{
+			LayoutSlot.GetPadding(m_wGC_ToolFrames, left, top, right, bottom);
+			if (top == GC_NATIVE_TOOL_TOP - GC_MAP_TOOL_TOP)
+				LayoutSlot.SetPadding(m_wGC_ToolFrames, left, 0, right, bottom);
+		}
+		m_wGC_ToolFrames = null;
+		m_wGC_ToolContainer = null;
 		if (m_wGC_HorizontalTools)
 			m_wGC_HorizontalTools.RemoveFromHierarchy();
 		if (m_wGC_VerticalTools && m_wGC_VerticalTools.GetName() == "GC_OriginalToolColumn")
