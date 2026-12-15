@@ -56,14 +56,20 @@ supported native rich-text formatting may be nested inside the custom tag label.
   preserved from that dimension. With both, the image fits inside the requested
   box without distortion. Every image is additionally clamped to the current
   document width and centered with vertical separation from adjacent text.
-- Block-image bodies retain native rich-text formatting before, between, and
-  after images. The text between two block images may also use GC Lobby
-  custom interactive/decoration spans (`action`, `marker`, `link`, `u`, `s`,
-  `strike`, `size`) and inline images, with the same one-paragraph rule as a body
-  without block images. Malformed or unsupported combinations show a safe
-  validation message.
+- Each text section before, between or after block images can have one
+  interactive `<p>...</p>` alongside native rich text. Put all markers, actions,
+  links, decorations and inline images for that section in the same paragraph.
+  A second interactive paragraph in one section triggers a validation message.
 - Images must resolve to packaged Resource Database assets. Remote URLs and local
   filesystem paths are not loaded.
+
+Example using the Arland showcase marker and a packaged texture:
+
+```html
+<p>Meet at the <marker name="GC_ShowcaseMarker">rally point</marker>.</p>
+<img resource="{2FBD8DA665FB8AF1}UI/Textures/VON/ANPRC68-100px_UI.edds" width="96" />
+<p><action id="debug_print">Test the briefing action</action></p>
+```
 
 ### Current dynamic scenario contract
 

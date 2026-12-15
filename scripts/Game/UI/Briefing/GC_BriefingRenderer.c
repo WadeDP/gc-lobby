@@ -7,12 +7,9 @@ class GC_BriefingRenderer
 	protected static const float MIN_BLOCK_IMAGE_DIMENSION = 16;
 	protected static const float MAX_BLOCK_IMAGE_DIMENSION = 2048;
 	protected static const float BLOCK_IMAGE_VERTICAL_PADDING = 16;
-	protected static const string BLOCK_IMAGE_TAG_PREFIX = "<img ";
-	protected static const string BLOCK_IMAGE_TAG_CLOSE = "/>";
 	protected static const ResourceName BLOCK_TEXT_LAYOUT = "{6A4D000000000004}UI/layouts/Briefing/Lobby_Briefing_Block_Text.layout";
 	protected static const ResourceName BLOCK_IMAGE_LAYOUT = "{6A4D000000000005}UI/layouts/Briefing/Lobby_Briefing_Block_Image.layout";
 	protected static const ResourceName BLOCK_INTERACTIVE_LAYOUT = "{6A4D000000000021}UI/layouts/Briefing/Lobby_Briefing_Block_Interactive.layout";
-	protected static const string INLINE_IMAGE_ATTRIBUTE = "inline=\"true\"";
 
 	protected Widget m_wBlockImageFlow;
 	protected ScrollLayoutWidget m_wSectionScroll;
@@ -44,124 +41,74 @@ class GC_BriefingRenderer
 		return true;
 	}
 
-	//! Renders text and block images in order. Text between images may carry
-	//! GC Lobby inline markup (markers, actions, links, inline images), which is
-	//! rendered by its own interactive block.
+	//! Each run between block images may contain one interactive paragraph.
 	bool ConfigureBlocks(string content, GC_LobbyManager lobbyManager = null, GC_BriefingMapFocusController mapFocusController = null)
 	{
-	    Clear();
-	    if (!m_wBlockImageFlow)
-	        return false;
+		Clear();
+		if (!m_wBlockImageFlow)
+			return false;
 
-	    m_LobbyManager = lobbyManager;
-	    m_MapFocusController = mapFocusController;
+		m_LobbyManager = lobbyManager;
+		m_MapFocusController = mapFocusController;
+		int cursor;
+		while (cursor < content.Length())
+		{
+			int start = GC_BriefingParser.FindNextImage(content, cursor, false);
+			if (start < 0)
+				start = content.Length();
 
-	    int cursor;
-	    int imageCount;
-	    while (cursor < content.Length())
-	    {
-	        int tagStart = FindNextBlockImageTag(content, cursor);
-	        if (tagStart < 0)
-	        {
-	            if (!AddBlockText(content.Substring(cursor, content.Length() - cursor)))
-	            {
-	                Clear();
-	                return false;
-	            }
+			if (start > cursor && !AddBlockText(content.Substring(cursor, start - cursor)))
+				break;
 
-	            cursor = content.Length();
-	            continue;
-	        }
+			if (start == content.Length())
+			{
+				cursor = start;
+				break;
+			}
 
-	        if (!AddBlockText(content.Substring(cursor, tagStart - cursor)))
-	        {
-	            Clear();
-	            return false;
-	        }
+			int end = content.IndexOfFrom(start, GC_BriefingParser.IMAGE_TAG_CLOSE);
+			if (end < 0 || m_aBlockImageSizes.Count() >= MAX_BLOCK_IMAGES)
+				break;
 
-	        int tagEnd = content.IndexOfFrom(tagStart, BLOCK_IMAGE_TAG_CLOSE);
-	        if (tagEnd < 0 || imageCount >= MAX_BLOCK_IMAGES)
-	        {
-	            Clear();
-	            return false;
-	        }
+			end += GC_BriefingParser.IMAGE_TAG_CLOSE.Length();
+			if (!AddBlockImage(content.Substring(start, end - start)))
+				break;
 
-	        int afterTag = tagEnd + BLOCK_IMAGE_TAG_CLOSE.Length();
-	        string tag = content.Substring(tagStart, afterTag - tagStart);
-	        if (!AddBlockImage(tag))
-	        {
-	            Clear();
-	            return false;
-	        }
+			cursor = end;
+		}
 
-	        imageCount++;
-	        cursor = afterTag;
-	    }
+		if (cursor != content.Length() || m_aBlockImageSizes.IsEmpty())
+		{
+			Clear();
+			return false;
+		}
 
-	    if (imageCount == 0)
-	        return false;
-
-	    m_wBlockImageFlow.SetVisible(true);
-	    return true;
+		m_wBlockImageFlow.SetVisible(true);
+		return true;
 	}
 
-	protected bool HasInlineImageTag(string content)
-	{
-	    return GC_BriefingParser.HasInlineImageTag(content);
-	}
-
-	protected bool HasBlockImageTag(string content)
-	{
-	    return GC_BriefingParser.HasBlockImageTag(content);
-	}
-
-	//! Next image tag that is a block image. Inline images stay part of the text.
-	protected int FindNextBlockImageTag(string content, int searchStart)
-	{
-	    int tagStart = content.IndexOfFrom(searchStart, BLOCK_IMAGE_TAG_PREFIX);
-	    while (tagStart >= 0)
-	    {
-	        int tagEnd = content.IndexOfFrom(tagStart, BLOCK_IMAGE_TAG_CLOSE);
-	        if (tagEnd < 0)
-	            return tagStart;
-
-	        string tag = content.Substring(tagStart, tagEnd - tagStart);
-	        if (!tag.Contains(INLINE_IMAGE_ATTRIBUTE))
-	            return tagStart;
-
-	        tagStart = content.IndexOfFrom(tagEnd, BLOCK_IMAGE_TAG_PREFIX);
-	    }
-
-	    return -1;
-	}
-
+	//------------------------------------------------------------------------------------------------
 	protected bool AddBlockText(string content)
 	{
-	    if (content.IsEmpty() || !m_wBlockImageFlow)
-	        return true;
+		if (GC_BriefingParser.HasInteractiveMarkup(content))
+			return AddBlockInteractive(content);
 
-	    int tagType;
-	    int tagStart;
-	    if (GC_BriefingParser.FindNextInlineTag(content, 0, tagType, tagStart))
-	        return AddBlockInteractive(content);
+		Widget root = GetGame().GetWorkspace().CreateWidgets(BLOCK_TEXT_LAYOUT, m_wBlockImageFlow);
+		RichTextWidget textBlock = RichTextWidget.Cast(root);
+		if (!textBlock)
+		{
+			if (root)
+				root.RemoveFromHierarchy();
 
-	    Widget textRoot = GetGame().GetWorkspace().CreateWidgets(BLOCK_TEXT_LAYOUT, m_wBlockImageFlow);
-	    RichTextWidget textBlock = RichTextWidget.Cast(textRoot);
-	    if (!textBlock)
-	    {
-	        if (textRoot)
-	            textRoot.RemoveFromHierarchy();
+			return false;
+		}
 
-	        return true;
-	    }
-
-	    textBlock.SetText(content);
-	    m_aBlockTextWidgets.Insert(textBlock);
-	    return true;
+		textBlock.SetText(content);
+		m_aBlockTextWidgets.Insert(textBlock);
+		return true;
 	}
 
-	//! Text with inline markup between block images. Returns false when the markup
-	//! is malformed, so the section shows the standard invalid-markup notice.
+	//------------------------------------------------------------------------------------------------
 	protected bool AddBlockInteractive(string content)
 	{
 	    Widget root = GetGame().GetWorkspace().CreateWidgets(BLOCK_INTERACTIVE_LAYOUT, m_wBlockImageFlow);

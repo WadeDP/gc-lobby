@@ -86,8 +86,14 @@ class GC_BriefingInteractiveRenderer
 	        return false;
 
 	    int inlineStart = paragraphStart + 3;
-	    m_wActionMarkerBefore.SetText(content.Substring(0, paragraphStart));
-	    m_wActionMarkerAfter.SetText(content.Substring(paragraphEnd + 4, content.Length() - paragraphEnd - 4));
+		string before = content.Substring(0, paragraphStart);
+		string after = content.Substring(paragraphEnd + 4, content.Length() - paragraphEnd - 4);
+		// Native rich text cannot dispatch a second custom paragraph.
+		if (GC_BriefingParser.HasInteractiveMarkup(before) || GC_BriefingParser.HasInteractiveMarkup(after))
+			return false;
+
+		m_wActionMarkerBefore.SetText(before);
+		m_wActionMarkerAfter.SetText(after);
 
 	    string inlineContent = content.Substring(inlineStart, paragraphEnd - inlineStart);
 	    int cursor;
@@ -537,7 +543,8 @@ class GC_BriefingInteractiveRenderer
 	    string markerName = m_aInlineMarkerNames[buttonIndex];
 	    if (!markerName.IsEmpty())
 	    {
-	        m_MapFocusController.Focus(markerName, m_LobbyManager);
+			if (m_MapFocusController)
+				m_MapFocusController.Focus(markerName, m_LobbyManager);
 	        return;
 	    }
 

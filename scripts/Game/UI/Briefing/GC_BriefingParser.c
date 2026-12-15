@@ -50,50 +50,53 @@ class GC_BriefingParser
 		return content.Contains(SCENARIO_TAG);
 	}
 
-	static bool HasInlineImageTag(string content)
+	//! Called only on text runs after block images have been separated.
+	static bool HasInteractiveMarkup(string content)
 	{
-		int cursor;
-		while (cursor < content.Length())
-		{
-			int tagStart = content.IndexOfFrom(cursor, IMAGE_TAG_PREFIX);
-			if (tagStart < 0)
-				return false;
-
-			int tagEnd = content.IndexOfFrom(tagStart, IMAGE_TAG_CLOSE);
-			if (tagEnd < 0)
-				return false;
-
-			int afterTag = tagEnd + IMAGE_TAG_CLOSE.Length();
-			if (content.Substring(tagStart, afterTag - tagStart).Contains("inline=\"true\""))
-				return true;
-
-			cursor = afterTag;
-		}
-
-		return false;
+		return content.Contains("<marker") || content.Contains("<link") || content.Contains("<size")
+			|| content.Contains("<action id") || content.Contains(UNDERLINE_TAG_OPEN)
+			|| content.Contains(STRIKE_TAG_OPEN) || content.Contains(STRIKE_LONG_TAG_OPEN)
+			|| content.Contains(IMAGE_TAG_PREFIX);
 	}
 
-	static bool HasBlockImageTag(string content)
+	//------------------------------------------------------------------------------------------------
+	//! Unterminated images go to block validation, never the native text widget.
+	static int FindNextImage(string content, int cursor, bool inlineImage)
 	{
-		int cursor;
 		while (cursor < content.Length())
 		{
-			int tagStart = content.IndexOfFrom(cursor, IMAGE_TAG_PREFIX);
-			if (tagStart < 0)
-				return false;
+			int start = content.IndexOfFrom(cursor, IMAGE_TAG_PREFIX);
+			if (start < 0)
+				return -1;
 
-			int tagEnd = content.IndexOfFrom(tagStart, IMAGE_TAG_CLOSE);
-			if (tagEnd < 0)
-				return true;
+			int end = content.IndexOfFrom(start, IMAGE_TAG_CLOSE);
+			if (end < 0)
+			{
+				if (inlineImage)
+					return -1;
 
-			int afterTag = tagEnd + IMAGE_TAG_CLOSE.Length();
-			if (!content.Substring(tagStart, afterTag - tagStart).Contains("inline=\"true\""))
-				return true;
+				return start;
+			}
 
-			cursor = afterTag;
+			if (content.Substring(start, end - start).Contains("inline=\"true\"") == inlineImage)
+				return start;
+
+			cursor = end + IMAGE_TAG_CLOSE.Length();
 		}
 
-		return false;
+		return -1;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	static bool HasInlineImageTag(string content)
+	{
+		return FindNextImage(content, 0, true) >= 0;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	static bool HasBlockImageTag(string content)
+	{
+		return FindNextImage(content, 0, false) >= 0;
 	}
 
 	static bool GetAttribute(string tag, string attribute, out string value)

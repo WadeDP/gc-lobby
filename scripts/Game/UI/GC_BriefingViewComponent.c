@@ -18,7 +18,7 @@ class GC_BriefingViewComponent : SCR_ScriptedWidgetComponent
     protected static const string BLOCK_IMAGE_TAG_CLOSE = "/>";
     protected static const string TAG_ATTRIBUTE_CLOSE = "\">";
     protected static const string INVALID_INTERACTIVE_TAG_TEXT = "Invalid GC Lobby briefing interaction tag.";
-    protected static const string INVALID_BLOCK_IMAGE_TAG_TEXT = "Invalid GC Lobby briefing image tag.";
+    protected static const string INVALID_BLOCK_IMAGE_TAG_TEXT = "Invalid briefing image or paragraph markup.";
     protected static const int MAX_TAG_VALUE_LENGTH = 64;
     protected static const int MAX_LINK_URL_LENGTH = 512;
     protected static const int MAX_BLOCK_IMAGES = 16;
@@ -472,21 +472,13 @@ class GC_BriefingViewComponent : SCR_ScriptedWidgetComponent
         string content = briefing.GetContent();
         bool hasScenario = GC_BriefingParser.HasScenarioTag(content);
         bool isRichText = HasSupportedRichTextTag(content);
-        bool hasInlineImage = HasInlineImageTag(content);
         bool hasBlockImage = HasBlockImageTag(content);
-        bool hasCustomTag = isRichText && (content.Contains(ACTION_TAG_PREFIX)
-            || content.Contains("<marker")
-            || content.Contains("<link")
-            || content.Contains(UNDERLINE_TAG_OPEN)
-            || content.Contains(STRIKE_TAG_OPEN)
-            || content.Contains(STRIKE_LONG_TAG_OPEN)
-            || content.Contains("<size")
-            || hasInlineImage);
+        bool hasCustomTag = isRichText && !hasBlockImage && GC_BriefingParser.HasInteractiveMarkup(content);
 
         ClearActionMarker();
         ClearBlockImageFlow();
         bool hasScenarioFlow = hasScenario && ConfigureScenarioFlow();
-        bool hasInteractiveTag = hasCustomTag && !hasBlockImage && ConfigureInteractiveTag(content);
+        bool hasInteractiveTag = hasCustomTag && ConfigureInteractiveTag(content);
         bool hasBlockImageFlow = hasBlockImage && !hasScenario && ConfigureBlockImageFlow(content);
         if (m_wPlainSectionBody)
         {
@@ -518,9 +510,9 @@ class GC_BriefingViewComponent : SCR_ScriptedWidgetComponent
                 // the native parser when the body or its inline markup is malformed.
                 m_wRichSectionBody.SetText(INVALID_BLOCK_IMAGE_TAG_TEXT);
                 m_wRichSectionBody.SetVisible(true);
-                Print("GC | Invalid GC Lobby briefing image tag");
+                Print("GC | " + INVALID_BLOCK_IMAGE_TAG_TEXT);
             }
-            else if (hasCustomTag && !hasBlockImage && !hasInteractiveTag)
+            else if (hasCustomTag && !hasInteractiveTag)
             {
                 // Custom tags are GC Lobby syntax, not native RichText syntax.
                 // Never pass a malformed custom tag through to the engine parser.
@@ -573,16 +565,7 @@ class GC_BriefingViewComponent : SCR_ScriptedWidgetComponent
         }
         else if (m_wActionMarkerFlow && m_wActionMarkerFlow.IsVisible())
         {
-            contentHeight = m_wActionMarkerBefore.GetContentHeight() + m_wActionMarkerAfter.GetContentHeight();
-
-            float inlineWidth;
-            float inlineHeight;
-            m_wActionInlineFlow.GetScreenSize(inlineWidth, inlineHeight);
-            WorkspaceWidget workspace = GetGame().GetWorkspace();
-            if (workspace)
-                inlineHeight = workspace.DPIUnscale(inlineHeight);
-
-            contentHeight += inlineHeight + 4;
+            contentHeight = m_InteractiveRenderer.GetContentHeight();
         }
         else if (m_wRichSectionBody && m_wRichSectionBody.IsVisible())
         {
@@ -673,10 +656,6 @@ class GC_BriefingViewComponent : SCR_ScriptedWidgetComponent
         return m_Renderer.ConfigureBlocks(content, m_LobbyManager, m_MapFocusController);
     }
 
-    protected bool HasInlineImageTag(string content)
-    {
-        return GC_BriefingParser.HasInlineImageTag(content);
-    }
 
     protected bool HasBlockImageTag(string content)
     {
