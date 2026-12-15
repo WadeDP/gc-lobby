@@ -2254,15 +2254,28 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	//! the player has no pre-existing main entity.
 	bool SetLobbyControlledEntity(IEntity entity, bool spectator)
 	{
-		if (!entity)
+		if (!entity || !Replication.IsServer() || !GC_LobbyManager.GetManager())
 			return false;
 
-		if (GetControlledEntity() != entity)
+		IEntity previous = GetControlledEntity();
+		if (previous != entity)
 			SetInitialMainEntity(entity);
 		if (GetControlledEntity() != entity)
 		{
 			PrintFormat("GC | Lifecycle | controller assignment failed: player=%1 entity=%2", GetPlayerId(), entity, level: LogLevel.WARNING);
 			return false;
+		}
+
+		// SetInitialMainEntity gives the new body to the player but leaves the old
+		// one owned by that connection. Return a vacated character to authority
+		// so its stored items stream to the next player who takes the slot.
+		if (previous && previous != entity && ChimeraCharacter.Cast(previous) && !previous.IsDeleted()
+			&& !previous.FindComponent(GC_LobbySpectatorBodyComponent)
+			&& GetGame().GetPlayerManager().GetPlayerIdFromControlledEntity(previous) <= 0)
+		{
+			RplComponent rpl = RplComponent.Cast(previous.FindComponent(RplComponent));
+			if (rpl && !rpl.IsOwner() && Replication.FindOwner(rpl.Id()) == GetRplIdentity())
+				rpl.Give(RplIdentity.Local());
 		}
 
 		if (spectator)
