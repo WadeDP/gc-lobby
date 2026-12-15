@@ -63,9 +63,18 @@ class GC_CreateMissionHeaderPlugin : WorkbenchPlugin
 		}
 		ResourceName worldResource = worldMeta.GetResourceID();
 		bool interactive = !form;
+		GC_MissionMetadataConfig metadata = new GC_MissionMetadataConfig();
+		ResourceName existingHeader;
+		string error;
+		Resource resource = metadata.FindHeader(world, worldResource, existingHeader, error, true);
+		if (!error.IsEmpty())
+		{
+			message = error;
+			return false;
+		}
 		if (interactive)
 		{
-			form = Prompt(absoluteWorld);
+			form = Prompt(absoluteWorld, resource, existingHeader);
 			if (!form)
 				return false;
 		}
@@ -89,17 +98,11 @@ class GC_CreateMissionHeaderPlugin : WorkbenchPlugin
 		string output = authorDir + "/" + filename;
 		string absoluteOutput;
 		string foundPath;
-		Resource resource;
-		ResourceName existingHeader;
-		string error;
-		GC_MissionMetadataConfig metadata = new GC_MissionMetadataConfig();
 		if (!form.m_bMetadataOnly)
 		{
-			if (metadata.FindHeader(world, worldResource, existingHeader, error, true) || !error.IsEmpty())
+			if (resource)
 			{
-				message = error;
-				if (message.IsEmpty())
-					message = "A header already references this world. Refresh it instead: " + existingHeader;
+				message = "A header already references this world. Refresh it instead: " + existingHeader;
 				return false;
 			}
 			string legacy = mount + GC_MissionMetadataConfig.LEGACY_HEADER_FOLDER + "/" + form.m_sAuthor + "/" + filename;
@@ -124,10 +127,9 @@ class GC_CreateMissionHeaderPlugin : WorkbenchPlugin
 
 		else
 		{
-			resource = metadata.FindHeader(world, worldResource, existingHeader, error);
 			if (!resource)
 			{
-				message = error;
+				message = "No registered mission header references this world. Create Mission Data first.";
 				return false;
 			}
 			if (!interactive && existingHeader != expectedHeader)
@@ -292,12 +294,21 @@ class GC_CreateMissionHeaderPlugin : WorkbenchPlugin
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected GC_MissionHeaderForm Prompt(string absoluteWorld)
+	protected GC_MissionHeaderForm Prompt(string absoluteWorld, Resource resource, ResourceName existingHeader)
 	{
 		GC_MissionHeaderForm form = new GC_MissionHeaderForm();
-		form.m_sName = FilePath.StripExtension(FilePath.StripPath(absoluteWorld));
-		form.m_sName.Replace("_", " ");
-		string description = "World: " + FilePath.StripPath(absoluteWorld) + "\nHeader: " + GC_MissionMetadataConfig.HEADER_FOLDER + "/<Author>/<Name>.conf";
+		string description = "World: " + FilePath.StripPath(absoluteWorld);
+		if (resource)
+		{
+			form.LoadHeader(resource.GetResource().ToBaseContainer());
+			description += "\nHeader: " + existingHeader.GetPath() + "\nRefresh metadata only keeps the saved fields. Edit them in Resource Manager.";
+		}
+		else
+		{
+			form.m_sName = FilePath.StripExtension(FilePath.StripPath(absoluteWorld));
+			form.m_sName.Replace("_", " ");
+			description += "\nHeader: " + GC_MissionMetadataConfig.HEADER_FOLDER + "/<Author>/<Name>.conf";
+		}
 		while (Workbench.ScriptDialog("Create Mission Data", description, form))
 		{
 			if (form.m_bMetadataOnly)
@@ -353,6 +364,46 @@ class GC_MissionHeaderForm
 	[Attribute("", UIWidgets.ResourcePickerThumbnail, "Loading screen and voting preview. Use a 1920 x 1080 (16:9) EDDS for the full image on every display. Other ratios are center-cropped. Keep the subject clear of the title and tags.", "edds")]
 	ResourceName m_sMissionImage;
 	bool m_bMetadataOnly;
+
+	//------------------------------------------------------------------------------------------------
+	void LoadHeader(BaseContainer header)
+	{
+		header.Get("m_sName", m_sName);
+		header.Get("m_sAuthor", m_sAuthor);
+		header.Get("m_sDescription", m_sDescription);
+		header.Get("m_iPlayerCount", m_iPlayerCount);
+		// The engine supplies a placeholder even when the author chose no image.
+		if (header.IsVariableSet("m_sLoadingScreen"))
+			header.Get("m_sLoadingScreen", m_sMissionImage);
+		if (m_sMissionImage.IsEmpty() && header.IsVariableSet("m_sPreviewImage"))
+			header.Get("m_sPreviewImage", m_sMissionImage);
+
+		BaseContainer catalog = header.GetObject("m_GC_Catalog");
+		if (!catalog)
+			return;
+
+		catalog.Get("m_sEra", m_sEra);
+		catalog.Get("m_sMissionType", m_sMissionType);
+		catalog.Get("m_iMinPlayers", m_iMinimumPlayers);
+		m_iObjectives = ReadFlags(catalog, "m_aObjectives", GC_MissionCatalogChoices.Objectives());
+		m_iForceComposition = ReadFlags(catalog, "m_aPlayerAssets", GC_MissionCatalogChoices.ForceComposition());
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected int ReadFlags(BaseContainer catalog, string field, ParamEnumArray choices)
+	{
+		array<string> labels = {};
+		if (!catalog.Get(field, labels) || !labels)
+			return 0;
+
+		int mask;
+		for (int i = 1; i < choices.Count(); i++)
+		{
+			if (labels.Contains(choices[i].m_Key) || labels.Contains(choices[i].m_Value))
+				mask |= 1 << (i - 1);
+		}
+		return mask;
+	}
 
 	//------------------------------------------------------------------------------------------------
 	bool HasValidPlayerRange()
