@@ -21,52 +21,36 @@ Use closed polygons from `Prefabs/Logic/Mission/`. Inspect the relevant componen
 
 ## Standard GC briefings
 
-Start with these seven page titles in this order for each player's experience. Use the order from `worlds/TemplateMission/TemplateMission_GC_Settings.et` in Missions. The Brussels Farm briefing in `worlds/Burn0ut7/BrusselsFarm/BrusselsFarm_Layers/default.layer` shows the writing style. Derive all names, timings and rules from the mission being authored.
+Use the page names and relative order from `worlds/TemplateMission/TemplateMission_GC_Settings.et` in Missions. **Include only pages that give the player useful information.** Start with a public Summary and a Mission for each playable side. Add known enemy and friendly forces where relevant. Omit any other page that would repeat those facts, explain the interface or reveal a surprise.
 
-| Order | Page title | Default headings and content |
+| Order | Page title | What belongs here |
 | --- | --- | --- |
-| 0 | Summary | Write one or two plain, spoiler-free sentences describing the mission. The page title is the only heading. Omit slotting, setup, timers, respawns and other rules. |
-| 1 | Situation | **PRELIMS** · Place, local time and relevant conditions. **SITUATION** · In two or three sentences, explain what just happened and why the objective matters. |
-| 2 | Enemy Forces | **COMPOSITION & DISPOSITION** · What this side knows about the opposition and its whereabouts. **SUPPORT** · Known or possible assets. Distinguish reports from confirmed facts. Keep hidden triggers, routes and random selections secret. |
-| 3 | Friendly Forces | **COMPOSITION** · Identify the player's unit, available groups and starting locations. **SERVICE & SUPPORT** · Where to find transport, supplies and medical support, including important limits. |
-| 4 | Mission | **MISSION STATEMENT** · Lead with a bold order giving the task, place and deadline. State exactly what counts as completion. **OBJECTIVE AREA** · Link visible objectives or describe an unmarked area using landmarks and boundaries. Distinguish it from the AO and setup zone. |
-| 5 | Comsig | **CALLSIGNS** · Pair each callsign with its group. **COMMAND & SIGNAL** · Who leads, how to pass reports and which nets to use. Verify against the roster and radio settings. |
-| 10 | Mission Notes | **END CONDITIONS** · Separate victory, defeat and any draw. Include thresholds, consecutive time requirements, resets and tie rules when relevant. **MATCH CLOCK** · List player-visible milestones in time order, including setup release and deadline. **NOTES** · Cover AO enforcement, JIP, respawn pools and intervals, and unusual mechanics. |
+| 0 | Summary | One or two plain, spoiler-free sentences describing the premise and objective before slotting. The title is the only heading. Omit slotting, setup, timers and rules. |
+| 1 | Situation | Only context that changes how this side understands the task. Skip it when Summary already covers the setting. |
+| 2 | Enemy Forces | Known or suspected composition and support. A short warning such as “Indirect fire expected” is enough. Keep timing, accuracy, safe areas, routes and scripted behavior private. |
+| 3 | Friendly Forces | Unit type and strength in plain language. Add support or logistics only when players need the information to act. Skip crate inventories, internal names and unnecessary marker links. |
+| 4 | Mission | Give a direct order with the task, place and any essential deadline. Add one short sentence if a consequence or required interaction could be missed. Leave hidden areas, trigger geometry and capture calculations out. |
+| 5 | Comsig | Include only a verified communications plan that players need. Give actual net names and frequencies with units where applicable. Omit this page if settings are unknown or the radio interface already gives players what they need. Never infer command from slot order. |
+| 10 | Mission Notes | Reserve for a non-obvious rule players must know to make a decision or avoid an unexpected loss. Omit when Mission covers it. No routine match timeline, AO explanation, ticket counts, setup countdown or JIP instructions. |
 
 ### Writing the pages
 
-- Draft **Mission** and **Mission Notes** from the actual conditions and actions first. Then write the supporting pages. Preserve the display order above. Drop empty headings and adapt pages when the scenario warrants it. Never invent callsigns, frequencies, weather, timings or rules to fill space.
-- Write **Summary** last as a short description of the premise and objective. For example, “Cut off in Belleau Wood, CDF airborne troops must hold Brussels Farm until relief arrives.” Leave role choices to the slotting screen and setup rules to **Mission Notes**.
-- On the remaining pages, write directly to the player. Use plain verbs, short paragraphs and one fact per bullet. Use `<h2>UPPERCASE HEADING</h2>` inside a page, a blank line between sections and `<b>` sparingly for the order, outcomes and key numbers. Skip repeated page titles, long backstory and editor terminology.
-- Use local time for the setting and elapsed `MM:SS` for the match clock. Name the clock origin and say whether setup counts. Distinguish a spawn from an arrival and an opening time from a deadline. Give a range for uncertain events only when players should know it.
+Read the win and loss conditions first. Describe the action players need to take, keeping implementation details in author notes. Distinguish what actually starts capture from what merely makes it likely. Verify deadlines against the match clock without publishing an event schedule.
 
-Example for a fictional retrieval mission. Replace the facts and marker with verified ones.
+Use plain sentences by default. Avoid headings inside short pages. For longer entries, use a heading or bullets only to separate distinct topics. Ask of each sentence “What would a player do differently knowing this?” Cut repetition, obvious map or HUD details and anything players should discover through play. Keep deliberate surprises intact even on faction pages.
 
-```text
-<h2>MISSION STATEMENT</h2>
-<b>Deliver the records to the ferry before 30:00.</b>
-The player carrying the records must enter the extraction zone alive.
+For example, Brussels Farm uses one public page and three faction pages. The labels below are page titles, never repeated in the body.
 
-<h2>OBJECTIVE AREA</h2>
-Collect the records at the archive desk. The blue circle at the <marker name="Ferry">ferry landing</marker> marks extraction.
-```
-
-```text
-<h2>END CONDITIONS</h2>
-<b>Victory</b>  Deliver the records before time expires.
-<b>Defeat</b>  Time expires with the records undelivered.
-
-<h2>MATCH CLOCK</h2>
-Elapsed from match start, including setup.
-• <b>03:00</b>  Setup ends. You may leave the staging area.
-• <b>30:00</b>  The ferry departs.
-```
+- **Summary** — Cut off in Belleau Wood, CDF airborne troops must hold Brussels Farm until relief arrives.
+- **Enemy Forces** — Russian VDV infantry supported by GAZ vehicles and BTRs. Indirect fire expected.
+- **Friendly Forces** — Three squads of CDF infantry.
+- **Mission** — Defend Brussels Farm for 40 minutes. Keep defenders at the farm to prevent its capture.
 
 ### Audience and verification
 
 Author `GC_Briefing` entries on `GC_LobbyManager.m_aBriefings` with `m_sTitle`, `m_sContent` and globally unique `m_iOrder` values (0–32). Use one Summary for unassigned viewers (`LISTED_AND_UNASSIGNED`, no keys). For co-op, give the remaining pages to the playable faction. For TvT, share identical pages only where both sides may see every detail. Give distinct versions separate orders and faction keys, for example 1–5 and 10 for one side, 11–15 and 20 for the other. Preserve existing indices referenced by scripts or actions.
 
-Read the unassigned preview and each side's pages in display order. Can a player choose a role without spoilers, find the objective, tell when they can move and explain what ends the match? Check all repeated numbers against the configured rules and each other. Remove placeholders and verify marker links as the intended viewer.
+Read the unassigned preview and each side's pages in display order. Can the player identify the task and essential constraints without learning how events will unfold? Verify each claim against the roster, radio settings and actual mission logic. Check the rendered text for invalid tags, unresolved links and placeholders. Remove a broken link if plain text is sufficient.
 
 Check `scripts/Game/Briefing/GC_Briefing.c`. `DEFAULT` without keys includes everyone. With `m_aFactionKeys` it targets listed factions. `LISTED_AND_UNASSIGNED` with no keys reaches only unassigned viewers. `ASSIGNED` reaches any assigned faction regardless of list. `HIDDEN` suppresses the entry. `m_eShowAtGameModeState` sets an inclusive phase threshold. `m_bInvertGameModeState` hides from that phase onward.
 
