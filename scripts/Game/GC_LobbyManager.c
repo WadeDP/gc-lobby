@@ -778,12 +778,12 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 	//------------------------------------------------------------------------------------------------
 	//! Mission logic requests a cancellable two-minute ending; GAME stays active meanwhile.
-	bool EnterPostGame(SCR_GameModeEndData endData, string message = "", bool finishImmediately = false)
+	bool EnterPostGame(SCR_GameModeEndData endData, string message = "", bool finishImmediately = false, string countdownTitle = "")
 	{
 		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
 		if (!Replication.IsServer() || GetManager() != this || m_bShutdown || !mode || !mode.GetBoundaryAdmin())
 			return false;
-		return mode.GetBoundaryAdmin().StartMissionEnding(endData, message, finishImmediately);
+		return mode.GetBoundaryAdmin().StartMissionEnding(endData, message, finishImmediately, countdownTitle: countdownTitle);
 	}
 
 	//------------------------------------------------------------------------------------------------

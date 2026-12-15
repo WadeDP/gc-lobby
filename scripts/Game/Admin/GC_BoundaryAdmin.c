@@ -45,7 +45,7 @@ class GC_BoundaryAdmin
 	}
 
 	//------------------------------------------------------------------------------------------------
-	bool StartMissionEnding(SCR_GameModeEndData data, string message, bool finishImmediately = false, int seconds = 120)
+	bool StartMissionEnding(SCR_GameModeEndData data, string message, bool finishImmediately = false, int seconds = 120, string countdownTitle = "")
 	{
 		if (!Replication.IsServer() || !m_Mode || GC_LobbyGameMode.GetGameMode() != m_Mode
 			|| m_Mode.GetState() != SCR_EGameModeState.GAME || m_PendingEndData || !GC_LobbyManager.GetManager())
@@ -55,7 +55,9 @@ class GC_BoundaryAdmin
 			m_PendingEndData = SCR_GameModeEndData.CreateSimple();
 		m_sPendingEndMessage = message;
 		m_iEndingRevision++;
-		m_sAnnouncement = GC_MissionResult.Title(m_PendingEndData);
+		m_sAnnouncement = countdownTitle;
+		if (m_sAnnouncement.IsEmpty())
+			m_sAnnouncement = GC_MissionResult.Title(m_PendingEndData);
 		m_aAnnouncementFactions.Clear();
 		m_fAnnouncementDeadline = 0;
 		if (finishImmediately)

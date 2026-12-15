@@ -126,6 +126,8 @@ class GC_EndMissionAction : GC_ActionBase
 	int m_iResult;
 	[Attribute("", UIWidgets.Auto, "Select the winning faction for Faction victory or the affected factions for Faction defeat or Faction draw. A result announcement requires one faction. Mission endings with no entries apply to all registered factions. Mission complete and Mission failed ignore this field when ending the match.")]
 	ref array<FactionKey> m_aWinningFactions;
+	[Attribute("", UIWidgets.EditBox, "Optional countdown heading, up to 80 characters. Leave blank to show the standard result. Does not change the recorded result.")]
+	string m_sCountdownTitle;
 	[Attribute("", UIWidgets.EditBox, "Optional ending description, up to 512 characters. Shown beneath the result heading in a notification and retained in the debrief and mission history. Blank means no notification.")]
 	string m_sMessage;
 
@@ -142,6 +144,8 @@ class GC_EndMissionAction : GC_ActionBase
 		action.m_iOperation = m_iResult;
 		action.m_bAnnounceResultOnly = m_bAnnounceOnly;
 		action.m_bFinishImmediately = m_bFinishImmediately;
+		action.m_sMessageTitle = m_sCountdownTitle;
+		action.m_sMessageTitle.TrimInPlace();
 		action.m_sEndMessage = m_sMessage;
 		action.m_sEndMessage.TrimInPlace();
 		action.m_aFlagNames = {};
