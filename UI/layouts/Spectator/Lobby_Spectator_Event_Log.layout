@@ -1,11 +1,11 @@
 FrameWidgetClass {
  Name "SpectatorEventLog"
  Slot FrameWidgetSlot { Anchor 0 1 0 1 PositionX 24 PositionY -124 SizeX 536 SizeY 354 OffsetLeft 24 OffsetTop -124 OffsetRight -560 OffsetBottom -230 Alignment 0 1 }
- "Z Order" 0
+ "Z Order" 115
  "Is Visible" 0
  components { GC_SpectatorEventLogComponent {} }
  {
-  PanelWidgetClass { Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Color .005 .005 .005 .88 style full "Ignore Cursor" 1 }
+  PanelWidgetClass { Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Color .005 .005 .005 1 style full "Ignore Cursor" 1 }
   PanelWidgetClass { Slot FrameWidgetSlot { Anchor 0 0 1 0 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom -50 } Color 0 0 0 .58 style full "Ignore Cursor" 1 }
   ButtonWidgetClass : "{D389716BFE230B05}UI/layouts/Spectator/Lobby_Spectator_Event_Tab.layout" {
    Name "EventEveryone"

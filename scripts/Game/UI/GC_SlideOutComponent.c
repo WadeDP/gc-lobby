@@ -49,6 +49,7 @@ class GC_SlideOutComponent : SCR_ScriptedWidgetComponent
 	protected bool m_bHovered;
 	protected bool m_bPinned;
 	protected bool m_bHoverSuppressed;
+	protected Widget m_wPointerBlocker;
 	protected bool m_bContentInteractive = true;
 	protected Widget m_wContent;
 	protected Widget m_wHandle;
@@ -113,8 +114,9 @@ class GC_SlideOutComponent : SCR_ScriptedWidgetComponent
 	}
 
 	//! Scale the fade distances independently of the click target and pin state.
-	void ConfigureHandle(float closedScale, float openScale, float hoverMarginWidths, string pinnedArrow)
+	void ConfigureHandle(float closedScale, float openScale, float hoverMarginWidths, string pinnedArrow, Widget pointerBlocker = null)
 	{
+		m_wPointerBlocker = pointerBlocker;
 		m_fClosedProximityScale = closedScale;
 		m_fOpenProximityScale = openScale;
 		m_fHoverMargin = Math.Max(1, m_fHandleSize * hoverMarginWidths);
@@ -155,6 +157,7 @@ class GC_SlideOutComponent : SCR_ScriptedWidgetComponent
 		GetGame().GetCallqueue().Remove(Animate);
 		GetGame().GetCallqueue().Remove(UpdatePointerHover);
 		m_HandleComponent = null;
+		m_wPointerBlocker = null;
 		m_wHandle = null;
 		m_wContent = null;
 		super.HandlerDeattached(w);
@@ -192,6 +195,17 @@ class GC_SlideOutComponent : SCR_ScriptedWidgetComponent
 
 	protected void UpdatePointerAt(int mouseX, int mouseY)
 	{
+		if (IsPointerBlocked(mouseX, mouseY))
+		{
+			SetHovered(false);
+			if (m_HandleComponent)
+			{
+				m_HandleComponent.SetHovered(false);
+				UpdateHandleOpacity(0);
+			}
+			return;
+		}
+
 		bool handleHovered = IsPointerInside(m_wHandle, mouseX, mouseY);
 		bool nearHandle = handleHovered || (m_fHoverMargin > 1 && IsPointerInside(m_wHandle, mouseX, mouseY, m_fHoverMargin));
 		// Keep the same margin as the handle slides away from a stationary pointer.
@@ -249,7 +263,7 @@ class GC_SlideOutComponent : SCR_ScriptedWidgetComponent
 		int mouseX;
 		int mouseY;
 		WidgetManager.GetMousePos(mouseX, mouseY);
-		if (!IsPointerInside(m_wHandle, mouseX, mouseY))
+		if (!IsPointerInside(m_wHandle, mouseX, mouseY) || IsPointerBlocked(mouseX, mouseY))
 			return;
 
 		TogglePinned();
@@ -259,6 +273,12 @@ class GC_SlideOutComponent : SCR_ScriptedWidgetComponent
 	#ifdef WORKBENCH
 		PrintFormat("GC | Slide out | knob pressed: pinned=%1", m_bPinned);
 	#endif
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected bool IsPointerBlocked(int mouseX, int mouseY)
+	{
+		return m_wPointerBlocker && m_wPointerBlocker.IsVisibleInHierarchy() && IsPointerInside(m_wPointerBlocker, mouseX, mouseY);
 	}
 
 	protected float GetPointerProximity(Widget widget, int mouseX, int mouseY)
