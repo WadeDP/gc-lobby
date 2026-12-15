@@ -78,8 +78,8 @@ FrameWidgetClass : "{6A58000000000001}UI/layouts/Common/Lobby_Slide_Out.layout" 
       HorizontalLayoutWidgetClass "{6A58000000000017}" {
        Prefab "{6A58000000000017}"
        {
-        VerticalLayoutWidgetClass "{59EC7B8322F87B89}" {
-         Prefab "{59EC7B8322F87B89}"
+        VerticalLayoutWidgetClass "{59EC7B8322F87B83}" {
+         Prefab "{59EC7B8322F87B83}"
          "Is Enabled" 0
          "Is Visible" 0
         }

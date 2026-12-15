@@ -7,6 +7,8 @@ modded class GC_LobbyPlayerController
 	protected GC_BriefingViewComponent m_GC_MapBriefingView;
 	protected Widget m_wGC_VerticalTools;
 	protected Widget m_wGC_HorizontalTools;
+	protected Widget m_wGC_ToolMenu;
+	protected static const float GC_TOOL_MENU_LIFT = 24;
 	bool m_bGC_BriefingHidden;
 	protected static const ResourceName GC_MAP_BRIEFING_LAYOUT = "{9D73A4B260E918C5}UI/layouts/Briefing/Lobby_Map_Briefing.layout";
 
@@ -64,6 +66,18 @@ modded class GC_LobbyPlayerController
 		column.SetVisible(false);
 		m_wGC_HorizontalTools.SetName("ToolMenuHoriz");
 		FrameSlot.SetSizeToContent(m_wGC_HorizontalTools, true);
+
+		// Raise only the button row. The journal shares its parent container.
+		if (HorizontalLayoutWidget.Cast(menu.GetParent()))
+		{
+			float left, top, right, bottom;
+			LayoutSlot.GetPadding(menu, left, top, right, bottom);
+			if (top == 0)
+			{
+				m_wGC_ToolMenu = menu;
+				LayoutSlot.SetPadding(menu, left, -GC_TOOL_MENU_LIFT, right, bottom);
+			}
+		}
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -98,6 +112,14 @@ modded class GC_LobbyPlayerController
 				m_iGC_MapTab = m_GC_MapBriefingView.GetSelectedTab();
 		}
 		m_GC_MapBriefingView = null;
+		if (m_wGC_ToolMenu && HorizontalLayoutWidget.Cast(m_wGC_ToolMenu.GetParent()))
+		{
+			float left, top, right, bottom;
+			LayoutSlot.GetPadding(m_wGC_ToolMenu, left, top, right, bottom);
+			if (top == -GC_TOOL_MENU_LIFT)
+				LayoutSlot.SetPadding(m_wGC_ToolMenu, left, 0, right, bottom);
+		}
+		m_wGC_ToolMenu = null;
 		if (m_wGC_HorizontalTools)
 			m_wGC_HorizontalTools.RemoveFromHierarchy();
 		if (m_wGC_VerticalTools && m_wGC_VerticalTools.GetName() == "GC_OriginalToolColumn")
