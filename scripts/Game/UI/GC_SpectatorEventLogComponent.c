@@ -3,8 +3,14 @@ class GC_SpectatorEventLogComponent : SCR_ScriptedWidgetComponent
 {
 	protected GC_LobbyPlayerController m_Controller;
 	protected bool m_bActive;
+	protected bool m_bMapOpen;
 	protected bool m_bEveryone = true;
 	protected bool m_bFocused;
+	protected bool m_bHeaderPressed;
+	protected bool m_bHeaderDragged;
+	protected vector m_vPressPosition;
+	protected vector m_vPanelPosition;
+	protected static const float DRAG_THRESHOLD = 5;
 	protected ref array<string> m_aRows = {};
 	protected ref map<ResourceName, string> m_mItemNames = new map<ResourceName, string>();
 	protected ref map<SCR_ButtonBaseComponent, int> m_mRows = new map<SCR_ButtonBaseComponent, int>();
@@ -19,6 +25,12 @@ class GC_SpectatorEventLogComponent : SCR_ScriptedWidgetComponent
 		Bind("EventPlayer", "FOCUS");
 		Bind("EventEveryone", "EVERYONE");
 		Bind("EventClose", "");
+		InputManager input = GetGame().GetInputManager();
+		if (input)
+		{
+			input.AddActionListener("MouseLeft", EActionTrigger.DOWN, BeginHeaderDrag);
+			input.AddActionListener("MouseLeft", EActionTrigger.UP, EndHeaderDrag);
+		}
 		if (m_Controller)
 		{
 			m_Controller.m_OnGC_SpectatorEvents.Insert(OnRows);
@@ -26,6 +38,73 @@ class GC_SpectatorEventLogComponent : SCR_ScriptedWidgetComponent
 		}
 	}
 
+	//------------------------------------------------------------------------------------------------
+	protected void BeginHeaderDrag()
+	{
+		if (!m_bActive || !m_wRoot.IsVisibleInHierarchy() || !HasAccess())
+			return;
+
+		CancelHeaderDrag();
+		int x, y;
+		WidgetManager.GetMousePos(x, y);
+		float left, top, closeX, closeY, width, height;
+		m_wRoot.GetScreenPos(left, top);
+		Widget close = m_wRoot.FindAnyWidget("EventClose");
+		close.GetScreenPos(closeX, closeY);
+		close.GetScreenSize(width, height);
+		if (x < left || x >= closeX || y < top || y >= closeY + height)
+			return;
+
+		m_bHeaderPressed = true;
+		m_vPressPosition = Vector(x, y, 0);
+		m_vPanelPosition = FrameSlot.GetPos(m_wRoot);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void UpdateHeaderDrag()
+	{
+		if (!m_bHeaderPressed)
+			return;
+
+		int x, y;
+		WidgetManager.GetMousePos(x, y);
+		WorkspaceWidget workspace = GetGame().GetWorkspace();
+		float dx = workspace.DPIUnscale(x - m_vPressPosition[0]);
+		float dy = workspace.DPIUnscale(y - m_vPressPosition[1]);
+		if (!m_bHeaderDragged && dx * dx + dy * dy < DRAG_THRESHOLD * DRAG_THRESHOLD)
+			return;
+
+		m_bHeaderDragged = true;
+		// The panel's anchor and alignment are both bottom left.
+		float width, height;
+		m_wRoot.GetParent().GetScreenSize(width, height);
+		float travelX = Math.Max(0, workspace.DPIUnscale(width) - FrameSlot.GetSizeX(m_wRoot));
+		float travelY = Math.Max(0, workspace.DPIUnscale(height) - FrameSlot.GetSizeY(m_wRoot));
+		FrameSlot.SetPos(m_wRoot, Math.Clamp(m_vPanelPosition[0] + dx, 0, travelX), Math.Clamp(m_vPanelPosition[1] + dy, -travelY, 0));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void EndHeaderDrag()
+	{
+		if (!m_bHeaderPressed)
+			return;
+
+		UpdateHeaderDrag();
+		m_bHeaderPressed = false;
+		// Native tab clicks can be delivered after the release in the same frame.
+		if (m_bHeaderDragged)
+			GetGame().GetCallqueue().CallLater(CancelHeaderDrag, 0);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void CancelHeaderDrag()
+	{
+		GetGame().GetCallqueue().Remove(CancelHeaderDrag);
+		m_bHeaderPressed = false;
+		m_bHeaderDragged = false;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void OnFocusChanged()
 	{
 		if (m_Controller.GC_GetFocusedPlayer() > 0)
@@ -57,9 +136,20 @@ class GC_SpectatorEventLogComponent : SCR_ScriptedWidgetComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	void SetMapOpen(bool open)
+	{
+		m_bMapOpen = open;
+		if (open)
+			CancelHeaderDrag();
+		m_wRoot.SetVisible(m_bActive && !open);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void SetActive(bool active)
 	{
-		m_wRoot.SetVisible(active);
+		if (!active)
+			CancelHeaderDrag();
+		m_wRoot.SetVisible(active && !m_bMapOpen);
 		if (m_bActive == active)
 			return;
 		m_bActive = active;
@@ -135,6 +225,13 @@ class GC_SpectatorEventLogComponent : SCR_ScriptedWidgetComponent
 	{
 		if (!m_bActive || !HasAccess())
 			return;
+		if (m_bHeaderDragged)
+		{
+			Widget accent = button.GetRootWidget().FindAnyWidget("Accent");
+			if (accent)
+				button.SetToggled(accent.IsVisible(), false, false);
+			return;
+		}
 		string name = button.GetRootWidget().GetName();
 		if (name == "EventClose")
 		{
@@ -225,7 +322,7 @@ class GC_SpectatorEventLogComponent : SCR_ScriptedWidgetComponent
 	{
 		int index;
 		SCR_ButtonBaseComponent button = SCR_ButtonBaseComponent.Cast(row.FindHandler(SCR_ButtonBaseComponent));
-		if (!m_bActive || !HasAccess() || !m_mRows.Find(button, index))
+		if (m_bHeaderDragged || !m_bActive || !HasAccess() || !m_mRows.Find(button, index))
 			return string.Empty;
 
 		string text = GetEventItemName(m_aRows[index + GC_ESpectatorEventField.ITEM]);
@@ -345,6 +442,13 @@ class GC_SpectatorEventLogComponent : SCR_ScriptedWidgetComponent
 	//------------------------------------------------------------------------------------------------
 	override void HandlerDeattached(Widget w)
 	{
+		CancelHeaderDrag();
+		InputManager input = GetGame().GetInputManager();
+		if (input)
+		{
+			input.RemoveActionListener("MouseLeft", EActionTrigger.DOWN, BeginHeaderDrag);
+			input.RemoveActionListener("MouseLeft", EActionTrigger.UP, EndHeaderDrag);
+		}
 		m_bActive = false;
 		GetGame().GetCallqueue().Remove(SetStatus);
 		GetGame().GetCallqueue().Remove(Poll);

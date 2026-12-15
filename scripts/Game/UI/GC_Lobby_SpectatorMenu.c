@@ -137,7 +137,7 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 		if (drawer)
 		{
 			// Keep the edge discoverable while closed, then stay out of the world view.
-			drawer.ConfigureHandle(0.6, 0.3, 0.25, ">");
+			drawer.ConfigureHandle(0.6, 0.3, 0.25, ">", m_wEventPanel);
 			drawer.CollapseOnOpen();
 		}
 		return drawer;
@@ -242,7 +242,11 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 			return;
 
 		if (IsFocused())
+		{
+			if (m_EventLog)
+				m_EventLog.UpdateHeaderDrag();
 			UpdateSpectatorHover();
+		}
 		if (m_SpectatorMarkerOverlay)
 			m_SpectatorMarkerOverlay.Update();
 		if (!m_bSpectatorMapOpen || !IsFocused())
@@ -356,6 +360,8 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 		m_wMapFrame.SetVisible(true);
 		m_MapEntity.OpenMap(mapConfig);
 		m_bSpectatorMapOpen = true;
+		if (m_EventLog)
+			m_EventLog.SetMapOpen(true);
 		SCR_ManualCamera camera = SCR_ManualCamera.Cast(GetGame().GetCameraManager().CurrentCamera());
 		if (camera)
 			camera.SetInputEnabled(false);
@@ -370,6 +376,8 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 			return;
 
 		m_bSpectatorMapOpen = false;
+		if (m_EventLog)
+			m_EventLog.SetMapOpen(false);
 		if (m_SpectatorMapOverlay)
 			m_SpectatorMapOverlay.Clear();
 		if (m_MapEntity && m_MapEntity.IsOpen() && m_MapEntity.GetMapConfig().RootWidgetRef == m_wMapFrame)
