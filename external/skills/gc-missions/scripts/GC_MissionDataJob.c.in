@@ -1,0 +1,130 @@
+#ifdef WORKBENCH
+//! Temporary profile script. Only an explicitly staged request can run.
+[WorkbenchPluginAttribute(name: "GC Mission Data Job", wbModules: { "WorldEditor" })]
+class GC_MissionDataJob : WorldEditorPlugin
+{
+	protected static const string JOB = "__JOB__";
+
+	//------------------------------------------------------------------------------------------------
+	void GC_MissionDataJob()
+	{
+		thread RunOnce();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected static void RunOnce()
+	{
+		// Script reload constructs plugins before restoring the edited world.
+		Sleep(1000);
+		string result = "$profile:GC_MissionData_" + JOB + ".txt";
+		string request = "$GlobalConflictsMissionsDev:external/mission-data/" + JOB + ".json";
+		if (FileIO.FileExists(result) || !FileIO.FileExists(request))
+			return;
+
+		JsonLoadContext data = new JsonLoadContext(false);
+		int expires;
+		if (!data.LoadFromFile(request) || !data.ReadValue("expires", expires) || System.GetUnixTime() > expires)
+		{
+			Print("GC_MissionDataJob invalid or expired request " + JOB, LogLevel.ERROR);
+			return;
+		}
+
+		FileHandle receipt = FileIO.OpenFile(result, FileMode.WRITE);
+		if (!receipt)
+			return;
+		receipt.WriteLine("STARTED");
+		receipt.Close();
+
+		string message;
+		bool saved = Export(data, message);
+		receipt = FileIO.OpenFile(result, FileMode.WRITE);
+		if (!receipt)
+			return;
+		if (saved)
+			receipt.WriteLine("SAVED");
+		else
+			receipt.WriteLine("FAILED");
+		receipt.WriteLine(message);
+		receipt.Close();
+		Print("GC_MissionDataJob " + JOB + " " + message);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected static bool Export(JsonLoadContext data, out string message)
+	{
+		message = "Invalid Create Mission Data parameters.";
+		string world, header, mode;
+		if (!data.ReadValue("world", world) || !data.ReadValue("header", header) || !data.ReadValue("mode", mode))
+			return false;
+
+		GC_MissionHeaderForm form = new GC_MissionHeaderForm();
+		if ((mode != "create" && mode != "refresh") || !ReadForm(data, form))
+			return false;
+		// Validate the staged values for both paths. A refresh never replaces authored fields.
+		form.m_bMetadataOnly = mode == "refresh";
+
+		WorldEditor editor = Workbench.GetModule(WorldEditor);
+		GC_CreateMissionHeaderPlugin plugin;
+		if (editor)
+			plugin = GC_CreateMissionHeaderPlugin.Cast(editor.GetPlugin(GC_CreateMissionHeaderPlugin));
+		if (!plugin)
+		{
+			message = "GC Create Mission Data is not available in World Editor.";
+			return false;
+		}
+		return plugin.SaveMissionData(form, world, header, message);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected static bool ReadForm(JsonLoadContext data, GC_MissionHeaderForm form)
+	{
+		array<string> objectives = {};
+		array<string> assets = {};
+		string image;
+		if (!data.ReadValue("name", form.m_sName) || !data.ReadValue("author", form.m_sAuthor)
+			|| !data.ReadValue("description", form.m_sDescription) || !data.ReadValue("players", form.m_iPlayerCount)
+			|| !data.ReadValue("minimum", form.m_iMinimumPlayers) || !data.ReadValue("era", form.m_sEra)
+			|| !data.ReadValue("type", form.m_sMissionType) || !data.ReadValue("image", image)
+			|| !data.ReadValue("objectives", objectives) || !data.ReadValue("assets", assets))
+			return false;
+
+		if (form.m_sDescription.IsEmpty() || FindLabel(form.m_sEra, GC_MissionCatalogChoices.Eras()) < 0
+			|| FindLabel(form.m_sMissionType, GC_MissionCatalogChoices.MissionTypes()) < 1)
+			return false;
+		if (!image.IsEmpty())
+		{
+			Resource preview = Resource.Load(image);
+			if (!image.EndsWith(".edds") || !preview || !preview.IsValid())
+				return false;
+		}
+		form.m_sMissionImage = image;
+		return Flags(objectives, GC_MissionCatalogChoices.Objectives(), form.m_iObjectives)
+			&& Flags(assets, GC_MissionCatalogChoices.ForceComposition(), form.m_iForceComposition);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected static int FindLabel(string label, ParamEnumArray choices)
+	{
+		foreach (int i, ParamEnum choice : choices)
+		{
+			if (choice.m_Key == label)
+				return i;
+		}
+		return -1;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected static bool Flags(array<string> labels, ParamEnumArray choices, out int mask)
+	{
+		mask = 0;
+		foreach (string label : labels)
+		{
+			int i = FindLabel(label, choices);
+			if (i < 1)
+				return false;
+			mask |= 1 << (i - 1);
+		}
+		return mask != 0;
+	}
+}
+#endif

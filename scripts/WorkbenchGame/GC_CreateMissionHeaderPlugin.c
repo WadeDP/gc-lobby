@@ -6,34 +6,49 @@ class GC_CreateMissionHeaderPlugin : WorkbenchPlugin
 	//------------------------------------------------------------------------------------------------
 	override void Run()
 	{
+		string message;
+		if (SaveMissionData(null, "", "", message))
+			Workbench.Dialog("Mission Data Saved", message);
+		else if (!message.IsEmpty())
+			Workbench.Dialog("Create Mission Data", message);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! A supplied form bypasses the dialog. Pin both resources before any save.
+	bool SaveMissionData(GC_MissionHeaderForm form, string expectedWorld, string expectedHeader, out string message)
+	{
+		message = string.Empty;
 		WorldEditor editor = Workbench.GetModule(WorldEditor);
 		if (!editor)
-			return;
+		{
+			message = "World Editor is unavailable.";
+			return false;
+		}
 		WorldEditorAPI api = editor.GetApi();
 		if (!api || !api.IsEditMode() || api.IsGameMode() || api.IsPrefabEditMode() || api.IsDoingEditAction() || !api.GetWorld())
 		{
-			Workbench.Dialog("Create Mission Data", "Open your mission world in edit mode first.");
-			return;
+			message = "Open your mission world in edit mode first.";
+			return false;
 		}
 		int subscene = api.GetCurrentSubScene();
 		IEntitySource terrain = SCR_WorldEditorToolHelper.GetTerrainEntitySource();
 		if (terrain && terrain.GetSubScene() == subscene)
 		{
-			Workbench.Dialog("Create Mission Data", "Select your mission subscene, not the base terrain.");
-			return;
+			message = "Select your mission subscene, not the base terrain.";
+			return false;
 		}
 		string world = api.GetWorld().GetSubSceneName(subscene);
 		string absoluteWorld;
 		if (world.IsEmpty() || !Workbench.GetAbsolutePath(world, absoluteWorld))
 		{
-			Workbench.Dialog("Create Mission Data", "Select a saved mission subscene in your addon.\n" + world);
-			return;
+			message = "Select a saved mission subscene in your addon.\n" + world;
+			return false;
 		}
 		int mountEnd = world.IndexOf(":");
 		if (mountEnd < 2 || world.Substring(0, 1) != "$")
 		{
-			Workbench.Dialog("Create Mission Data", "Select a mission world in a local addon.");
-			return;
+			message = "Select a mission world in a local addon.";
+			return false;
 		}
 		string mount = world.Substring(0, mountEnd + 1);
 		string missions = mount + GC_MissionMetadataConfig.HEADER_FOLDER;
@@ -43,13 +58,32 @@ class GC_CreateMissionHeaderPlugin : WorkbenchPlugin
 			worldMeta = manager.GetMetaFile(absoluteWorld);
 		if (!worldMeta)
 		{
-			Workbench.Dialog("Create Mission Data", "The mission world is not registered yet. Save it and try again.");
-			return;
+			message = "The mission world is not registered yet. Save it and try again.";
+			return false;
 		}
 		ResourceName worldResource = worldMeta.GetResourceID();
-		GC_MissionHeaderForm form = Prompt(absoluteWorld);
-		if (!form)
-			return;
+		bool interactive = !form;
+		if (interactive)
+		{
+			form = Prompt(absoluteWorld);
+			if (!form)
+				return false;
+		}
+		else
+		{
+			if (expectedWorld.IsEmpty() || worldResource != expectedWorld || world != mount + worldResource.GetPath())
+			{
+				message = "The selected mission subscene does not match the requested world.";
+				return false;
+			}
+			if (form.m_bMetadataOnly != !expectedHeader.IsEmpty())
+			{
+				message = "Refresh requires an exact registered header. Creation requires a new header.";
+				return false;
+			}
+			if (!form.m_bMetadataOnly && !ValidateForm(form, message))
+				return false;
+		}
 		string authorDir = missions + "/" + form.m_sAuthor;
 		string filename = HeaderFilename(form.m_sName);
 		string output = authorDir + "/" + filename;
@@ -61,23 +95,30 @@ class GC_CreateMissionHeaderPlugin : WorkbenchPlugin
 		GC_MissionMetadataConfig metadata = new GC_MissionMetadataConfig();
 		if (!form.m_bMetadataOnly)
 		{
+			if (metadata.FindHeader(world, worldResource, existingHeader, error, true) || !error.IsEmpty())
+			{
+				message = error;
+				if (message.IsEmpty())
+					message = "A header already references this world. Refresh it instead: " + existingHeader;
+				return false;
+			}
 			string legacy = mount + GC_MissionMetadataConfig.LEGACY_HEADER_FOLDER + "/" + form.m_sAuthor + "/" + filename;
 			if (Workbench.GetAbsolutePath(output, foundPath) || Workbench.GetAbsolutePath(output + ".meta", foundPath)
 				|| Workbench.GetAbsolutePath(legacy, foundPath))
 			{
-				Workbench.Dialog("Create Mission Data", "This header already exists. Edit it in Resource Manager or choose Refresh metadata only.\n" + foundPath);
-				return;
+				message = "This header already exists. Edit it in Resource Manager or choose Refresh metadata only.\n" + foundPath;
+				return false;
 			}
 			if (!EnsureDirectory(missions) || !EnsureDirectory(authorDir) || !Workbench.GetAbsolutePath(output, absoluteOutput, false))
 			{
-				Workbench.Dialog("Create Mission Data", "Could not prepare the header folder.\n" + authorDir);
-				return;
+				message = "Could not prepare the header folder.\n" + authorDir;
+				return false;
 			}
 			resource = BaseContainerTools.CreateContainer("GC_MissionHeader");
 			if (!resource || !resource.IsValid())
 			{
-				Workbench.Dialog("Create Mission Data", "Workbench could not prepare the mission header.");
-				return;
+				message = "Workbench could not prepare the mission header.";
+				return false;
 			}
 		}
 
@@ -86,17 +127,24 @@ class GC_CreateMissionHeaderPlugin : WorkbenchPlugin
 			resource = metadata.FindHeader(world, worldResource, existingHeader, error);
 			if (!resource)
 			{
-				Workbench.Dialog("Create Mission Data", error);
-				return;
+				message = error;
+				return false;
+			}
+			if (!interactive && existingHeader != expectedHeader)
+			{
+				message = "The registered header does not match the requested resource.";
+				return false;
 			}
 		}
 
 		if (!editor.Save())
 		{
-			Workbench.Dialog("Create Mission Data", "World save failed. Mission data was not exported.");
-			return;
+			message = "World save failed. Mission data was not exported.";
+			return false;
 		}
-		WBProgressDialog progress = new WBProgressDialog("Collecting mission data", editor);
+		WBProgressDialog progress;
+		if (interactive)
+			progress = new WBProgressDialog("Collecting mission data", editor);
 		GC_MissionMetadataExport exporter = new GC_MissionMetadataExport();
 		bool externalCatalog;
 		resource.GetResource().ToBaseContainer().Get("m_bExternalCatalog", externalCatalog);
@@ -104,62 +152,64 @@ class GC_CreateMissionHeaderPlugin : WorkbenchPlugin
 		progress = null;
 		if (!collected)
 		{
-			Workbench.Dialog("Create Mission Data", "World saved. Metadata collection failed: " + exporter.GetError());
-			return;
+			message = "World saved. Metadata collection failed: " + exporter.GetError();
+			return false;
 		}
 		if (!form.m_bMetadataOnly)
 		{
 			if (!metadata.Apply(resource.GetResource().ToBaseContainer(), exporter, worldResource, error))
 			{
-				Workbench.Dialog("Create Mission Data", error);
-				return;
+				message = error;
+				return false;
 			}
 			if (!form.Create(resource.GetResource().ToBaseContainer(), worldResource, output, error))
 			{
-				Workbench.Dialog("Create Mission Data", "World saved. " + error);
-				return;
+				message = "World saved. " + error;
+				return false;
 			}
 			if (!manager.GetMetaFile(absoluteOutput) && !manager.RegisterResourceFile(absoluteOutput, true))
 			{
-				Workbench.Dialog("Create Mission Data", "World and header saved. Header registration failed. Register the saved file in Resource Manager: \n" + output);
-				return;
+				message = "World and header saved. Header registration failed. Register the saved file in Resource Manager: \n" + output;
+				return false;
 			}
 		}
 		if (form.m_bMetadataOnly && !Workbench.GetAbsolutePath(mount + existingHeader.GetPath(), absoluteOutput))
 		{
-			Workbench.Dialog("Create Mission Data", "Could not locate the saved header.");
-			return;
+			message = "Could not locate the saved header.";
+			return false;
 		}
 		array<string> roots = {};
-		progress = new WBProgressDialog("Verifying mission addons", editor);
+		if (interactive)
+			progress = new WBProgressDialog("Verifying mission addons", editor);
 		bool verified = VerifyAddons(absoluteOutput, roots, error);
 		progress = null;
 		if (!verified)
 		{
-			Workbench.Dialog("Create Mission Data", "World saved. Runtime addons could not be verified. " + error + "\nAfter correcting this, choose Refresh metadata only.");
-			return;
+			message = "World saved. Runtime addons could not be verified. " + error + "\nAfter correcting this, choose Refresh metadata only.";
+			return false;
 		}
 		BaseContainer header = resource.GetResource().ToBaseContainer();
 		if (!header.Set("m_aRuntimeAddonIds", roots))
 		{
-			Workbench.Dialog("Create Mission Data", "Could not set the verified runtime addons.");
-			return;
+			message = "Could not set the verified runtime addons.";
+			return false;
 		}
 		if (!form.m_bMetadataOnly && !BaseContainerTools.SaveContainer(header, "", output))
 		{
-			Workbench.Dialog("Create Mission Data", "Could not save runtime addons. Retry with Refresh metadata only.");
-			return;
+			message = "Could not save runtime addons. Retry with Refresh metadata only.";
+			return false;
 		}
 		if (form.m_bMetadataOnly && !metadata.Save(resource, existingHeader, mount, exporter, worldResource, error))
 		{
-			Workbench.Dialog("Create Mission Data", "World saved. " + error);
-			return;
+			message = "World saved. " + error;
+			return false;
 		}
-		string message = "Mission saved and metadata refreshed for " + exporter.GetEntityCount().ToString() + " entities.";
+		message = "Mission saved and metadata refreshed for " + exporter.GetEntityCount().ToString() + " entities.";
 		message += "\nVerified runtime addons: " + roots.Count().ToString();
-		if (!form.m_bMetadataOnly)
-			message += "\nHeader: " + output;
-		Workbench.Dialog("Mission Data Saved", message);
+		if (form.m_bMetadataOnly)
+			output = mount + existingHeader.GetPath();
+		message += "\nHeader: " + output;
+		return true;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -252,21 +302,30 @@ class GC_CreateMissionHeaderPlugin : WorkbenchPlugin
 		{
 			if (form.m_bMetadataOnly)
 				return form;
-			form.m_sAuthor.TrimInPlace();
-			if (!ValidPathPart(form.m_sAuthor))
-			{
-				Workbench.Dialog("Create Mission Data", "Enter an author name that can be used as one folder name.");
-				continue;
-			}
-			form.m_sName.TrimInPlace();
-			if (form.m_sName.IsEmpty() || !ValidPathPart(FilePath.StripExtension(HeaderFilename(form.m_sName))) || !form.HasValidPlayerRange())
-			{
-				Workbench.Dialog("Create Mission Data", "Enter a mission name suitable for a filename. Minimum Players must be between 1 and Player Count (maximum 10000).");
-				continue;
-			}
-			return form;
+			string error;
+			if (ValidateForm(form, error))
+				return form;
+			Workbench.Dialog("Create Mission Data", error);
 		}
 		return null;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected bool ValidateForm(GC_MissionHeaderForm form, out string error)
+	{
+		form.m_sAuthor.TrimInPlace();
+		form.m_sName.TrimInPlace();
+		if (!ValidPathPart(form.m_sAuthor))
+		{
+			error = "Enter an author name that can be used as one folder name.";
+			return false;
+		}
+		if (form.m_sName.IsEmpty() || !ValidPathPart(FilePath.StripExtension(HeaderFilename(form.m_sName))) || !form.HasValidPlayerRange())
+		{
+			error = "Enter a mission name suitable for a filename. Minimum Players must be between 1 and Player Count (maximum 10000).";
+			return false;
+		}
+		return true;
 	}
 }
 

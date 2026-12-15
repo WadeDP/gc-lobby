@@ -8,8 +8,9 @@ class GC_MissionMetadataConfig
 	protected ref array<ResourceName> m_aHeaders = {};
 
 	//------------------------------------------------------------------------------------------------
-	Resource FindHeader(string worldPath, ResourceName world, out ResourceName name, out string error)
+	Resource FindHeader(string worldPath, ResourceName world, out ResourceName name, out string error, bool allowMissing = false)
 	{
+		error = string.Empty;
 		m_aHeaders.Clear();
 		name = string.Empty;
 		int mountEnd = worldPath.IndexOf(":");
@@ -19,20 +20,15 @@ class GC_MissionMetadataConfig
 			return null;
 		}
 		string mount = worldPath.Substring(0, mountEnd + 1);
-		array<string> folders = {HEADER_FOLDER, LEGACY_HEADER_FOLDER};
-		foreach (string folder : folders)
+		// An empty legacy directory can exist on disk with no resource database node.
+		// Search the owning mount once and keep only registered mission headers.
+		SearchResourcesFilter filter = new SearchResourcesFilter();
+		filter.rootPath = mount;
+		filter.fileExtensions = {"conf"};
+		if (!ResourceDatabase.SearchResources(filter, OnHeader))
 		{
-			string absolute;
-			if (!Workbench.GetAbsolutePath(mount + folder, absolute))
-				continue;
-			SearchResourcesFilter filter = new SearchResourcesFilter();
-			filter.rootPath = mount + folder;
-			filter.fileExtensions = {"conf"};
-			if (!ResourceDatabase.SearchResources(filter, OnHeader))
-			{
-				error = "Could not search the mission headers.";
-				return null;
-			}
+			error = "Could not search the mission headers in " + mount;
+			return null;
 		}
 		Resource selected;
 		foreach (ResourceName candidate : m_aHeaders)
@@ -55,7 +51,7 @@ class GC_MissionMetadataConfig
 			selected = resource;
 			name = candidate;
 		}
-		if (!selected)
+		if (!selected && !allowMissing)
 			error = "No registered mission header references this world. Create Mission Data first.";
 		return selected;
 	}
@@ -63,6 +59,9 @@ class GC_MissionMetadataConfig
 	//------------------------------------------------------------------------------------------------
 	protected void OnHeader(ResourceName name, string exactPath)
 	{
+		string path = name.GetPath();
+		if (!path.StartsWith(HEADER_FOLDER + "/") && !path.StartsWith(LEGACY_HEADER_FOLDER + "/"))
+			return;
 		if (!m_aHeaders.Contains(name))
 			m_aHeaders.Insert(name);
 	}

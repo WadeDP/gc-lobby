@@ -2,12 +2,25 @@
 
 ## Save and register
 
-Read Lobby `scripts/WorkbenchGame/GC_CreateMissionHeaderPlugin.c`, `GC_MissionMetadataConfig.c` in the same directory, `scripts/Game/Mission/GC_CatalogMissionMetadata.c` and `external/source/mission-launcher/README.md`. Preserve authored work and register the world in its owning addon first. Inspect the saved files even when a step fails. The world may have saved before a later export error.
+**GC → Create Mission Data is mandatory.** Use the script below with the correct mods and saved, registered Missions Dev child subscene active in World Editor edit mode. Check for pending unrelated edits first. The exporter saves the world. Look for an existing registered header referencing that world under both `Missions/` and `Configs/Missions/`.
 
-1. For a new GC submission, select the saved Missions Dev child subscene in edit mode. **GC → Create Mission Data** saves the world and builds `GC_MissionHeader` in the selected world's addon. Author becomes the folder. Name drops spaces and underscores for the filename. Check for both existing `Missions/` and legacy `Configs/Missions/` matches. Avoid duplicate headers, even if filenames differ.
-2. Supply readable name, real author, short spoiler-free description, viable player range, era, actual mission type, objectives, player assets and optional imported image. `m_iPlayerCount` is the maximum. `m_GC_Catalog.m_iMinPlayers` must be positive and no larger. The form accepts up to 10000, which says nothing about session capacity. Use current choices, avoid leaving Testing or Broken on a playable submission. The image populates both `m_sLoadingScreen` and `m_sPreviewImage`.
-3. For an existing header, edit authored values in place. Use **Refresh metadata only** after roster, asset, world or loadout edits. Preserve header and world GUIDs and exact registered paths in `.conf.meta` and `.ent.meta`. Inspect `World`, generated `m_sWorld` and `m_aPlayerSlots`. A compact header with `m_bExternalCatalog 1` requires its adjacent `<header>.conf.catalog`. Keep it in the same commit. Preserve existing compatibility data. Do not fabricate generated roster entries, application receipts or provider lists.
-4. With no direct dialog operation, use supported Reforger MCP resource operations or equivalent saved-file authoring following the plugin contract. Verify resource registration, current references and export results. The CLI scan below cannot generate a new Workbench world snapshot. If a required export remains unavailable after recovery, report the precise gap and finish other tests without claiming readiness.
+- **New** — Pass the readable title, credited author, short spoiler-free overview, viable minimum, real player capacity, era, mission type, objectives and force types available to players. Use labels from Lobby `GC_MissionCatalogChoices`. An optional imported EDDS supplies both loading and preview images. Compare with the briefing, actual roles, objectives and assets. Resolve unknowns before submission. Never ship placeholder counts, Testing, Broken or an unexamined Other.
+- **Existing** — Review and correct authored fields in place first, including scripted addon requirements. Use **Refresh metadata only** with the existing header. The dialog starts with blank defaults even for existing worlds. Refresh preserves authored data and resource identities. Never create another header to correct one.
+- **Confirm** — Require native success, then reopen the saved files. Match the exact world path and GUID in `World`, `.ent.meta` and generated `m_sWorld`. Verify `.conf.meta`, every authored choice, `m_iMinPlayers`, `m_iPlayerCount`, generated slots against the roster and verified runtime roots. Include the adjacent `.conf.catalog` for `m_bExternalCatalog 1`. Preserve compatibility fields. Run both checks below.
+- **Failure** — Inspect partial saves first. Registration or addon verification can fail after the world or header was written. Fix the cause and refresh the registered result. If still blocked, report the error and withhold delivery and submission. Never substitute copied metadata, fabricated receipts, scripted text generation or a standalone scanner.
+
+### Parameterized export
+
+From the Workbench `addons/gc-reforger-missions` root, use **one** of these with verified values. Repeat `--objective` or `--asset` for additional choices. Supply `--image` only for a registered EDDS. No form clicking is needed.
+
+```powershell
+$job = '../gc-lobby/external/skills/gc-missions/scripts/mission_data.py'
+python -B $job create $world --name $title --author $author --description $overview --players $capacity --minimum $minimum --era $era --type $type --objective $objective --asset $asset
+# OR, for the existing registered header
+python -B $job refresh $header
+```
+
+Staging writes the request under ignored `external/mission-data/` and a temporary Workbench profile script. Verify the active project and world first. Within five minutes call Reforger MCP `workbench_reload_scripts` once and poll to completion. Reload stops Play. The script runs the same `GC_CreateMissionHeaderPlugin.SaveMissionData` as the form, guarded by exact resource identity. Run `python -B $job finish` after its native result arrives. This verifies saved fields and removes the temporary script. If the result is missing or still running, inspect Workbench, logs and files before retrying. Only use `cancel` to clean up an abandoned job after resolving its state.
 
 ## Two separate saved-file checks
 
@@ -22,7 +35,7 @@ python -B gc-lobby/external/source/mission-launcher/bulk_mission_metadata.py --c
 - The skill check examines standard saved GC files for identity, layer presence, catalogue and roster issues. Exit 1 indicates an error. Review warnings individually. A count mismatch can be intentional for variants or an attendance cap. Reconcile it with actual live slotting. The script neither loads the engine nor evaluates inheritance.
 - Require the GC scanner report to show **current** for the requested header. A skipped broken mission is not a pass. Inspect `dependencyEvidence` and `unmatchedFactionKeys`. Resolve missing or ambiguous resources and registrations at source. Follow nested content including optional groups, identities, vehicles, scripted selections and terrain props. A marker filter alone does not imply an addon. Use `--repo`, `--assets`, `--stock` and `--workshop` if necessary for the actual checkouts and caches.
 - `m_aRuntimeAddonIds` contains verified roots, not the whole authoring pack. Declare providers used dynamically with `m_GC_Catalog.m_aRequiredAddonIds`. The launcher also includes the header owner, server baseline and transitive dependencies. Verify that Units and equipment providers are selected when needed. Never edit the global baseline to mask a missing requirement.
-- Prefer the native refresh. For a scoped runtime-only repair consult `build_mission_package.py --help` and use `--runtime-roots` before `--save-runtime-roots` with the exact inputs. Review and repeat `--check`. Unscoped bulk writes can affect unrelated missions and clear unresolved lists. `--all-metadata` is catalogue-wide and incompatible with `--mission`. Do not use it to fix a single header.
+- Keep scans read-only and scoped to one mission. Fix the inputs and rerun Create Mission Data when data is stale.
 
 Use the fresh scan's `report.json` for the [extra-mod preview](mods.md). Compare against the player-facing pack and reconcile with the mounted set before submission. Repeat after any provider, version or mission change.
 

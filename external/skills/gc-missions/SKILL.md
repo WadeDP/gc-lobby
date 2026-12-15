@@ -30,6 +30,8 @@ Read all matching sections before acting and revisit the table when scope change
 
 Follow relevant repo instructions. Use `burn0ut7/gc-lobby` on `main` for Lobby source, examples, authoring tools and tests. The addon still uses its Dev identity. Prefer existing capabilities, active source, resolved resources and live behavior when examples disagree.
 
+**Mandatory for new and updated missions.** Run GC **Create Mission Data** through the [parameterized Workbench workflow](references/verification.md#save-and-register) after the final changes. Verify the saved authored fields, roster and addon scan against the actual mission before delivery, push or PR. A hand-written snapshot or CLI scan alone never qualifies.
+
 For a build, deliver a saved playable mission. Check the result against the standards and applicable verification steps. Fix unexplained deviations in scope or flag them in a review. Retest changes and distinguish evidence from untested assumptions.
 
 Require strong evidence for shared changes. Preview extra addons before submission. Include the preview and every related PR URL in the mission PR body and verify it afterward. Keep publishing, merging and deployment separate from mission creation.

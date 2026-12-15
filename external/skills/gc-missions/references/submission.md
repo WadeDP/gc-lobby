@@ -16,6 +16,8 @@ For example, a delayed action firing immediately warrants checking `m_bScheduleA
 
 Read Missions `.github/pull_request_template.md`, Lobby `external/source/tools/Submission.md` and applicable AGENTS.md. Stay within the user's submission authorization.
 
+Before a direct mission push or PR, require [Create Mission Data](verification.md#save-and-register) success on the final revision and accurate saved fields. Report the header, player range, captured slots and verified addon count. Re-export after changes. GC Tools cannot generate the world snapshot.
+
 **Local-only boundary.** In Missions, `git ls-files -- external` must be empty. Check the staged diff and submission file list for stray working files. Never force-add, attach or upload local artifacts. Summarize relevant findings in the PR. Git ignores do not control Workshop packaging. Keep `external/` out of resource references and release staging, and verify its absence before publishing.
 
 1. Always work and push directly on **main** for `burn0ut7/gc-lobby`. Do not create Lobby branches. For Missions, Units and Core under `Global-Conflicts-ArmA` and for `burn0ut7/gc-reforger-workshop`, target **dev**. Use scoped branches and contributor forks for submissions to those repositories unless Gray requests a direct push. Verify each upstream and target. Never force push.
