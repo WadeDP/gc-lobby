@@ -314,25 +314,40 @@ class GC_MissionVote
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected string GetMissionType(JsonLoadContext json)
+	static string NormalizeMissionType(string mode)
+	{
+		mode.TrimInPlace();
+		mode.ToUpper();
+		if (mode == "CO-OP")
+			return "COOP";
+		if (mode == "CO-TVT")
+			return "COTVT";
+		return mode;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	static string GetMissionType(JsonLoadContext json)
 	{
 		string mode, name, tags;
 		json.ReadValue("missionType", mode);
-		mode.ToUpper();
+		mode = NormalizeMissionType(mode);
 		if (!mode.IsEmpty())
 			return mode;
 
 		// Older catalogues carry the mode in the title or as a separate search tag.
 		json.ReadValue("name", name);
 		json.ReadValue("tags", tags);
-		name.ToUpper();
-		tags.ToUpper();
 		array<string> labels = {};
 		tags.Split(" · ", labels, true);
-		if (name.StartsWith("TVT ") || labels.Contains("TVT"))
-			return "TVT";
-		if (name.StartsWith("COOP ") || labels.Contains("COOP"))
-			return "COOP";
+		int space = name.IndexOf(" ");
+		if (space > 0)
+			labels.Insert(name.Substring(0, space));
+		foreach (string label : labels)
+		{
+			mode = NormalizeMissionType(label);
+			if (mode == "TVT" || mode == "COOP" || mode == "COTVT")
+				return mode;
+		}
 		return "";
 	}
 

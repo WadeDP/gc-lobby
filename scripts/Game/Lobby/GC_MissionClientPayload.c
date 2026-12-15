@@ -39,6 +39,7 @@ class GC_MissionClientPayload
 		}
 		if (kind == "vote")
 		{
+			CopyText(source, target, "missionType");
 			CopyText(source, target, "author");
 			CopyText(source, target, "mods");
 			CopyText(source, target, "plays");

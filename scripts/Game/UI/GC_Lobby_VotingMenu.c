@@ -230,6 +230,18 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 				description += "\n\n" + tags;
 			labels.Clear();
 		}
+		string mode = GC_MissionVote.GetMissionType(json);
+		if (!mode.IsEmpty())
+		{
+			for (int i = labels.Count() - 1; i >= 0; i--)
+			{
+				if (GC_MissionVote.NormalizeMissionType(labels[i]) == mode)
+					labels.RemoveOrdered(i);
+			}
+			if (mode == "COOP")
+				mode = "CO-OP";
+			labels.InsertAt(mode, 0);
+		}
 		if (!author.IsEmpty())
 			description = string.Format(WidgetManager.Translate("#GC-Vote_Author"), author) + "\n\n" + description;
 		if (!mods.IsEmpty())
@@ -243,6 +255,9 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 		float width, height;
 		tagList.GetScreenSize(width, height);
 		float remaining = GetGame().GetWorkspace().DPIUnscale(width);
+		// A cached ballot can render before the first layout pass. Use the card's design width then.
+		if (remaining <= 0)
+			remaining = 608 - 14 - 222;
 		int shown;
 		foreach (string label : labels)
 		{
