@@ -3,7 +3,6 @@ class GC_CaptureProgress
 {
 	static const int MAX_ROWS = 3;
 	string m_sForce;
-	bool m_bPresent;
 	bool m_bLeftEnd;
 	protected GC_AreaCaptureOptions m_Options;
 	protected GC_ControlTeams m_Teams;
@@ -62,7 +61,6 @@ class GC_CaptureProgress
 		m_fUntil = -1;
 		m_sStatus = "";
 		m_iDirection = 0;
-		m_bPresent = false;
 		m_fPosition = 0;
 	}
 

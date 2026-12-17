@@ -8,8 +8,7 @@ class GC_CaptureCard
 	protected bool m_bMultiple;
 
 	//------------------------------------------------------------------------------------------------
-	//! Prefer motion over lingering results. With three or more teams, show the current push
-	//! and the side being displaced, including a challenger waiting at neutral.
+	//! Prefer progress over a zero-percent start or a lingering neutral result.
 	void Include(GC_CaptureProgress row, float now)
 	{
 		if (m_Other && row.m_sFaction != m_Primary.m_sFaction && row.m_sFaction != m_Other.m_sFaction)
@@ -18,19 +17,17 @@ class GC_CaptureCard
 		if (row.IsActive(now))
 		{
 			rank = 2;
-			if (row.m_sStatus == "CAPTURED")
+			if (row.m_fPosition <= 0)
+				rank = 1;
+			else if (row.m_sStatus == "CAPTURED")
 				rank = 3;
-			else if (row.m_sStatus == "PAUSED" && row.m_fPosition > 0)
+			else if (row.m_sStatus == "PAUSED")
 				rank = 4;
 			else if (row.m_iDirection < 0)
 				rank = 5;
 			else if (row.m_iDirection > 0)
 				rank = 6;
 		}
-		else if (row.m_bPresent)
-			rank = 1;
-		if (!row.m_bPresent && row.m_fPosition == 0 && row.m_sStatus == "PAUSED")
-			rank = 0;
 
 		if (!m_Primary || rank > m_iPrimaryRank)
 		{
@@ -58,12 +55,12 @@ class GC_CaptureCard
 		float left;
 		float right = m_Primary.m_fPosition;
 		int direction = m_Primary.m_iDirection;
-		bool dual = m_Other && m_Primary.m_bPresent && m_Other.m_bPresent && !rightKey.IsEmpty() && !m_Other.m_sFaction.IsEmpty();
+		bool dual = m_Other && right > 0 && m_Other.m_fPosition > 0 && m_Other.IsActive(now)
+			&& !rightKey.IsEmpty() && !m_Other.m_sFaction.IsEmpty();
 		if (dual)
 		{
 			leftKey = m_Other.m_sFaction;
-			if (m_Other.IsActive(now))
-				left = m_Other.m_fPosition;
+			left = m_Other.m_fPosition;
 			// Stable endpoints even when the primary changes or the sampler iterates in reverse.
 			if ((m_bMultiple && m_Primary.m_bLeftEnd) || (!m_bMultiple && rightKey.Compare(leftKey) < 0))
 			{

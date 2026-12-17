@@ -360,12 +360,6 @@ class GC_MissionAreaObservation
 	}
 
 	//------------------------------------------------------------------------------------------------
-	bool HasSelectedInside()
-	{
-		return m_iInside > 0;
-	}
-
-	//------------------------------------------------------------------------------------------------
 	bool DefendersLead()
 	{
 		return m_iDefendersInside > m_iLocalTotal - m_iDefendersInside;
@@ -676,10 +670,6 @@ class GC_MissionAreaTracker
 					{
 						row.m_bLeftEnd = objective && objective.UsesLeftEnd(check);
 						row.Update(capture, previous, status, tied, m_fSampleTime, observation, waiting);
-						if (check.m_bAreaMajority)
-							row.m_bPresent = observation.HasSelectedInside();
-						else
-							row.m_bPresent = row.IsActive(m_fSampleTime);
 					}
 					if (status >= 0 && messages && check.m_Capture.m_Messages)
 					{
