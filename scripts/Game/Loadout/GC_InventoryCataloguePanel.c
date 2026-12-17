@@ -669,7 +669,7 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 				int allowance = -1;
 				if (m_RoleGear)
 				{
-					allowance = m_RoleGear.m_mRemaining.Get(m_aPage[index].m_sPrefab);
+					allowance = m_RoleGear.Available(m_aPage[index]);
 					cell.SetOpacity(1);
 					if (allowance == 0)
 						cell.SetOpacity(0.45);

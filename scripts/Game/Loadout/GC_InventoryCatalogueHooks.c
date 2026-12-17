@@ -626,7 +626,7 @@ modded class SCR_InventoryMenuUI
 		if (!GC_GearSession.IsActive(m_Player) || (m_GCCataloguePanel && m_GCCataloguePanel.EditingLists()))
 			return;
 		GC_RoleGearView view = GC_RoleGearView.Active(m_Player);
-		if (view && view.m_mRemaining.Get(entry.m_sPrefab) <= 0)
+		if (view && view.Available(entry) <= 0)
 		{
 			GC_GearMessage(WidgetManager.Translate("#GC-RoleGear_Locked"));
 			return;

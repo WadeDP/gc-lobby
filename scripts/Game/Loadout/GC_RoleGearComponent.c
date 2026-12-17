@@ -55,6 +55,9 @@ class GC_RoleGearComponent : ScriptComponent
 	[Attribute("", UIWidgets.Object, "Items available to this role. Edit here or in Workbench Gear → Role gear.")]
 	protected ref GC_RoleGearList m_Whitelist;
 
+	[Attribute("0", UIWidgets.EditBox, "Maximum magazines per compatible magazine well, including loaded weapons. Zero disables the shared limit.", "0 100 1")]
+	protected int m_iMagazineWellLimit;
+
 	[Attribute("", UIWidgets.EditBox, "Optional key to enable the entire role. Blank means enabled.")]
 	protected string m_sParameterKey;
 
@@ -89,6 +92,7 @@ class GC_RoleGearComponent : ScriptComponent
 	{
 		if (!Matches(lobby, faction, m_sParameterKey, m_bFactionParameter, m_sRequiredValue))
 			return;
+		offer.m_iMagazineWellLimit = m_iMagazineWellLimit;
 		if (m_Whitelist)
 			m_Whitelist.AddTo(offer);
 		if (!m_aOptions)

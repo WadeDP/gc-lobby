@@ -11,6 +11,19 @@ class GC_RoleGearView
 	ref map<ResourceName, int> m_mRemaining = new map<ResourceName, int>();
 
 	//------------------------------------------------------------------------------------------------
+	ref map<typename, int> m_WellRemaining = new map<typename, int>();
+	ref map<ResourceName, int> m_Parked = new map<ResourceName, int>();
+
+	int Available(GC_ItemCatalogueEntry entry)
+	{
+		int allowance = m_mRemaining.Get(entry.m_sPrefab);
+		int left;
+		if (entry.m_MagazineWell && m_WellRemaining.Find(entry.m_MagazineWell, left))
+			return Math.Min(allowance, left + m_Parked.Get(entry.m_sPrefab));
+		return allowance;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	bool IsCurrent(GC_LobbyPlayerController pc)
 	{
 		return pc && m_Body && pc.GetControlledEntity() == m_Body && m_Lobby && GC_LobbyManager.GetManager() == m_Lobby

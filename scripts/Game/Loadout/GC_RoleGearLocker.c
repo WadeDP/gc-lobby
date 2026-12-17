@@ -37,6 +37,7 @@ class GC_RoleGearLocker
 	protected ref array<IEntity> m_aPersonal = {};
 	protected IEntity m_Transfer;
 	protected IEntity m_Swap;
+	protected ref map<typename, int> m_Magazines = new map<typename, int>();
 
 	//------------------------------------------------------------------------------------------------
 	void Bind(GC_LobbyManager lobby, SCR_InventoryStorageManagerComponent manager)
@@ -52,6 +53,8 @@ class GC_RoleGearLocker
 				continue;
 			ResourceName name = SCR_ResourceNameUtils.GetPrefabName(item);
 			GC_ItemCatalogueEntry entry = GC_ItemCatalogue.ReadResource(name);
+			if (entry && entry.m_MagazineWell)
+				m_Magazines.Set(entry.m_MagazineWell, m_Magazines.Get(entry.m_MagazineWell) + 1);
 			if (!entry || !entry.m_bPortable)
 				continue;
 			m_aPersonal.Insert(item);
@@ -92,11 +95,43 @@ class GC_RoleGearLocker
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void Track(IEntity item)
+	//! Count the new prefab before insertion, including magazines inside preconfigured weapons.
+	//! A return moves the same item to private storage and never frees an issue.
+	bool CheckMagazines(IEntity item, int limit, map<typename, int> added)
+	{
+		if (item.FindComponent(BaseMagazineComponent))
+		{
+			GC_ItemCatalogueEntry entry = GC_ItemCatalogue.ReadResource(SCR_ResourceNameUtils.GetPrefabName(item));
+			if (entry && entry.m_MagazineWell)
+			{
+				typename well = entry.m_MagazineWell;
+				int count = added.Get(well) + 1;
+				if (m_Magazines.Get(well) + count > limit)
+					return false;
+				added.Set(well, count);
+			}
+		}
+		IEntity child = item.GetChildren();
+		while (child)
+		{
+			if (!CheckMagazines(child, limit, added))
+				return false;
+			child = child.GetSibling();
+		}
+		return true;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void Track(IEntity item, map<typename, int> added = null)
 	{
 		if (!item || m_aPersonal.Contains(item))
 			return;
 		m_aPersonal.Insert(item);
+		if (added)
+		{
+			foreach (typename well, int count : added)
+				m_Magazines.Set(well, m_Magazines.Get(well) + count);
+		}
 		ResourceName name = SCR_ResourceNameUtils.GetPrefabName(item);
 		if (!m_mBase.Contains(name))
 			m_mBase.Set(name, 0);
@@ -134,6 +169,28 @@ class GC_RoleGearLocker
 		m_Swap = other;
 		if (m_Storage)
 			m_Storage.m_Transfer = item;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Send only used magazine families and returned loose magazines. The client
+	//! already indexes the well for every row in its personal catalogue.
+	void MagazineStock(int limit, array<string> wells, array<int> remaining, array<ResourceName> parked)
+	{
+		foreach (typename well, int count : m_Magazines)
+		{
+			wells.Insert(well.ToString());
+			remaining.Insert(Math.Max(0, limit - count));
+		}
+		if (!m_Storage)
+			return;
+		foreach (IEntity item : m_aPersonal)
+		{
+			if (!item || !item.FindComponent(BaseMagazineComponent))
+				continue;
+			InventoryItemComponent inv = InventoryItemComponent.Cast(item.FindComponent(InventoryItemComponent));
+			if (inv && inv.GetParentSlot() && inv.GetParentSlot().GetStorage() == m_Storage)
+				parked.Insert(SCR_ResourceNameUtils.GetPrefabName(item));
+		}
 	}
 
 	//------------------------------------------------------------------------------------------------

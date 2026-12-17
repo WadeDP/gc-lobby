@@ -123,6 +123,7 @@ modded class GC_LobbyManager
 class GC_RoleGearOffer
 {
 	GC_RoleGearLocker m_Locker;
+	int m_iMagazineWellLimit;
 	string m_sIdentity;
 	int m_iSlot;
 	ref map<ResourceName, int> m_mLimits = new map<ResourceName, int>();

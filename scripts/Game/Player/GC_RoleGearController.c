@@ -78,7 +78,35 @@ modded class GC_LobbyPlayerController
 			items.Insert(prefab);
 			remaining.Insert(lobby.GC_GearRemaining(offer, prefab));
 		}
+		GC_SendMagazineStock(request, offer);
 		Rpc(GC_RpcDoRoleGear, request, body, offer.m_iSlot, lobby.GetScenarioParameterRevision(), items, remaining, personal);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_SendMagazineStock(int request, GC_RoleGearOffer offer)
+	{
+		if (offer.m_iMagazineWellLimit <= 0 || !offer.m_Locker)
+			return;
+		array<string> wells = {};
+		array<int> remaining = {};
+		array<ResourceName> parked = {};
+		offer.m_Locker.MagazineStock(offer.m_iMagazineWellLimit, wells, remaining, parked);
+		Rpc(GC_RpcDoMagazineStock, request, wells, remaining, parked);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
+	protected void GC_RpcDoMagazineStock(int request, array<string> wells, array<int> remaining, array<ResourceName> parked)
+	{
+		GC_RoleGearView view = m_GC_RoleGearView;
+		if (!view || request != m_iGC_RoleGearRequest || GetGame().GetPlayerController() != this || !view.IsCurrent(this))
+			return;
+		view.m_WellRemaining.Clear();
+		view.m_Parked.Clear();
+		foreach (int index, string name : wells)
+			view.m_WellRemaining.Set(name.ToType(), remaining[index]);
+		foreach (ResourceName prefab : parked)
+			view.m_Parked.Set(prefab, view.m_Parked.Get(prefab) + 1);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -174,6 +202,15 @@ modded class GC_LobbyPlayerController
 			return;
 		}
 		callback.m_Item = created;
+		if (!stored && offer.m_iMagazineWellLimit > 0)
+		{
+			callback.m_Magazines = new map<typename, int>();
+			if (!offer.m_Locker.CheckMagazines(created, offer.m_iMagazineWellLimit, callback.m_Magazines))
+			{
+				callback.Finish(false, "#GC-RoleGear_Locked");
+				return;
+			}
+		}
 		bool accepted;
 		if (stored)
 			accepted = manager.TryMoveItemToStorage(created, target, slot, callback);
@@ -273,6 +310,8 @@ modded class GC_LobbyPlayerController
 			|| callback.m_Body != GetControlledEntity() || GetGame().GetPlayerManager().GetPlayerController(GetPlayerId()) != this)
 			return;
 		int remaining = callback.m_Lobby.GC_GearRemaining(callback.m_Offer, callback.m_sPrefab);
+		if (success)
+			GC_SendMagazineStock(callback.m_iRequest, callback.m_Offer);
 		Rpc(GC_RpcDoRoleItem, callback.m_iRequest, callback.m_sPrefab, remaining, success, message);
 	}
 
@@ -304,6 +343,7 @@ class GC_RoleGearCallback : ScriptedInventoryOperationCallback
 	IEntity m_Item;
 	ResourceName m_sPrefab;
 	bool m_bNew;
+	ref map<typename, int> m_Magazines;
 	bool m_bReturn;
 	int m_iRequest;
 	int m_iRevision;
@@ -319,7 +359,7 @@ class GC_RoleGearCallback : ScriptedInventoryOperationCallback
 		{
 			m_Offer.m_Locker.Authorize(null);
 			if (success && m_bNew)
-				m_Offer.m_Locker.Track(m_Item);
+				m_Offer.m_Locker.Track(m_Item, m_Magazines);
 		}
 		if (!success && m_bNew)
 		{
