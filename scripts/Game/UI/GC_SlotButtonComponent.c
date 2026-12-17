@@ -293,7 +293,7 @@ class GC_SlotButtonComponent : SCR_ButtonBaseComponent
 		SCR_AIGroup group;
 		if (slot)
 			group = slot.GetGroup();
-		if (manager && group && group.GetFaction() && manager.GetFactionCommanderSlot(group.GetFaction().GetFactionKey()) == slot)
+		if (manager && manager.ShowCommanderStar() && group && group.GetFaction() && manager.GetFactionCommanderSlot(group.GetFaction().GetFactionKey()) == slot)
 		{
 			roleIcon.LoadImageFromSet(0, "{EE0B4CDEA86FC24A}UI/Textures/DeployMenu/LoadoutIcons/LoadoutIcons.imageset", "EditableEntity_Character_SquadLeaderALT");
 			roleIcon.SetColor(group.GetFaction().GetFactionColor());

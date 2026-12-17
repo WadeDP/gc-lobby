@@ -41,6 +41,14 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	[Attribute("120", UIWidgets.EditBox, "Seconds after briefing begins before CO parameters lock; mission start locks earlier", params: "30 3600 1")]
 	protected int m_iParameterLockSeconds;
 
+	[Attribute("0", UIWidgets.CheckBox, "Keep the normal role icon for faction commanders in slot and voice lists. Command permissions are unchanged.", category: "GC Lobby")]
+	protected bool m_bHideCommanderStar;
+
+	bool ShowCommanderStar()
+	{
+		return !m_bHideCommanderStar;
+	}
+
 	[Attribute("1", UIWidgets.CheckBox, "Allow these mission events to run on the server in their matching mission phases. An empty mission event list does nothing.")]
 	protected bool m_bMissionEventsEnabled;
 
