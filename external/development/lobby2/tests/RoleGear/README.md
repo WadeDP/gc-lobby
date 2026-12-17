@@ -38,14 +38,30 @@ The M21 resource is `{81EB948E6414BD6F}Prefabs/Weapons/Rifles/M14/Rifle_M21_ARTI
 
 ## Editor
 
-Use a fresh admin run with action 3 after handoff. Call `KitEdit(action, value)`
-with an empty value unless specified. `ListStart` loads the current editable
-character automatically. Use `ListReview`, `Item` with `M67`, then `Limit`
-with `0`. Check the selected count drops without touching inventory.
-`ListLoad` twice discards edits. On a disposable character, edit an amount
-and call `ListSave` twice. Inspect the saved character's inline
-`GC_RoleGearComponent`, item limits, parameter, inherited inventory and
-resource ID. Check changing pages, canceling a limit dialog and `ListBack`.
+In offline Play, disable Security in Preview with `KitSettings(4)` and
+claim slot 3. Open ordinary inventory with `KitPhase(4, 0)` after handoff.
+Use `KitEdit(action, value)` with an empty value unless specified.
+
+1. `Files` opens Save / Load and reports state on subsequent calls.
+   Compare `Button` with `Actions` against `Right` with `FIA_Security`.
+   Check the same target and actions, then test `Back` and `Button` with
+   `Dismiss`. `Bounds` accepts a widget name for layout checks.
+2. `Button` with `RoleGear` or `GearAction` opens the shared catalogue.
+   Use `Item` with `M67`, then `Limit` with `0`. Check the count drops
+   without touching inventory. `ListLoad` twice discards edits. Check
+   `AllSearch` and `AllItem` with a new item, then `AllLimit` with `3`.
+   Compare `AllPane` and `Pane` for mirrored category rails and quantity.
+   Test `AllCategory` with `Grenades`, independent searches, paging,
+   canceling a quantity dialog and `ListBack`.
+3. On a new disposable character, set a limit, use `ListBack`, set `Name` to a fresh name
+   and use `Button` with `Save`. Check the new prefab, its inherited
+   equipment, inline list, optional switches and dependency report.
+   Reopen the panel and change a limit. Use `ListSave` twice and confirm
+   the same character is updated. Confirm the original parent is unchanged.
+4. Test selecting a second row with unsaved gear, closing with a draft
+   and canceling the discard dialog. On another run, open the inventory
+   catalogue via `KitPhase(3, 0)` and use `ListStart` to check that the
+   same editor opens.
 
 ## Personal storage
 

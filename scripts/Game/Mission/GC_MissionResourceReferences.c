@@ -15,7 +15,7 @@ class GC_MissionResourceReferences
 	protected static const int LOADOUT_CONTAINER_LIMIT = 1000000;
 
 	//------------------------------------------------------------------------------------------------
-	//! Only native equipment/identity references; excludes gameplay services and catalogues.
+	//! Starting gear, role choices and identity references; excludes gameplay services and catalogues.
 	void UseLoadoutFields()
 	{
 		m_bLoadoutFields = true;
@@ -39,6 +39,8 @@ class GC_MissionResourceReferences
 			return container.GetClassName() == "ItemsInitConfigurationItem";
 		if (key == "Head" || key == "Body")
 			return container.GetClassName() == "VisualIdentity";
+		if (key == "m_sPrefab")
+			return type && type.IsInherited(GC_RoleGearItem);
 		if (key == "m_sVariantPrefab")
 			return type && type.IsInherited(SCR_EditableEntityVariant);
 		return false;

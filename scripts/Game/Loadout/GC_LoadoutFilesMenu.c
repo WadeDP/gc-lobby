@@ -1,8 +1,37 @@
+#ifdef WORKBENCH
+//! Right click and the visible Actions button open the same popup.
+class GC_LoadoutRowContext : ScriptedWidgetEventHandler
+{
+	GC_LoadoutFilesMenu m_Menu;
+
+	//------------------------------------------------------------------------------------------------
+	override bool OnClick(Widget w, int x, int y, int button)
+	{
+		if (button != 1 || !m_Menu)
+			return false;
+		while (w && w.GetName() != "CharacterLibrary")
+		{
+			if (m_Menu.OpenForRow(w))
+				return true;
+			w = w.GetParent();
+		}
+		return false;
+	}
+}
+#endif
+
 //! Modal native menu; file authoring is compiled only for Workbench.
 class GC_LoadoutFilesMenu : ChimeraMenuBase
 {
 #ifdef WORKBENCH
 	protected IEntity m_Owner;
+	protected ref GC_RoleGearEditor m_Gear;
+	protected ref GC_InventoryCataloguePanel m_GearPanel;
+	protected ref GC_InventoryCataloguePanel m_AllGear;
+	protected ref GC_LoadoutRowContext m_RowContext;
+	protected Widget m_ActionLayer;
+	protected SCR_ButtonBaseComponent m_Dismiss;
+	protected SCR_ConfigurableDialogUi m_DiscardDialog;
 	protected GC_LoadoutScopeSelector m_Faction;
 	protected GC_LoadoutScopeSelector m_Group;
 	protected string m_sScopeFaction;
@@ -93,7 +122,13 @@ class GC_LoadoutFilesMenu : ChimeraMenuBase
 		m_Name.SetPlaceholderText("Base");
 		m_VariantPicker = SCR_ComboBoxComponent.Cast(root.FindAnyWidget("VariantPrefab").FindHandler(SCR_ComboBoxComponent));
 		m_VariantPicker.m_OnChanged.Insert(OnVariantPrefabChanged);
-		array<string> actions = {"Close", "Load", "Save", "Inherit", "Duplicate", "Current", "AddVariant", "DeleteVariant", "VariantLoad", "VariantSave"};
+		m_ActionLayer = root.FindAnyWidget("ActionLayer");
+		m_Dismiss = SCR_ButtonBaseComponent.Cast(root.FindAnyWidget("Dismiss").FindHandler(SCR_ButtonBaseComponent));
+		m_Dismiss.m_OnClicked.Insert(OnAction);
+		m_RowContext = new GC_LoadoutRowContext();
+		m_RowContext.m_Menu = this;
+		root.FindAnyWidget("CharacterLibrary").AddHandler(m_RowContext);
+		array<string> actions = {"Actions", "RoleGear", "GearAction", "Close", "Load", "Save", "Inherit", "Duplicate", "Current", "AddVariant", "DeleteVariant", "VariantLoad", "VariantSave"};
 		foreach (string action : actions)
 		{
 			SCR_ButtonTextComponent button = SCR_ButtonTextComponent.GetButtonText(action, root);
@@ -559,8 +594,317 @@ class GC_LoadoutFilesMenu : ChimeraMenuBase
 	}
 
 	//------------------------------------------------------------------------------------------------
+	protected bool GearDirty()
+	{
+		return m_Gear && m_Gear.m_bDirty;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected bool PreserveSelectedKit()
+	{
+		return GearDirty() && !m_bCurrentGear && m_sSelected != GC_PrefabAuthoringSession.GetEditingPrefab();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void RequestClose()
+	{
+		if (!GearDirty())
+		{
+			Close();
+			return;
+		}
+		if (m_DiscardDialog)
+			return;
+		m_DiscardDialog = SCR_ConfigurableDialogUi.CreateFromPreset("{DC391DA320AE5000}Configs/UI/GC_LoadoutDialogs.conf", "discardGear");
+		if (!m_DiscardDialog)
+			return;
+		m_DiscardDialog.GetRootWidget().GetParent().SetZOrder(GetRootWidget().GetZOrder() + 1);
+		m_DiscardDialog.m_OnConfirm.Insert(OnDiscard);
+		m_DiscardDialog.m_OnCloseStart.Insert(ClearDiscard);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnDiscard(SCR_ConfigurableDialogUi dialog)
+	{
+		if (dialog != m_DiscardDialog)
+			return;
+		ClearDiscard(dialog);
+		Close();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void ClearDiscard(SCR_ConfigurableDialogUi dialog)
+	{
+		if (dialog && dialog == m_DiscardDialog)
+		{
+			dialog.m_OnConfirm.Remove(OnDiscard);
+			dialog.m_OnCloseStart.Remove(ClearDiscard);
+			m_DiscardDialog = null;
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected bool CanLeaveDraft()
+	{
+		if (!GearDirty())
+			return true;
+		// Native rows toggle before their click callbacks, even for rejected navigation.
+		SetSelection(SCR_ButtonTextComponent.GetButtonText("Current", GetRootWidget()), m_bCurrentGear);
+		foreach (int i, SCR_ButtonBaseComponent row : m_aRows)
+			SetSelection(row, !m_bCurrentGear && m_aRowResources[i] == m_sSelected);
+		foreach (SCR_ButtonBaseComponent variant : m_aVariantRows)
+			SetSelection(variant, false);
+		m_Status.SetText("#GC-Loadout_GearBlocked");
+		return false;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void RefreshGearButton()
+	{
+		SCR_ButtonTextComponent button = SCR_ButtonTextComponent.GetButtonText("RoleGear", GetRootWidget());
+		bool available = GC_RoleGearEditor.Available() && !m_bVariantsDirty && m_iVariant < 0;
+		button.GetRootWidget().SetVisible(available);
+		if (!available)
+			return;
+		if (!m_Gear || !m_Gear.Matches(m_sSelected))
+		{
+			m_Gear = new GC_RoleGearEditor();
+			if (!m_Gear.Read(m_sSelected).IsEmpty())
+				m_Gear = null;
+		}
+		string label = WidgetManager.Translate("#GC-RoleGear_ListStart");
+		if (m_Gear)
+			label = string.Format(WidgetManager.Translate("#GC-Loadout_RoleGear"), m_Gear.m_mItems.Count());
+		if (GearDirty())
+			label += " *";
+		button.SetText(label);
+		button.SetToggleable(true);
+		SetSelection(button, m_GearPanel != null);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void GearChanged()
+	{
+		if (m_GearPanel)
+		{
+			m_AllGear.RefreshDraft();
+			m_GearPanel.RefreshDraft();
+		}
+		RefreshGearButton();
+		if (GearDirty())
+			m_Status.SetText("#GC-Loadout_GearDirty");
+		else
+			m_Status.SetText("");
+		RefreshDependencies(true);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void ToggleGear()
+	{
+		if (m_GearPanel)
+		{
+			CloseGear();
+			RefreshGearButton();
+			GetGame().GetWorkspace().SetFocusedWidget(GetRootWidget().FindAnyWidget("RoleGear"));
+			return;
+		}
+		if (!GC_RoleGearEditor.Available() || m_bVariantsDirty || m_iVariant >= 0 || m_DeleteDialog || m_OverwriteDialog)
+			return;
+		if (!m_Gear || !m_Gear.Matches(m_sSelected))
+		{
+			m_Status.SetText("#GC-RoleGear_Invalid");
+			RefreshGearButton();
+			return;
+		}
+		GC_InventoryCataloguePanel allGear = new GC_InventoryCataloguePanel();
+		GC_InventoryCataloguePanel selected = new GC_InventoryCataloguePanel();
+		if (!allGear.AttachToFiles(this, m_Gear, false) || !selected.AttachToFiles(this, m_Gear, true))
+		{
+			allGear.Detach();
+			selected.Detach();
+			m_Status.SetText("#GC-RoleGear_Unavailable");
+			return;
+		}
+		m_AllGear = allGear;
+		m_GearPanel = selected;
+		SetGearLayout(true);
+		RefreshGearButton();
+		GetGame().GetWorkspace().SetFocusedWidget(GetRootWidget().FindAnyWidget("AllGear").FindAnyWidget("CategoryAll"));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void SetGearLayout(bool editing)
+	{
+		Widget root = GetRootWidget();
+		root.FindAnyWidget("CharacterLibrary").SetVisible(!editing);
+		root.FindAnyWidget("CharacterFields").SetVisible(!editing);
+		root.FindAnyWidget("FileActions").SetVisible(!editing);
+		root.FindAnyWidget("Close").SetVisible(!editing);
+		m_Status.SetVisible(!editing);
+		m_ActionTooltip.SetVisible(false);
+		m_HelpTarget = null;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void CloseGear()
+	{
+		if (!m_GearPanel)
+			return;
+		m_AllGear.Detach();
+		m_AllGear = null;
+		m_GearPanel.Detach();
+		m_GearPanel = null;
+		SetGearLayout(false);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! List-only updates never replace the selected character's equipped inventory.
+	string UpdateGearList(bool save)
+	{
+		if (!m_GearPanel || !m_Gear || !m_Gear.Matches(m_sSelected) || !GC_RoleGearEditor.Available()
+			|| !GC_PrefabAuthoringSession.IsAvailable(m_Owner) || m_bVariantsDirty || m_iVariant >= 0)
+			return "#GC-RoleGear_Writable";
+		if (save)
+		{
+			string faction, team;
+			if (!GC_LoadoutPaths.Parts(m_sSelected, faction, team) || m_Faction.GetText() != faction
+				|| m_Group.GetText() != team || m_Name.GetText() != Label(m_sSelected))
+				return "#GC-Loadout_GearTarget";
+			GC_LoadoutPrefab writer = new GC_LoadoutPrefab();
+			if (!writer.Open(m_sSelected))
+				return "#GC-RoleGear_Writable";
+			if (!writer.Save(m_Owner, null, false, m_Gear))
+				return "#GC-RoleGear_WriteFailed";
+			m_Gear.m_bDirty = false;
+			GearChanged();
+			if (!SaveDependencies(m_sSelected))
+				return "#GC-Loadout_DependenciesSaveFailed";
+		}
+		else
+		{
+			string error = m_Gear.Read(m_sSelected);
+			if (!error.IsEmpty())
+				return error;
+			GearChanged();
+		}
+		return string.Empty;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool OpenForRow(Widget row)
+	{
+		if (m_GearPanel || m_OverwriteDialog || m_DeleteDialog || !GC_PrefabAuthoringSession.IsAvailable(m_Owner))
+			return false;
+		SCR_ButtonBaseComponent button = SCR_ButtonBaseComponent.Cast(row.FindHandler(SCR_ButtonBaseComponent));
+		if (!button)
+			return false;
+		int i = m_aRows.Find(button);
+		int variant = m_aVariantRows.Find(button);
+		if (i >= 0)
+		{
+			ResourceName target = m_aRowResources[i];
+			if (m_sSelected != target || m_iVariant >= 0 || m_bCurrentGear)
+			{
+				if (!CanLeaveDraft() || m_bVariantsDirty)
+					return true;
+				SelectPrefab(target);
+			}
+		}
+		else if (variant >= 0)
+		{
+			if (m_iVariant != m_aVariantIndices[variant] || m_sSelected != m_aVariantOwners[variant])
+			{
+				if (!CanLeaveDraft() || !CanChangeVariantOwner(m_aVariantOwners[variant]))
+					return true;
+				OnVariantSelect(button);
+			}
+		}
+		else if (row.GetName() == "Current")
+		{
+			if (!m_bCurrentGear)
+			{
+				if (!CanLeaveDraft() || m_bVariantsDirty)
+					return true;
+				OnAction(button);
+			}
+		}
+		else
+			return false;
+		ShowActions(true);
+		return true;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void ShowActions(bool atCursor)
+	{
+		Widget root = GetRootWidget();
+		bool variant = m_iVariant >= 0;
+		bool gear = !variant && !m_bVariantsDirty && GC_RoleGearEditor.Available();
+		root.FindAnyWidget("GearAction").SetVisible(gear);
+		root.FindAnyWidget("Inherit").SetVisible(!variant && !m_bVariantsDirty);
+		root.FindAnyWidget("Duplicate").SetVisible(!variant && !m_bVariantsDirty);
+		root.FindAnyWidget("AddVariant").SetVisible(!variant && !m_bVariantsDirty && !GearDirty() && GC_LoadoutPrefab.IsWritable(m_sSelected) && MatchesResourceScope(m_sSelected));
+		root.FindAnyWidget("DeleteVariant").SetVisible(variant);
+		m_ActionLayer.SetVisible(true);
+		Widget first;
+		int count;
+		Widget child = root.FindAnyWidget("ActionRows").GetChildren();
+		while (child)
+		{
+			if (child.IsVisible())
+			{
+				count++;
+				if (!first && child.IsEnabled())
+					first = child;
+			}
+			child = child.GetSibling();
+		}
+		if (!first)
+		{
+			HideActions();
+			return;
+		}
+		string title = Label(m_sSelected);
+		if (variant)
+			title += "  ·  " + (m_iVariant + 1).ToString();
+		TextWidget.Cast(root.FindAnyWidget("ActionTarget")).SetText(title);
+		WorkspaceWidget ws = GetGame().GetWorkspace();
+		float x, y, w, h, rx, ry, width, height;
+		root.GetScreenPos(rx, ry);
+		root.GetScreenSize(width, height);
+		Widget anchor = root.FindAnyWidget("Actions");
+		anchor.GetScreenPos(x, y);
+		anchor.GetScreenSize(w, h);
+		y += h;
+		if (atCursor)
+		{
+			int mx, my;
+			WidgetManager.GetMousePos(mx, my);
+			x = mx;
+			y = my;
+		}
+		Widget popup = root.FindAnyWidget("ActionPopup");
+		float size = 48 + 56 * count;
+		FrameSlot.SetSize(popup, 320, size);
+		FrameSlot.SetPos(popup, Math.Clamp(ws.DPIUnscale(x - rx), 8, ws.DPIUnscale(width) - 328),
+			Math.Clamp(ws.DPIUnscale(y - ry), 8, ws.DPIUnscale(height) - size - 8));
+		ws.SetFocusedWidget(first);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void HideActions()
+	{
+		if (!m_ActionLayer.IsVisible())
+			return;
+		m_ActionLayer.SetVisible(false);
+		GetGame().GetWorkspace().SetFocusedWidget(GetRootWidget().FindAnyWidget("Actions"));
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected bool CanChangeVariantOwner(ResourceName target)
 	{
+		if (target != m_sSelected && !CanLeaveDraft())
+			return false;
 		if (m_bVariantsDirty && target != m_sVariantOwner)
 		{
 			m_Status.SetText("#GC-Loadout_PendingVariants");
@@ -588,6 +932,8 @@ class GC_LoadoutFilesMenu : ChimeraMenuBase
 	protected void OnVariantSelect(SCR_ButtonBaseComponent button)
 	{
 		if (m_DeleteDialog || m_OverwriteDialog)
+			return;
+		if (!CanLeaveDraft())
 			return;
 		int index = m_aVariantRows.Find(button);
 		if (index < 0 || !CanChangeVariantOwner(m_aVariantOwners[index]))
@@ -653,9 +999,7 @@ class GC_LoadoutFilesMenu : ChimeraMenuBase
 		SCR_ButtonTextComponent.GetButtonText("DeleteVariant", root).SetEnabled(writable && variantSelected);
 		SCR_ButtonTextComponent.GetButtonText("Load", root).SetEnabled(!m_bCurrentGear && !m_bVariantsDirty);
 		SCR_ButtonTextComponent.GetButtonText("VariantLoad", root).SetEnabled(!m_bVariantsDirty);
-		root.FindAnyWidget("Inherit").SetVisible(!m_bVariantsDirty);
-		root.FindAnyWidget("Duplicate").SetVisible(!m_bVariantsDirty);
-		root.FindAnyWidget("AddVariant").SetVisible(!m_bVariantsDirty);
+		SCR_ButtonTextComponent.GetButtonText("Actions", root).SetEnabled(!m_bVariantsDirty || variantSelected);
 		if (!variantSelected)
 			return;
 		TextWidget.Cast(root.FindAnyWidget("VariantParent")).SetText(WidgetManager.Translate("#GC-Loadout_VariantOf") + " " + Label(m_sSelected));
@@ -847,7 +1191,7 @@ class GC_LoadoutFilesMenu : ChimeraMenuBase
 	//------------------------------------------------------------------------------------------------
 	protected void SelectPrefab(ResourceName prefab, bool toggle = false)
 	{
-		if (!CanChangeVariantOwner(prefab))
+		if (!CanLeaveDraft() || !CanChangeVariantOwner(prefab))
 			return;
 		bool collapse = toggle && !m_bCurrentGear && m_iVariant < 0 && m_sSelected == prefab && m_sExpandedPrefab == prefab;
 		m_iVariant = -1;
@@ -876,6 +1220,11 @@ class GC_LoadoutFilesMenu : ChimeraMenuBase
 		{
 			Close();
 			return;
+		}
+		if (m_GearPanel)
+		{
+			m_AllGear.Tick(tDelta);
+			m_GearPanel.Tick(tDelta);
 		}
 		UpdateActionTooltip(tDelta);
 	}
@@ -920,7 +1269,7 @@ class GC_LoadoutFilesMenu : ChimeraMenuBase
 	protected Widget GetHelpTarget()
 	{
 		MenuManager menus = GetGame().GetMenuManager();
-		if (menus.GetTopMenu() != this || m_OverwriteDialog || m_DeleteDialog)
+		if (m_GearPanel || menus.GetTopMenu() != this || m_OverwriteDialog || m_DeleteDialog)
 			return null;
 
 		bool mouse = GetGame().GetInputManager().GetLastUsedInputDevice() != EInputDeviceType.GAMEPAD;
@@ -1024,6 +1373,7 @@ class GC_LoadoutFilesMenu : ChimeraMenuBase
 			save.SetText("#GC-Loadout_SaveGear");
 		SCR_ButtonTextComponent.GetButtonText("Load", root).SetEnabled(!m_bCurrentGear);
 		RefreshVariantControls();
+		RefreshGearButton();
 		RefreshDependencies();
 	}
 
@@ -1035,7 +1385,7 @@ class GC_LoadoutFilesMenu : ChimeraMenuBase
 		ResourceName target = m_sSelected;
 		if (m_iVariant >= 0)
 			target = m_Variants.m_aEntries[m_iVariant].m_sVariantPrefab;
-		if (m_bCurrentGear || target.IsEmpty() || m_bVariantsDirty)
+		if (m_bCurrentGear || target.IsEmpty() || m_bVariantsDirty || GearDirty())
 		{
 			m_sDependencyTarget = string.Empty;
 			m_Dependencies = null;
@@ -1155,16 +1505,31 @@ class GC_LoadoutFilesMenu : ChimeraMenuBase
 		if (m_OverwriteDialog || m_DeleteDialog)
 			return;
 		string action = button.GetRootWidget().GetName();
+		HideActions();
+		if (action == "Dismiss")
+			return;
+		if (action == "Actions")
+		{
+			ShowActions(false);
+			return;
+		}
+		if (action == "RoleGear" || action == "GearAction")
+		{
+			ToggleGear();
+			return;
+		}
 		if (action == "VariantLoad")
 			action = "Load";
 		else if (action == "VariantSave")
 			action = "Save";
 		if (action == "Close")
 		{
-			Close();
+			RequestClose();
 			return;
 		}
 		if (!GC_PrefabAuthoringSession.IsAvailable(m_Owner))
+			return;
+		if ((action == "Current" || action == "AddVariant" || action == "Load") && !CanLeaveDraft())
 			return;
 		if (HandleVariantAction(action))
 			return;
@@ -1225,6 +1590,11 @@ class GC_LoadoutFilesMenu : ChimeraMenuBase
 			m_Status.SetText("#GC-Loadout_InvalidMetadata");
 			return;
 		}
+		if (GearDirty() && (!m_Gear.Matches(m_sSelected) || !m_Gear.Valid()))
+		{
+			m_Status.SetText("#GC-RoleGear_Invalid");
+			return;
+		}
 		ResourceName target;
 		bool created;
 		if (FileIO.FileExists(path))
@@ -1250,6 +1620,8 @@ class GC_LoadoutFilesMenu : ChimeraMenuBase
 				// Native configurable dialogs place their layout inside a proxy menu.
 				m_OverwriteDialog.GetRootWidget().GetParent().SetZOrder(GetRootWidget().GetZOrder() + 1);
 				m_OverwriteDialog.SetTitle(WidgetManager.Translate("#GC-Loadout_Overwrite") + " " + Label(target) + "?");
+				if (PreserveSelectedKit())
+					m_OverwriteDialog.SetMessage(WidgetManager.Translate("#GC-Loadout_KeepKit"));
 				m_OverwriteDialog.m_OnConfirm.Insert(OnOverwrite);
 				m_OverwriteDialog.m_OnCloseStart.Insert(OnOverwriteClosed);
 			}
@@ -1267,6 +1639,13 @@ class GC_LoadoutFilesMenu : ChimeraMenuBase
 	//------------------------------------------------------------------------------------------------
 	protected void OnBack()
 	{
+		if (m_ActionLayer && m_ActionLayer.IsVisible())
+		{
+			HideActions();
+			return;
+		}
+		if (m_GearPanel && (m_AllGear.CloseOpenFilter() || m_GearPanel.CloseOpenFilter()))
+			return;
 		if (m_Faction && m_Faction.IsOpened())
 		{
 			m_Faction.CloseList();
@@ -1287,8 +1666,14 @@ class GC_LoadoutFilesMenu : ChimeraMenuBase
 			m_Icon.CloseList();
 			return;
 		}
-		if (!SCR_ConfigurableDialogUi.GetCurrentDialog())
-			Close();
+		if (SCR_ConfigurableDialogUi.GetCurrentDialog())
+			return;
+		if (m_GearPanel)
+		{
+			ToggleGear();
+			return;
+		}
+		RequestClose();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -1330,11 +1715,26 @@ class GC_LoadoutFilesMenu : ChimeraMenuBase
 		}
 		GC_LoadoutPrefab writer = new GC_LoadoutPrefab();
 		GC_LoadoutMetadata metadata = GetMetadata();
-		if (!metadata || !writer.Open(target) || !writer.Save(m_Owner, metadata, writeGear))
+		GC_RoleGearEditor draft;
+		if (GearDirty())
 		{
-			if (created)
-				GC_PrefabAuthoringSession.SetEditingPrefab(target);
-			m_sSelected = target;
+			if (!m_Gear.Matches(m_sSelected))
+			{
+				m_Status.SetText("#GC-Loadout_GearBlocked");
+				return;
+			}
+			draft = m_Gear;
+			if (PreserveSelectedKit())
+				writeGear = false;
+		}
+		if (!metadata || !writer.Open(target) || !writer.Save(m_Owner, metadata, writeGear, draft))
+		{
+			if (!draft)
+			{
+				if (created)
+					GC_PrefabAuthoringSession.SetEditingPrefab(target);
+				m_sSelected = target;
+			}
 			RefreshList();
 			RefreshRelationship();
 			m_Status.SetText("Save incomplete. Your current gear is retained; retry Save. " + writer.GetError());
@@ -1342,19 +1742,26 @@ class GC_LoadoutFilesMenu : ChimeraMenuBase
 		}
 		// The current character already contains the gear just written. Saving
 		// must not respawn it or restart the local Workbench session.
+		CloseGear();
+		m_Gear = draft;
+		if (draft)
+			draft.BindSaved(target, metadata);
 		bool requirementsSaved = SaveDependencies(target);
-		if (!writeGear && !GC_PrefabAuthoringSession.LoadPrefab(target))
+		bool keepEquipped = !writeGear && draft && target == m_sSelected;
+		if (!writeGear && !keepEquipped && !GC_PrefabAuthoringSession.LoadPrefab(target))
 		{
 			m_sSelected = target;
 			RefreshList();
 			SetFields(target);
 			RefreshRelationship();
+			RefreshActions();
 			// The child or duplicate kept its parent's gear. Keep the displayed pose as well.
 			RefreshDependencies(true);
 			m_Status.SetText("#GC-Loadout_SavedLoadFailed");
 			return;
 		}
-		GC_PrefabAuthoringSession.SetEditingPrefab(target);
+		if (!keepEquipped)
+			GC_PrefabAuthoringSession.SetEditingPrefab(target);
 		m_Owner = GetGame().GetPlayerController().GetControlledEntity();
 		m_sSelected = target;
 		m_sExpandedPrefab = target;
@@ -1365,8 +1772,7 @@ class GC_LoadoutFilesMenu : ChimeraMenuBase
 		RefreshList();
 		SetFields(target);
 		RefreshRelationship();
-		// Whether written from live gear or just loaded, the equipped character now matches the save.
-		RefreshPreview(true);
+		RefreshPreview(!keepEquipped);
 		RefreshActions();
 		RefreshDependencies(true);
 		if (requirementsSaved)
@@ -1378,6 +1784,17 @@ class GC_LoadoutFilesMenu : ChimeraMenuBase
 	//------------------------------------------------------------------------------------------------
 	override void OnMenuClose()
 	{
+		CloseGear();
+		if (m_DiscardDialog)
+		{
+			SCR_ConfigurableDialogUi discard = m_DiscardDialog;
+			ClearDiscard(discard);
+			discard.Close();
+		}
+		if (m_Dismiss)
+			m_Dismiss.m_OnClicked.Remove(OnAction);
+		if (m_RowContext)
+			GetRootWidget().FindAnyWidget("CharacterLibrary").RemoveHandler(m_RowContext);
 		if (m_SearchEvents)
 			m_SearchEvents.GetOnChange().Remove(OnSearch);
 		GetGame().GetCallqueue().Remove(ScanDependencies);

@@ -748,10 +748,49 @@ class GC_LoadoutPrefab
 	}
 
 	//------------------------------------------------------------------------------------------------
-	bool Save(IEntity owner, GC_LoadoutMetadata metadata = null, bool writeGear = true)
+	protected bool WriteRoleGear(GC_RoleGearEditor draft)
+	{
+		array<ref ContainerIdPathEntry> path = {};
+		BaseContainer component = GC_LoadoutMetadata.FindComponent(m_Source, GC_RoleGearComponent, path);
+		if (!component)
+		{
+			if (!m_API.CreateComponent(m_Source, "GC_RoleGearComponent"))
+				return false;
+			component = GC_LoadoutMetadata.FindComponent(m_Source, GC_RoleGearComponent, path);
+		}
+		if (!component)
+			return false;
+		// An empty local object masks an inherited list. Clearing the variable would
+		// silently bring the parent's entries back after the final item was removed.
+		if (!m_API.CreateObjectVariableMember(m_Source, path, "m_Whitelist", "GC_RoleGearList"))
+			return false;
+		path.Insert(new ContainerIdPathEntry("m_Whitelist"));
+		int i;
+		foreach (ResourceName prefab, int limit : draft.m_mItems)
+		{
+			if (!m_API.CreateObjectArrayVariableMember(m_Source, path, "m_aItems", "GC_RoleGearItem", i))
+				return false;
+			path.Insert(new ContainerIdPathEntry("m_aItems", i));
+			bool saved = m_API.SetVariableValue(m_Source, path, "m_sPrefab", prefab)
+				&& m_API.SetVariableValue(m_Source, path, "m_iLimit", limit.ToString());
+			path.Remove(path.Count() - 1);
+			if (!saved)
+				return false;
+			i++;
+		}
+		return true;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool Save(IEntity owner, GC_LoadoutMetadata metadata = null, bool writeGear = true, GC_RoleGearEditor roleGear = null)
 	{
 		if (!GC_PrefabAuthoringSession.IsAvailable(owner) || !m_Source || !IsWritable(m_sResource))
 			return false;
+		if (roleGear && !roleGear.Valid())
+		{
+			m_sError = WidgetManager.Translate("#GC-RoleGear_Invalid");
+			return false;
+		}
 		array<ref ContainerIdPathEntry> editablePath = {};
 		array<ref ContainerIdPathEntry> factionPath = {};
 		BaseContainer editable;
@@ -802,6 +841,8 @@ class GC_LoadoutPrefab
 				&& WriteFactionLabels(info, inheritedInfo, editablePath, "m_aAuthoredLabels", faction, true)
 				&& WriteFactionLabels(info, inheritedInfo, editablePath, "m_aAutoLabels", faction, false);
 		}
+		if (success && roleGear)
+			success = WriteRoleGear(roleGear);
 		m_API.EndEntityAction();
 		if (m_Reference)
 			SCR_EntityHelper.DeleteEntityAndChildren(m_Reference);
@@ -821,8 +862,15 @@ class GC_LoadoutPrefab
 			GC_ItemCatalogue.NotifyAuthoredSave();
 		if (!m_API.SaveEntityTemplate(m_Source))
 		{
-			m_sError = "Weapon changes were saved, but the character could not be written.";
+			m_sError = "Could not write the character prefab.";
 			return false;
+		}
+		// Registration built a runtime resource before the new child's overrides existed.
+		// Publish the finished character so subsequent reads see the saved choices.
+		if (roleGear)
+		{
+			ResourceManager manager = Workbench.GetModule(ResourceManager);
+			manager.RebuildResourceFile(m_sResource.GetPath(), "PC", false);
 		}
 		return true;
 	}

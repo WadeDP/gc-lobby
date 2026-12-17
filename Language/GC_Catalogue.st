@@ -12,13 +12,13 @@ StringTable {
   CustomStringTableItem "{6BF452EB00002C08}" { Id "GC-RoleGear_Reset" Target_en_us "Reset" }
   CustomStringTableItem "{6BF452EB00002C09}" { Id "GC-RoleGear_ListStart" Target_en_us "Role gear" }
   CustomStringTableItem "{6BF452EB00002C0A}" { Id "GC-RoleGear_ListReview" Target_en_us "List (%1)" }
-  CustomStringTableItem "{6BF452EB00002C0B}" { Id "GC-RoleGear_ShowAll" Target_en_us "All" }
+  CustomStringTableItem "{6BF452EB00002C0B}" { Id "GC-RoleGear_ShowAll" Target_en_us "All gear" }
   CustomStringTableItem "{6BF452EB00002C0C}" { Id "GC-RoleGear_Done" Target_en_us "Back" }
   CustomStringTableItem "{6BF452EB00002C0D}" { Id "GC-RoleGear_SetLimit" Target_en_us "Set limit" }
   CustomStringTableItem "{6BF452EB00002C0E}" { Id "GC-RoleGear_PerPlayer" Target_en_us "Issue limit per player" }
   CustomStringTableItem "{6BF452EB00002C0F}" { Id "GC-RoleGear_Range" Target_en_us "1–100 per round   ·   0 removes this item" }
   CustomStringTableItem "{6BF452EB00002C10}" { Id "GC-RoleGear_RetryLoad" Target_en_us "Reset again to discard edits" }
-  CustomStringTableItem "{6BF452EB00002C11}" { Id "GC-RoleGear_RetrySave" Target_en_us "Save again to update this character" }
+  CustomStringTableItem "{6BF452EB00002C11}" { Id "GC-RoleGear_RetrySave" Target_en_us "Save list again to update role gear" }
   CustomStringTableItem "{6BF452EB00002C12}" { Id "GC-RoleGear_OwnInventory" Target_en_us "Select your own inventory first" }
   CustomStringTableItem "{6BF452EB00002C13}" { Id "GC-RoleGear_Saved" Target_en_us "Saved gear for %1" }
   CustomStringTableItem "{6BF452EB00002C14}" { Id "GC-RoleGear_Loaded" Target_en_us "Reloaded gear for %1" }
@@ -101,7 +101,7 @@ StringTable {
   CustomStringTableItem "{DC391DA320AF3002}" { Id "GC-Loadout_Faction" Target_en_us "SAVE TO" }
   CustomStringTableItem "{DC391DA320AF3003}" { Id "GC-Loadout_Group" Target_en_us "BRANCH" }
   CustomStringTableItem "{DC391DA320AF3004}" { Id "GC-Loadout_Name" Target_en_us "NAME" }
-  CustomStringTableItem "{DC391DA320AF3005}" { Id "GC-Loadout_Close" Target_en_us "Back" }
+  CustomStringTableItem "{DC391DA320AF3005}" { Id "GC-Loadout_Close" Target_en_us "Close" }
   CustomStringTableItem "{DC391DA320AF3006}" { Id "GC-Loadout_Load" Target_en_us "Load" }
   CustomStringTableItem "{DC391DA320AF3007}" { Id "GC-Loadout_Save" Target_en_us "Save" }
   CustomStringTableItem "{DC391DA320AF3008}" { Id "GC-Loadout_Inherit" Target_en_us "Inherit" }
@@ -327,7 +327,7 @@ StringTable {
   CustomStringTableItem "{7E161126B1000008}" { Id "GC-Loadout_DependenciesFailed" Target_en_us "Requirements unavailable" }
   CustomStringTableItem "{7E161126B1000009}" { Id "GC-Loadout_DependenciesSaveFailed" Target_en_us "Loadout saved · requirements not saved" }
   CustomStringTableItem "{7E161126B100000A}" { Id "GC-Loadout_LoadoutSaved" Target_en_us "Loadout saved" }
-  CustomStringTableItem "{7E161126B2000001}" { Id "GC-Loadout_SaveGear" Target_en_us "Save gear" }
+  CustomStringTableItem "{7E161126B2000001}" { Id "GC-Loadout_SaveGear" Target_en_us "Save loadout" }
   CustomStringTableItem "{7E161126B2000002}" { Id "GC-Loadout_SaveVariants" Target_en_us "Save variants" }
   CustomStringTableItem "{7E161126B2000003}" { Id "GC-Loadout_CreateChild" Target_en_us "Inherent" }
   CustomStringTableItem "{7E161126B2000004}" { Id "GC-Loadout_RemoveVariant" Target_en_us "Remove variant" }
@@ -337,7 +337,7 @@ StringTable {
   CustomStringTableItem "{AF1301B40DAA0001}" { Id "GC-Loadout_TipCurrent" Target_en_us "Show the gear your character is wearing now." }
   CustomStringTableItem "{AF1301B40DAA0002}" { Id "GC-Loadout_TipClose" Target_en_us "Return to the inventory and discard any unsaved loadout edits." }
   CustomStringTableItem "{AF1301B40DAA0003}" { Id "GC-Loadout_TipLoad" Target_en_us "Equip your character with the selected loadout." }
-  CustomStringTableItem "{AF1301B40DAA0004}" { Id "GC-Loadout_TipSave" Target_en_us "Save the gear your character is wearing under the chosen name and destination." }
+  CustomStringTableItem "{AF1301B40DAA0004}" { Id "GC-Loadout_TipSave" Target_en_us "Save equipped items and any role gear edits to the chosen character." }
   CustomStringTableItem "{AF1301B40DAA0005}" { Id "GC-Loadout_TipInherit" Target_en_us "Create a loadout that follows changes to the selected loadout except where you override it." }
   CustomStringTableItem "{AF1301B40DAA0006}" { Id "GC-Loadout_TipDuplicate" Target_en_us "Copy the selected loadout under a new name while keeping the same parent." }
   CustomStringTableItem "{AF1301B40DAA0007}" { Id "GC-Loadout_TipAddVariant" Target_en_us "Add a loadout variant that can be picked at random when this unit spawns." }
@@ -349,5 +349,18 @@ StringTable {
   CustomStringTableItem "{AF1301B40DAA000D}" { Id "GC-Loadout_TipName" Target_en_us "Enter the name to use when saving this loadout." }
   CustomStringTableItem "{AF1301B40DAA000E}" { Id "GC-Loadout_TipRole" Target_en_us "Choose the icon that represents this unit's role." }
   CustomStringTableItem "{AF1301B40DAA000F}" { Id "GC-Loadout_TipRequiredMods" Target_en_us "Shows the mods the editor detected for the selected saved loadout." }
+  CustomStringTableItem "{6BF452EB00002D0A}" { Id "GC-Loadout_Actions" Target_en_us "Actions …" }
+  CustomStringTableItem "{6BF452EB00002D0B}" { Id "GC-Loadout_RoleGear" Target_en_us "Role gear (%1)" }
+  CustomStringTableItem "{6BF452EB00002D0C}" { Id "GC-Loadout_GearAction" Target_en_us "Role gear" }
+  CustomStringTableItem "{6BF452EB00002D0D}" { Id "GC-Loadout_SaveList" Target_en_us "Save list" }
+  CustomStringTableItem "{6BF452EB00002D0E}" { Id "GC-Loadout_GearDirty" Target_en_us "Unsaved role gear" }
+  CustomStringTableItem "{6BF452EB00002D0F}" { Id "GC-Loadout_GearBlocked" Target_en_us "Save or reset role gear first" }
+  CustomStringTableItem "{6BF452EB00002D10}" { Id "GC-Loadout_GearTarget" Target_en_us "Save list requires the original name and destination" }
+  CustomStringTableItem "{6BF452EB00002D11}" { Id "GC-Loadout_TipGearAction" Target_en_us "Edit the selected character’s equipment choices." }
+  CustomStringTableItem "{6BF452EB00002D12}" { Id "GC-Loadout_TipRoleGear" Target_en_us "Edit the equipment available during setup." }
+  CustomStringTableItem "{6BF452EB00002D13}" { Id "GC-Loadout_TipActions" Target_en_us "Actions for the selected loadout." }
+  CustomStringTableItem "{6BF452EB00002D14}" { Id "GC-Loadout_KeepKit" Target_en_us "Save role gear and character details while keeping the saved starting kit?" }
+  CustomStringTableItem "{6BF452EB00002D15}" { Id "GC-Loadout_DiscardPrompt" Target_en_us "Discard your role gear changes?" }
+  CustomStringTableItem "{6BF452EB00002D16}" { Id "GC-Loadout_Discard" Target_en_us "Discard" }
  }
 }

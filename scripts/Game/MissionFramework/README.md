@@ -143,14 +143,30 @@ players keep the gear they are carrying and normal inventory resumes.
    Attributes, expand **Whitelist → Items**. Each entry takes a portable
    item prefab and a limit of 1 to 100. The same prefab can serve any
    number of slots. A child character can override the inherited whitelist.
-2. To browse equipment visually, open an editable character in offline
-   Workbench using **Save / Load**. In the gear catalogue for your own
-   inventory, choose **Role gear**. The header identifies the current
-   character. Select an item, set its limit and use **List** to review
-   the selection. Zero removes the entry. **All** resumes browsing.
-   **Reset** reloads the character. Confirm **Save** to update its inline
-   whitelist, adding the component if absent. Equipment choices do not
-   change what the character is carrying at spawn.
+2. In offline Workbench, open **Save / Load**. Choose **Current gear**
+   for the character you are wearing or select a saved character. Select
+   **Role gear** beside the role icon. The inventory catalogue's **Role
+   gear** button also opens this editor. The selected character stays in
+   view between two gear panes. Search **All gear** on the left
+   for an item marked **+**. Select it and set a limit. The item appears
+   under **Role gear** on the right. Each pane has its own search, mod
+   filter, category buttons and pages. Select an item on either side to
+   change the limit. Zero removes the choice. **Back** restores the
+   character list and keeps the draft. **Reset** twice restores the saved
+   list.
+
+   - **Save loadout** saves the character and any edited list together.
+     Choose the name, destination and branch on the character screen
+     before opening **Role gear** or after returning with **Back**.
+     When editing another saved character's list, its starting kit is
+     preserved. **Current gear** uses the items you are wearing.
+   - **Save list** twice updates only the original character's whitelist.
+     Keep its name and destination unchanged for this action.
+   - Right-click a character or use **Actions …** for **Role gear**,
+     **Inherent**, **Duplicate** and **Add variant**. The available
+     actions follow the selection. Save or reset a draft before selecting
+     another character. A child follows its parent's whitelist until you
+     override that list. An empty override clears inherited choices.
 3. To enable or disable the role, put an admin-only Boolean parameter's
    key in **Parameter Key** on the component. Use required value `1`
    (enabled) or `0` (disabled). A blank key is unconditional. A missing key
