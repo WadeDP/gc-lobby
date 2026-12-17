@@ -108,17 +108,27 @@ modded class GC_LobbyManager
 		if (!Replication.IsServer() || GetManager() != this || m_bShutdown)
 			return;
 
-		Rpc(RpcDo_GC_ParameterNotice, message);
-		if (GetGame().GetPlayerController())
-			SCR_ChatPanelManager.GetInstance().GC_ShowLobbyNotice("PARAMETERS", message, "settings");
-	}
+		// Include the affected COs even when the notice announces that editing just closed.
+		set<int> commanders = new set<int>();
+		foreach (GC_LobbyParameterDefinition definition : m_ParameterCatalog.GetDefinitions())
+		{
+			if (definition.IsAdminOnly())
+				continue;
 
-	//------------------------------------------------------------------------------------------------
-	[RplRpc(RplChannel.Reliable, RplRcver.Broadcast)]
-	protected void RpcDo_GC_ParameterNotice(string message)
-	{
-		if (!Replication.IsServer() && GetManager() == this && !m_bShutdown)
-			SCR_ChatPanelManager.GetInstance().GC_ShowLobbyNotice("PARAMETERS", message, "settings");
+			int commanderId = GetFactionCommanderPlayerId(definition.GetOwnerFactionKey());
+			if (commanderId > 0)
+				commanders.Insert(commanderId);
+		}
+
+		PlayerManager players = GetGame().GetPlayerManager();
+		array<int> connected = {};
+		players.GetPlayers(connected);
+		foreach (int playerId : connected)
+		{
+			GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(players.GetPlayerController(playerId));
+			if (controller && (commanders.Contains(playerId) || GC_AdminSession.HasAccess(controller)))
+				controller.GC_SendParameterNotice(message);
+		}
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -218,5 +228,26 @@ modded class GC_LobbyManager
 				remaining = Math.Min(remaining, int.MAX - difference);
 			GC_SetFactionRespawnTickets(factionKey, Math.Max(0, remaining + difference));
 		}
+	}
+}
+
+modded class GC_LobbyPlayerController
+{
+	void GC_SendParameterNotice(string message)
+	{
+		if (Replication.IsServer() && GC_LobbyManager.GetManager())
+			Rpc(RpcDo_GC_ParameterNotice, message);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
+	protected void RpcDo_GC_ParameterNotice(string message)
+	{
+		if (GetGame().GetPlayerController() != this || !GC_LobbyManager.GetManager())
+			return;
+
+		SCR_ChatPanelManager chat = SCR_ChatPanelManager.GetInstance();
+		if (chat)
+			chat.GC_ShowLobbyNotice("PARAMETERS", message, "settings");
 	}
 }
