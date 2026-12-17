@@ -23,6 +23,27 @@ modded class SCR_AIGroup : ChimeraAIGroup
 	protected string m_iGC_CallsignSquad;
 
 	//------------------------------------------------------------------------------------------------
+	//! Only GC Lobby's roster snapshot carries these fields. Preserve blank indices
+	//! and authored zeroes without copying the faction's generated callsign.
+	void GC_WriteGroupPresentation(ScriptBitWriter writer)
+	{
+		writer.WriteString(m_sGC_ManualCallsign);
+		writer.WriteString(m_sGC_Description);
+		writer.WriteString(m_iGC_CallsignCompany);
+		writer.WriteString(m_iGC_CallsignPlatoon);
+		writer.WriteString(m_iGC_CallsignSquad);
+	}
+
+	void GC_ApplyGroupPresentation(GC_JipGroupPresentation presentation)
+	{
+		m_sGC_ManualCallsign = presentation.m_sCallsign;
+		m_sGC_Description = presentation.m_sDescription;
+		m_iGC_CallsignCompany = presentation.m_sCompany;
+		m_iGC_CallsignPlatoon = presentation.m_sPlatoon;
+		m_iGC_CallsignSquad = presentation.m_sSquad;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	//! Authored presentation metadata; does not change the native group name or callsign.
 	string GC_GetDescription()
 	{

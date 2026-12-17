@@ -47,6 +47,23 @@ class GC_GroupCallsignOrder
 	}
 }
 
+//! Authored group attributes are absent on streamed proxies. Keep them only until
+//! the corresponding native group resolves, independent of slot arrival order.
+class GC_JipGroupPresentation
+{
+	string m_sCallsign;
+	string m_sDescription;
+	string m_sCompany;
+	string m_sPlatoon;
+	string m_sSquad;
+
+	bool Read(ScriptBitReader reader)
+	{
+		return reader.ReadString(m_sCallsign) && reader.ReadString(m_sDescription)
+			&& reader.ReadString(m_sCompany) && reader.ReadString(m_sPlatoon) && reader.ReadString(m_sSquad);
+	}
+}
+
 //! GC Lobby's derived index of base-game factions, groups, and lobby-only slots.
 //! Group membership itself remains owned by SCR_AIGroup and the groups manager.
 class GC_LobbyRoster
@@ -56,7 +73,7 @@ class GC_LobbyRoster
 	protected ref array<Faction> m_aFactions = {};
 	protected ref array<ref GC_Slot> m_aSlots = {};
 	protected ref map<string, int> m_mCommanderSlots = new map<string, int>();
-	protected ref array<RplId> m_aPendingGroupIds = {};
+	protected ref map<RplId, ref GC_JipGroupPresentation> m_mPendingGroups = new map<RplId, ref GC_JipGroupPresentation>();
 	//! Snapshot presentation order, independent of entity streaming readiness.
 	protected ref array<RplId> m_aGroupOrder = {};
 	protected int m_iNextSlotId = 1;
@@ -89,12 +106,13 @@ class GC_LobbyRoster
 
 	//------------------------------------------------------------------------------------------------
 	//! Retain snapshot order even after a reference has resolved.
-	void QueueJipGroup(RplId groupId)
+	void QueueJipGroup(RplId groupId, GC_JipGroupPresentation presentation = null)
 	{
 		if (!m_aGroupOrder.Contains(groupId))
 			m_aGroupOrder.Insert(groupId);
-		if (!m_aPendingGroupIds.Contains(groupId))
-			m_aPendingGroupIds.Insert(groupId);
+		// A slot update can arrive before the group's snapshot has resolved.
+		if (presentation || !m_mPendingGroups.Contains(groupId))
+			m_mPendingGroups.Set(groupId, presentation);
 	}
 
 	bool RemoveGroup(SCR_AIGroup group)
@@ -117,7 +135,7 @@ class GC_LobbyRoster
 			if (slot && slot.GetGroupRplId() == groupId)
 				return;
 		}
-		m_aPendingGroupIds.RemoveItem(groupId);
+		m_mPendingGroups.Remove(groupId);
 	}
 
 	bool ContainsGroup(SCR_AIGroup group) { return m_aGroups.Contains(group); }
@@ -468,7 +486,7 @@ class GC_LobbyRoster
 		return count;
 	}
 
-	array<RplId> GetPendingGroupIds() { return m_aPendingGroupIds; }
+	map<RplId, ref GC_JipGroupPresentation> GetPendingGroups() { return m_mPendingGroups; }
 	void ResetJipAttempts() { m_iJipResolveAttempt = 0; }
 	int IncrementJipAttempt() { return ++m_iJipResolveAttempt; }
 	int GetJipAttempt() { return m_iJipResolveAttempt; }
@@ -480,7 +498,7 @@ class GC_LobbyRoster
 		m_aFactions.Clear();
 		m_aSlots.Clear();
 		m_mCommanderSlots.Clear();
-		m_aPendingGroupIds.Clear();
+		m_mPendingGroups.Clear();
 		m_aGroupOrder.Clear();
 		m_iJipResolveAttempt = 0;
 	}

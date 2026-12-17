@@ -2177,6 +2177,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
                 groupRplId = Replication.FindItemId(group);
 
             writer.WriteRplId(groupRplId);
+			if (groupRplId != RplId.Invalid())
+				group.GC_WriteGroupPresentation(writer);
         }
 
 		array<ref GC_Slot> slots = m_Roster.GetSlots();
@@ -2252,7 +2254,10 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 				continue;
 			}
 
-			m_Roster.QueueJipGroup(groupRplId);
+			GC_JipGroupPresentation presentation = new GC_JipGroupPresentation();
+			if (!presentation.Read(reader))
+				return false;
+			m_Roster.QueueJipGroup(groupRplId, presentation);
 		}
 
 		int slotCount;
@@ -2340,11 +2345,17 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		return true;
 	}
 
-	protected bool ResolveJipGroup(RplId groupRplId)
+	protected bool ResolveJipGroup(RplId groupRplId, GC_JipGroupPresentation presentation)
 	{
 		SCR_AIGroup group = SCR_AIGroup.Cast(Replication.FindItem(groupRplId));
 		if (!group)
 			return false;
+
+		if (presentation)
+		{
+			group.GC_ApplyGroupPresentation(presentation);
+			m_Roster.InvalidateCallsignOrder();
+		}
 
 		bool wasEmpty;
 		if (m_Roster.AddGroup(group, wasEmpty))
@@ -2376,17 +2387,18 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 		GetGame().GetCallqueue().Remove(ResolvePendingJipReferences);
 		int attempt = m_Roster.IncrementJipAttempt();
-		array<RplId> pendingGroups = m_Roster.GetPendingGroupIds();
+		map<RplId, ref GC_JipGroupPresentation> pendingGroups = m_Roster.GetPendingGroups();
 
 		// Resolve every available group. The roster preserves snapshot order
 		// independently, so one delayed proxy cannot hide all subsequent groups.
 		bool topologyChanged;
 		for (int groupIndex = pendingGroups.Count() - 1; groupIndex >= 0; groupIndex--)
 		{
-			if (!ResolveJipGroup(pendingGroups[groupIndex]))
+			RplId groupId = pendingGroups.GetKey(groupIndex);
+			if (!ResolveJipGroup(groupId, pendingGroups.GetElement(groupIndex)))
 				continue;
 
-			pendingGroups.RemoveOrdered(groupIndex);
+			pendingGroups.Remove(groupId);
 			topologyChanged = true;
 		}
 
