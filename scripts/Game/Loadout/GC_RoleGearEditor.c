@@ -11,9 +11,7 @@ class GC_RoleGearEditor
 	static bool Available()
 	{
 		PlayerController pc = GetGame().GetPlayerController();
-		if (!pc || RplSession.Mode() != RplMode.None || !GC_PrefabAuthoringSession.IsAvailable(pc.GetControlledEntity()))
-			return false;
-		return !GC_RoleGearView.Active(pc.GetControlledEntity());
+		return pc && GC_PrefabAuthoringSession.IsAvailable(pc.GetControlledEntity());
 	}
 
 	//------------------------------------------------------------------------------------------------

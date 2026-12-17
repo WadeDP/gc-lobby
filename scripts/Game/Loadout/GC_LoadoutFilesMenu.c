@@ -1047,6 +1047,11 @@ class GC_LoadoutFilesMenu : ChimeraMenuBase
 			{
 				if (!entry.m_sVariantPrefab.IsEmpty())
 					continue;
+				if (!GC_LoadoutPrefab.HasGear(m_Owner))
+				{
+					m_Status.SetText(GC_LoadoutPrefab.EMPTY_KIT_MESSAGE);
+					return true;
+				}
 				ResourceName created;
 				if (!GC_LoadoutPrefab.CreateGearVariant(m_Owner, m_sSelected, index + 1, created))
 				{
@@ -1597,6 +1602,11 @@ class GC_LoadoutFilesMenu : ChimeraMenuBase
 		}
 		ResourceName target;
 		bool created;
+		if ((m_bCurrentGear || action == "Save") && !PreserveSelectedKit() && !GC_LoadoutPrefab.HasGear(m_Owner))
+		{
+			m_Status.SetText(GC_LoadoutPrefab.EMPTY_KIT_MESSAGE);
+			return;
+		}
 		if (FileIO.FileExists(path))
 		{
 			if (action != "Save")

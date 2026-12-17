@@ -3,6 +3,8 @@
 //! Inventory remains native; no runtime loadout format or spawn-time replay component.
 class GC_LoadoutPrefab
 {
+	static const string EMPTY_KIT_MESSAGE = "Equip gear before saving a loadout.";
+
 	protected ref Resource m_Resource;
 	protected IEntitySource m_Source;
 	protected WorldEditorAPI m_API;
@@ -170,10 +172,40 @@ class GC_LoadoutPrefab
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! Check on save, never every inventory frame. Loading and whitelist-only edits can start empty.
+	static bool HasGear(IEntity owner)
+	{
+		if (!owner)
+			return false;
+		set<BaseInventoryStorageComponent> storages = new set<BaseInventoryStorageComponent>();
+		SCR_PlayerArsenalLoadout.FindStorageComponents(owner, storages);
+		foreach (BaseInventoryStorageComponent storage : storages)
+		{
+			if (!IsLoadoutStorage(storage))
+				continue;
+			for (int i; i < storage.GetSlotsCount(); i++)
+			{
+				InventoryStorageSlot slot = storage.GetSlot(i);
+				if (slot && slot.GetParentContainer() && slot.GetAttachedEntity())
+					return true;
+			}
+		}
+		return false;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected static bool IsLoadoutStorage(BaseInventoryStorageComponent storage)
+	{
+		// Ignore health and temporary hand slots. Container contents are written through equipped gear.
+		return storage.GetPurpose() != EStoragePurpose.PURPOSE_DEPOSIT && !storage.IsInherited(SCR_HandSlotStorageComponent)
+			&& !storage.IsInherited(SCR_SalineStorageComponent) && !storage.IsInherited(SCR_TourniquetStorageComponent);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	//! A new gear choice inherits the pool and uses a predictable, collision-safe filename.
 	static bool CreateGearVariant(IEntity owner, ResourceName parent, int number, out ResourceName created)
 	{
-		if (!GC_PrefabAuthoringSession.IsAvailable(owner) || !IsWritable(parent))
+		if (!GC_PrefabAuthoringSession.IsAvailable(owner) || !IsWritable(parent) || !HasGear(owner))
 			return false;
 		GC_LoadoutMetadata metadata = GC_LoadoutMetadata.Read(parent);
 		if (!metadata)
@@ -292,10 +324,7 @@ class GC_LoadoutPrefab
 		SCR_PlayerArsenalLoadout.FindStorageComponents(owner, storages);
 		foreach (BaseInventoryStorageComponent storage : storages)
 		{
-			// Health and the temporary hand slot are runtime state, not loadout authoring.
-			if (storage.IsInherited(SCR_HandSlotStorageComponent) || storage.IsInherited(SCR_SalineStorageComponent) || storage.IsInherited(SCR_TourniquetStorageComponent))
-				continue;
-			if (storage.GetPurpose() == EStoragePurpose.PURPOSE_DEPOSIT)
+			if (!IsLoadoutStorage(storage))
 				continue;
 			for (int i; i < storage.GetSlotsCount(); i++)
 			{
@@ -786,6 +815,11 @@ class GC_LoadoutPrefab
 	{
 		if (!GC_PrefabAuthoringSession.IsAvailable(owner) || !m_Source || !IsWritable(m_sResource))
 			return false;
+		if (writeGear && !HasGear(owner))
+		{
+			m_sError = EMPTY_KIT_MESSAGE;
+			return false;
+		}
 		if (roleGear && !roleGear.Valid())
 		{
 			m_sError = WidgetManager.Translate("#GC-RoleGear_Invalid");

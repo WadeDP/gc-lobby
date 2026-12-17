@@ -547,10 +547,19 @@ modded class SCR_InventoryMenuUI
 	}
 
 	//------------------------------------------------------------------------------------------------
+#ifdef WORKBENCH
+	protected bool GC_CanOpenLoadoutFiles()
+	{
+		return m_GCCataloguePanel && !m_bGCGearBound && m_Player && GetGame().GetPlayerController()
+			&& GetGame().GetPlayerController().GetControlledEntity() == m_Player && m_GCCataloguePanel.CanOpenLoadoutFiles();
+	}
+#endif
+
+	//------------------------------------------------------------------------------------------------
 	protected void GC_UpdateFilesButton()
 	{
 #ifdef WORKBENCH
-		if (!GC_PrefabAuthoringSession.IsAvailable(m_Player) || GC_RoleGearView.Active(m_Player))
+		if (!GC_CanOpenLoadoutFiles())
 		{
 			GC_ReleaseFilesButton();
 			return;
@@ -589,7 +598,7 @@ modded class SCR_InventoryMenuUI
 	protected void GC_OnFilesClicked(SCR_ButtonBaseComponent button)
 	{
 #ifdef WORKBENCH
-		if (!GC_PrefabAuthoringSession.IsAvailable(m_Player))
+		if (!GC_CanOpenLoadoutFiles())
 			return;
 		// Clicking the footer is explicit navigation even while the search field owns typing.
 		if (GetGame().GetMenuManager().FindMenuByPreset(ChimeraMenuPreset.GC_LoadoutFilesMenu))
@@ -603,7 +612,7 @@ modded class SCR_InventoryMenuUI
 	void GC_ActionLoadoutFiles()
 	{
 #ifdef WORKBENCH
-		if (!GC_PrefabAuthoringSession.IsAvailable(m_Player) || GC_RoleGearView.Active(m_Player) || EditBoxWidget.Cast(GetGame().GetWorkspace().GetFocusedWidget()))
+		if (!GC_CanOpenLoadoutFiles() || EditBoxWidget.Cast(GetGame().GetWorkspace().GetFocusedWidget()))
 			return;
 		if (GetGame().GetMenuManager().FindMenuByPreset(ChimeraMenuPreset.GC_LoadoutFilesMenu))
 			return;

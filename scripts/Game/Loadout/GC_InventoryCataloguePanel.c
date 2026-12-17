@@ -1209,6 +1209,12 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 
 #ifdef WORKBENCH
 	//------------------------------------------------------------------------------------------------
+	bool CanOpenLoadoutFiles()
+	{
+		return !m_bVehicleView && !m_bEditingLists && !m_RoleGear && GC_RoleGearEditor.Available();
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void BindListTools()
 	{
 		Widget start = m_Root.FindAnyWidget("ListStartBounds");
@@ -1292,12 +1298,9 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 	//------------------------------------------------------------------------------------------------
 	protected void ListAction(string action)
 	{
-		if (!GC_RoleGearEditor.Available())
-			return;
 		if (!m_Files && action == "ListStart")
 		{
-			GC_LobbyPlayerController pc = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
-			if (!pc || pc.GC_IsGearPending() || pc.GC_GetGearView() != 0 || GC_GearSession.s_bCrate || m_bVehicleView)
+			if (!CanOpenLoadoutFiles())
 			{
 				GearMessage("#GC-RoleGear_OwnInventory");
 				return;
@@ -1307,7 +1310,7 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 				files.ToggleGear();
 			return;
 		}
-		if (!m_Files || !m_Editor)
+		if (!m_Files || !m_Editor || !GC_RoleGearEditor.Available())
 			return;
 		if (action == "ListBack")
 		{

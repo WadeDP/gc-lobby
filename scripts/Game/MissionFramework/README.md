@@ -168,7 +168,10 @@ players keep the gear they are carrying and normal inventory resumes.
    Attributes, expand **Whitelist → Items**. Each entry takes a portable
    item prefab and a limit of 1 to 100. The same prefab can serve any
    number of slots. A child character can override the inherited whitelist.
-2. In offline Workbench, open **Save / Load**. Choose **Current gear**
+2. In offline Workbench, open the Gear catalogue on your own character
+   and press **F6** for **Save / Load**. Ordinary inventory and the timed
+   role gear list do not offer file access. Equip at least one item before
+   saving the current kit. Choose **Current gear**
    for the character you are wearing or select a saved character. Select
    **Role gear** beside the role icon. The inventory catalogue's **Role
    gear** button also opens this editor. The selected character stays in
