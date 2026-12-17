@@ -37,9 +37,11 @@ class GC_AdminSlotPlayerAction : GC_ContextMenuAction
 			return false;
 		if (m_eAction == GC_EAdminSlotAction.FREE)
 			return slot.HasClaim();
-		return m_eAction == GC_EAdminSlotAction.HEAL_OR_RESPAWN
-			&& manager.GetLobbyPhase() != SCR_EGameModeState.POSTGAME
-			&& (slot.IsKIA() || slot.GetEntityRplId() != RplId.Invalid());
+		if (m_eAction != GC_EAdminSlotAction.HEAL_OR_RESPAWN || manager.GetLobbyPhase() == SCR_EGameModeState.POSTGAME)
+			return false;
+		if (manager.GetLobbyPhase() == SCR_EGameModeState.GAME && !GC_SlotButtonComponent.CanSeeSlotDeaths())
+			return slot.HasClaim();
+		return slot.IsKIA() || slot.GetEntityRplId() != RplId.Invalid();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -47,6 +49,8 @@ class GC_AdminSlotPlayerAction : GC_ContextMenuAction
 	{
 		if (m_eAction == GC_EAdminSlotAction.FREE)
 			return "Remove player";
+		if (!GC_SlotButtonComponent.CanSeeSlotDeaths())
+			return "Heal or respawn";
 		if (context.GetSlot() && context.GetSlot().IsKIA())
 			return "Respawn slot";
 		return "Heal";

@@ -161,6 +161,30 @@ class GC_SlotButtonComponent : SCR_ButtonBaseComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! A dead claim, admin rights or a pending spectator transfer alone never reveal casualties.
+	static bool CanSeeSlotDeaths()
+	{
+		GC_LobbyPlayerController viewer = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		if (!viewer || !viewer.GC_CanJumpSpectatorCamera())
+			return false;
+		IEntity body = viewer.GetControlledEntity();
+		return body && body.FindComponent(GC_LobbySpectatorBodyComponent);
+	}
+
+	// Keep the public roster tied to claims and connections through death and respawn.
+	static GC_SlotState DisplayState(GC_Slot slot)
+	{
+		if (!slot)
+			return GC_SlotState.FREE;
+		if (!slot.IsKIA() || CanSeeSlotDeaths())
+			return slot.GetState();
+		if (slot.GetPlayerId() > 0)
+			return GC_SlotState.LOCKED;
+		if (slot.HasClaim())
+			return GC_SlotState.DISCONNECTED;
+		return GC_SlotState.FREE;
+	}
+
 	protected void UpdateSlotVisuals()
 	{
 		if (!m_wRoot)
@@ -183,17 +207,22 @@ class GC_SlotButtonComponent : SCR_ButtonBaseComponent
 
 		string statusImage;
 		string playerName;
+		GC_SlotState state = DisplayState(m_Slot);
+		if (state == GC_SlotState.KIA)
+			m_wRoot.SetOpacity(0.55);
+		else
+			m_wRoot.SetOpacity(1);
 		if (m_Slot)
 		{
-			if (m_Slot.IsKIA())
+			if (state == GC_SlotState.KIA)
 				statusImage = "death";
 			else if (m_Slot.GetPlayerId() >= 0)
 				statusImage = "player";
 			else if (m_Slot.IsAwaitingInitialJoin())
 				statusImage = "admin";
-			else if (m_Slot.GetState() == GC_SlotState.DISCONNECTED)
+			else if (state == GC_SlotState.DISCONNECTED)
 				statusImage = "disconnection";
-			else if (m_Slot.GetState() == GC_SlotState.RESERVED)
+			else if (state == GC_SlotState.RESERVED)
 				statusImage = "admin";
 			else if (m_Slot.CanAdminLock() && m_Slot.IsAdminLocked())
 				statusImage = "server-locked";
@@ -249,9 +278,9 @@ class GC_SlotButtonComponent : SCR_ButtonBaseComponent
 		int playerId = -1;
 		if (m_Slot)
 			playerId = m_Slot.GetPlayerId();
-		bool absent = m_Slot && (m_Slot.IsKIA() || m_Slot.IsAwaitingInitialJoin()
-			|| m_Slot.GetState() == GC_SlotState.DISCONNECTED
-			|| (m_Slot.GetState() == GC_SlotState.RESERVED && playerId <= 0));
+		GC_SlotState state = DisplayState(m_Slot);
+		bool absent = m_Slot && (state == GC_SlotState.KIA || m_Slot.IsAwaitingInitialJoin()
+			|| state == GC_SlotState.DISCONNECTED || (state == GC_SlotState.RESERVED && playerId <= 0));
 		// Presence takes priority over admin highlighting, including role refreshes.
 		if (absent)
 		{

@@ -62,12 +62,13 @@ class GC_AdminCommanderAction : GC_ContextMenuAction
 		if (context.GetTargetType() == GC_EContextTargetType.SLOT)
 		{
 			GC_Slot slot = context.GetSlot();
-			return slot && manager.GetSlot(slot.GetID()) == slot && !slot.IsKIA() && slot.GetGroup() && slot.GetGroup().GetFaction();
+			return slot && manager.GetSlot(slot.GetID()) == slot && GC_SlotButtonComponent.DisplayState(slot) != GC_SlotState.KIA
+				&& slot.GetGroup() && slot.GetGroup().GetFaction();
 		}
 
 		if (context.GetPlayerIdentity().IsEmpty() || manager.GetPlayerVoiceIdentity(context.GetPlayerId()) != context.GetPlayerIdentity())
 			return false;
-		return OpensPicker(context) || (m_Slot && !m_Slot.IsKIA() && m_Slot.GetUUID() == m_Claim
+		return OpensPicker(context) || (m_Slot && GC_SlotButtonComponent.DisplayState(m_Slot) != GC_SlotState.KIA && m_Slot.GetUUID() == m_Claim
 			&& manager.GetFactionCommanderSlot(m_sKey) == m_Slot);
 	}
 

@@ -33,6 +33,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	protected RichTextWidget m_wVoiceBindings;
 	protected int m_iBriefingSlotOnOpen = -1;
 	protected bool m_bJoinSelection;
+	protected bool m_bShowingSlotDeaths;
 	protected Widget m_wFirstVisitGuide;
 	protected SCR_ButtonTextComponent m_GuideSkip;
 	protected Widget m_wGuideShade;
@@ -144,6 +145,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 		m_MenuChat = new GC_LobbyMenuChat();
 		m_MenuChat.Start(this);
 
+		m_bShowingSlotDeaths = GC_SlotButtonComponent.CanSeeSlotDeaths();
         InitializeFactionList();
         InitializeGroupWidget();
 		// Keep explicit visits to the roster open until the local claim changes.
@@ -466,6 +468,13 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
     override void OnMenuUpdate(float tDelta)
     {
         super.OnMenuUpdate(tDelta);
+		// A spectator can take control of a character while the roster stays open.
+		bool showDeaths = GC_SlotButtonComponent.CanSeeSlotDeaths();
+		if (showDeaths != m_bShowingSlotDeaths)
+		{
+			m_bShowingSlotDeaths = showDeaths;
+			RefreshBalanceInteraction();
+		}
 		if (m_VoiceController != GetGame().GetPlayerController() && m_LobbyManager && m_LobbyManager == GC_LobbyManager.GetManager())
 			BindLocalController(GC_LobbyPlayerController.Cast(GetGame().GetPlayerController()));
 		if (m_bTrackingGuide)
