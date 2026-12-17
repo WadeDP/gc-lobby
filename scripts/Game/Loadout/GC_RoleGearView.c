@@ -7,6 +7,7 @@ class GC_RoleGearView
 	int m_iRevision = -1;
 	bool m_bPending;
 	bool m_bOpen;
+	ref set<ResourceName> m_ReturnOnly = new set<ResourceName>();
 	ref map<ResourceName, int> m_mRemaining = new map<ResourceName, int>();
 
 	//------------------------------------------------------------------------------------------------

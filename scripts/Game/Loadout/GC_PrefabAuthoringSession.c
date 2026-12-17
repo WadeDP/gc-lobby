@@ -8,13 +8,22 @@ class GC_PrefabAuthoringSession
 	//------------------------------------------------------------------------------------------------
 	static bool IsAvailable(IEntity owner)
 	{
+		if (!IsEditingSelf(owner))
+			return false;
+		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		return !controller.GC_IsGearPending();
+	}
+
+	//! Native inventory checks also run while an authorized edit is pending.
+	static bool IsEditingSelf(IEntity owner)
+	{
 		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
 		if (!owner || !controller || controller.GetControlledEntity() != owner || RplSession.Mode() != RplMode.None
 			|| !GC_LobbyGameMode.GetGameMode() || GC_RoleGearView.Active(owner))
 			return false;
 		if (!GC_GearSession.IsWorkbench(owner) && !GC_GearSession.IsAdmin(owner))
 			return false;
-		return !controller.GC_IsGearPending() && controller.GC_GetGearView() == 0 && !GC_GearSession.s_bCrate
+		return controller.GC_GetGearView() == 0 && !GC_GearSession.s_bCrate
 			&& Workbench.GetModule(WorldEditor) && owner.FindComponent(SCR_InventoryStorageManagerComponent);
 	}
 

@@ -173,7 +173,7 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 		if (m_RoleGear)
 		{
 			m_Catalogue = new GC_ItemCatalogue();
-			m_Catalogue.StartRestricted(m_RoleGear.m_mRemaining);
+			m_Catalogue.StartRestricted(m_RoleGear.m_mRemaining, m_RoleGear);
 		}
 		else
 			m_Catalogue = mode.GetGearCatalogue();
@@ -597,13 +597,11 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 		array<GC_ItemCatalogueEntry> previousPage = {};
 		previousPage.Copy(m_aPage);
 		m_iTotal = ActiveCatalogue().Search(m_Query, m_iOffset, PAGE_SIZE, m_aPage);
-#ifdef WORKBENCH
-		if (m_bListOnly && m_Catalogue.IsFinished() && m_iOffset > 0 && m_iOffset >= m_iTotal)
+		if ((m_bListOnly || m_RoleGear) && m_Catalogue.IsFinished() && m_iOffset > 0 && m_iOffset >= m_iTotal)
 		{
 			m_iOffset = (Math.Max(0, m_iTotal - 1) / PAGE_SIZE) * PAGE_SIZE;
 			m_iTotal = m_Catalogue.Search(m_Query, m_iOffset, PAGE_SIZE, m_aPage);
 		}
-#endif
 		bool changed = previousPage.Count() != m_aPage.Count();
 		if (!changed)
 		{

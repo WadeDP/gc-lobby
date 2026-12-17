@@ -69,17 +69,21 @@ modded class GC_LobbyPlayerController
 			return;
 		array<ResourceName> items = {};
 		array<int> remaining = {};
+		array<int> personal = {};
 		foreach (ResourceName prefab, int limit : offer.m_mLimits)
 		{
+			// No extra issue allowance. Only show copies physically returned to the locker.
+			if (limit == 0)
+				personal.Insert(items.Count());
 			items.Insert(prefab);
 			remaining.Insert(lobby.GC_GearRemaining(offer, prefab));
 		}
-		Rpc(GC_RpcDoRoleGear, request, body, offer.m_iSlot, lobby.GetScenarioParameterRevision(), items, remaining);
+		Rpc(GC_RpcDoRoleGear, request, body, offer.m_iSlot, lobby.GetScenarioParameterRevision(), items, remaining, personal);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
-	protected void GC_RpcDoRoleGear(int request, RplId body, int slot, int revision, array<ResourceName> items, array<int> remaining)
+	protected void GC_RpcDoRoleGear(int request, RplId body, int slot, int revision, array<ResourceName> items, array<int> remaining, array<int> personal)
 	{
 		GC_RoleGearView view = m_GC_RoleGearView;
 		if (request != m_iGC_RoleGearRequest || GetGame().GetPlayerController() != this || !view || !view.IsCurrent(this)
@@ -91,6 +95,8 @@ modded class GC_LobbyPlayerController
 		view.m_bOpen = true;
 		foreach (int index, ResourceName item : items)
 			view.m_mRemaining.Set(item, remaining[index]);
+		foreach (int position : personal)
+			view.m_ReturnOnly.Insert(items[position]);
 	}
 
 	//------------------------------------------------------------------------------------------------

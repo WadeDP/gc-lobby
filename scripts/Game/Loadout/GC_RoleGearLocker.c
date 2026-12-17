@@ -139,7 +139,13 @@ class GC_RoleGearLocker
 	//------------------------------------------------------------------------------------------------
 	bool Permits(IEntity item)
 	{
-		return (item && (item == m_Transfer || item == m_Swap)) || !Active();
+		if ((item && (item == m_Transfer || item == m_Swap)) || !Active())
+			return true;
+#ifdef WORKBENCH
+		return GC_PrefabAuthoringSession.IsEditingSelf(m_Manager.GetOwner());
+#else
+		return false;
+#endif
 	}
 
 	//------------------------------------------------------------------------------------------------

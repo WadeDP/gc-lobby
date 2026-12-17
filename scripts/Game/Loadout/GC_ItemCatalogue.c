@@ -64,6 +64,7 @@ class GC_ItemCatalogue
 	protected ref array<string> m_aSources = {};
 	protected ref map<ResourceName, bool> m_mSeen = new map<ResourceName, bool>();
 	protected ref set<ResourceName> m_aInitiallyEmpty;
+	protected GC_RoleGearView m_RoleGear;
 	protected ref array<ref GC_ItemCatalogueEntry> m_aItems = {};
 	protected ref array<string> m_aAddons = {};
 	protected ref array<SCR_EntityCatalog> m_aFactionCatalogues = {};
@@ -141,12 +142,13 @@ class GC_ItemCatalogue
 
 	//------------------------------------------------------------------------------------------------
 	//! A role catalogue uses the normal metadata and search paths without addon discovery.
-	void StartRestricted(map<ResourceName, int> items)
+	void StartRestricted(map<ResourceName, int> items, GC_RoleGearView roleGear = null)
 	{
 		if (m_bStarted)
 			return;
 		m_bRestricted = true;
 		m_bStarted = true;
+		m_RoleGear = roleGear;
 		m_aInitiallyEmpty = new set<ResourceName>();
 		foreach (ResourceName prefab, int limit : items)
 		{
@@ -592,7 +594,8 @@ class GC_ItemCatalogue
 			return -1;
 		// The catalogue is append-only. Paging reuses the current query, and
 		// background indexing evaluates only newly appended metadata.
-		if (!m_CachedQuery || !m_CachedQuery.Equals(query))
+		// Personal items can appear or disappear without a change to the search text.
+		if (m_RoleGear || !m_CachedQuery || !m_CachedQuery.Equals(query))
 		{
 			m_CachedQuery = query.Copy();
 			m_iSearchIndexed = 0;
@@ -607,6 +610,8 @@ class GC_ItemCatalogue
 		int previousMatches = m_aSearchMatches.Count();
 		for (int index = m_iSearchIndexed; index < Count(); index++)
 		{
+			if (m_RoleGear && m_RoleGear.m_ReturnOnly.Contains(Get(index).m_sPrefab) && m_RoleGear.m_mRemaining.Get(Get(index).m_sPrefab) == 0)
+				continue;
 			if (query.m_bPortableOnly && !Get(index).m_bPortable)
 				continue;
 			if (!Matches(index, m_aSearchTerms, query.m_sCategory, query.m_sEquipmentSlot, query.m_sSourceAddon, query.m_sFaction, query.m_MountType))
