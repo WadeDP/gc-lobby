@@ -1,6 +1,31 @@
 StringTable {
  ItemClassName "CustomStringTableItem"
  Items {
+  CustomStringTableItem "{6BF452EB00002C01}" { Id "GC-RoleGear_Return" Target_en_us "Return item" }
+  CustomStringTableItem "{6BF452EB00002C02}" { Id "GC-RoleGear_Returned" Target_en_us "Returned to loadouts" }
+  CustomStringTableItem "{6BF452EB00002C07}" { Id "GC-RoleGear_Protected" Target_en_us "This item cannot be moved during setup." }
+  CustomStringTableItem "{6BF452EB00002C16}" { Id "GC-RoleGear_Occupied" Target_en_us "Return the equipped item first." }
+  CustomStringTableItem "{6BF452EB00002C03}" { Id "GC-RoleGear_Count" Target_en_us "X%1" }
+  CustomStringTableItem "{6BF452EB00002C04}" { Id "GC-RoleGear_Locked" Target_en_us "Issue limit reached" }
+  CustomStringTableItem "{6BF452EB00002C05}" { Id "GC-RoleGear_Unavailable" Target_en_us "Gear unavailable" }
+  CustomStringTableItem "{6BF452EB00002C06}" { Id "GC-RoleGear_ItemUnavailable" Target_en_us "Item unavailable" }
+  CustomStringTableItem "{6BF452EB00002C08}" { Id "GC-RoleGear_Reset" Target_en_us "Reset" }
+  CustomStringTableItem "{6BF452EB00002C09}" { Id "GC-RoleGear_ListStart" Target_en_us "Role gear" }
+  CustomStringTableItem "{6BF452EB00002C0A}" { Id "GC-RoleGear_ListReview" Target_en_us "List (%1)" }
+  CustomStringTableItem "{6BF452EB00002C0B}" { Id "GC-RoleGear_ShowAll" Target_en_us "All" }
+  CustomStringTableItem "{6BF452EB00002C0C}" { Id "GC-RoleGear_Done" Target_en_us "Back" }
+  CustomStringTableItem "{6BF452EB00002C0D}" { Id "GC-RoleGear_SetLimit" Target_en_us "Set limit" }
+  CustomStringTableItem "{6BF452EB00002C0E}" { Id "GC-RoleGear_PerPlayer" Target_en_us "Issue limit per player" }
+  CustomStringTableItem "{6BF452EB00002C0F}" { Id "GC-RoleGear_Range" Target_en_us "1–100 per round   ·   0 removes this item" }
+  CustomStringTableItem "{6BF452EB00002C10}" { Id "GC-RoleGear_RetryLoad" Target_en_us "Reset again to discard edits" }
+  CustomStringTableItem "{6BF452EB00002C11}" { Id "GC-RoleGear_RetrySave" Target_en_us "Save again to update this character" }
+  CustomStringTableItem "{6BF452EB00002C12}" { Id "GC-RoleGear_OwnInventory" Target_en_us "Select your own inventory first" }
+  CustomStringTableItem "{6BF452EB00002C13}" { Id "GC-RoleGear_Saved" Target_en_us "Saved gear for %1" }
+  CustomStringTableItem "{6BF452EB00002C14}" { Id "GC-RoleGear_Loaded" Target_en_us "Reloaded gear for %1" }
+  CustomStringTableItem "{6BF452EB00002C15}" { Id "GC-RoleGear_Pending" Target_en_us "Adding item…" }
+  CustomStringTableItem "{6BF452EB00002C17}" { Id "GC-RoleGear_Writable" Target_en_us "Select an editable character with Save / Load." }
+  CustomStringTableItem "{6BF452EB00002C18}" { Id "GC-RoleGear_Invalid" Target_en_us "Check the item prefabs and limits on this character." }
+  CustomStringTableItem "{6BF452EB00002C19}" { Id "GC-RoleGear_WriteFailed" Target_en_us "Could not save the character prefab." }
   CustomStringTableItem "{6CBAC24FD194A0A2}" { Id "GC-Respawn_Tickets" Target_en_us "RESPAWN  ·  %1 TICKETS" }
   CustomStringTableItem "{6CBAC24FD194A0A1}" { Id "GC-Respawn_Ticket" Target_en_us "RESPAWN  ·  %1 TICKET" }
   CustomStringTableItem "{6CBAC24FD194A0A0}" { Id "GC-Respawn_Title" Target_en_us "RESPAWN" }

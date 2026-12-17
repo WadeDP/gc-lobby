@@ -44,6 +44,14 @@ modded class GC_LobbyPlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
+	int GC_SetupSecondsLeft()
+	{
+		if (!GC_SetupActive())
+			return 0;
+		return Math.Ceil((m_fGC_SetupDeadline - GetGame().GetWorld().GetWorldTime()) * 0.001);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	bool GC_IsSetupFrozen()
 	{
 		return m_bGC_SetupFrozen && GC_SetupActive();
@@ -62,7 +70,7 @@ modded class GC_LobbyPlayerController
 		// Each restriction validates its active mode or resolves its component from it.
 		GC_LobbyFreezeComponent freeze = GC_LobbyFreezeComponent.GetInstance();
 		bool adminFreeze = freeze && freeze.AffectsPlayer(GetPlayerId());
-		return GC_AreAdminControlsFrozen() || adminFreeze || (m_bGC_SetupSafeStart && GC_SetupActive())
+		return GC_AreAdminControlsFrozen() || adminFreeze || GC_PickingRoleGear() || (m_bGC_SetupSafeStart && GC_SetupActive())
 			|| GC_IsAuthoredStagingInputRestricted(freeze);
 	}
 
@@ -171,6 +179,8 @@ modded class GC_LobbyPlayerController
 		m_sGC_SetupText = displayText;
 		m_GC_SetupZone = zone;
 		GC_ApplySetupState(character, seconds, outsideSeconds, safeStart, frozen, displayText);
+		if (zone && character && GC_LobbyManager.GetManager())
+			GC_LobbyManager.GetManager().GC_EnrollRoleGear(this);
 		RplId characterId = RplId.Invalid();
 		if (character)
 			characterId = Replication.FindItemId(character);

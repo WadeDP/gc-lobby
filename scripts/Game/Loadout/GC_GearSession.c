@@ -38,7 +38,7 @@ class GC_GearSession
 	//------------------------------------------------------------------------------------------------
 	static bool IsActive(IEntity owner)
 	{
-		return IsAdmin(owner) || IsWorkbench(owner);
+		return IsAdmin(owner) || IsWorkbench(owner) || GC_RoleGearView.Active(owner) != null;
 	}
 
 	//------------------------------------------------------------------------------------------------

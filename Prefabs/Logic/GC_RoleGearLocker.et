@@ -1,0 +1,17 @@
+GenericEntity {
+ components {
+  GC_RoleGearStorageComponent "{6BF452EB00002E01}" {
+   Attributes SCR_ItemAttributeCollection "{6BF452EB00002E02}" {
+    ItemDisplayName SCR_InventoryUIInfo "{6BF452EB00002E03}" {
+     Name "Loadouts"
+    }
+   }
+   MaxCumulativeVolume 1000000
+   MaxItemSize 100 100 100
+   m_fMaxWeight 100000
+  }
+  RplComponent "{6BF452EB00002E04}" {
+   "Parent Node From Parent Entity" 0
+  }
+ }
+}

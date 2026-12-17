@@ -181,7 +181,7 @@ class GC_CatalogueTransfer
 	}
 
 	//------------------------------------------------------------------------------------------------
-	static bool FindSlot(GC_ItemCatalogueEntry entry, SCR_InventoryStorageManagerComponent manager, IEntity preview, out BaseInventoryStorageComponent target, out int slotID)
+	static bool FindSlot(GC_ItemCatalogueEntry entry, SCR_InventoryStorageManagerComponent manager, IEntity preview, out BaseInventoryStorageComponent target, out int slotID, bool allowReplace = true)
 	{
 		array<EStoragePurpose> purposes = {EStoragePurpose.PURPOSE_LOADOUT_PROXY, EStoragePurpose.PURPOSE_WEAPON_PROXY, EStoragePurpose.PURPOSE_GADGET_PROXY, EStoragePurpose.PURPOSE_EQUIPMENT_ATTACHMENT};
 		foreach (EStoragePurpose purpose : purposes)
@@ -191,6 +191,8 @@ class GC_CatalogueTransfer
 			// Prefer an empty compatible equipment slot before replacing equipped gear.
 			for (int replace = 0; replace < 2; replace++)
 			{
+				if (replace == 1 && !allowReplace)
+					break;
 				foreach (BaseInventoryStorageComponent storage : storages)
 				{
 					for (int i; i < storage.GetSlotsCount(); i++)
@@ -216,6 +218,11 @@ class GC_CatalogueTransfer
 	//------------------------------------------------------------------------------------------------
 	static bool Insert(GC_ItemCatalogueEntry entry, IEntity owner, SCR_InventoryMenuUI menu, BaseInventoryStorageComponent target = null, int slotID = -1, bool automatic = true)
 	{
+		if (entry && entry.m_bPortable && GC_RoleGearView.Active(owner))
+		{
+			GC_LobbyPlayerController player = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+			return player && player.GC_RequestRoleGearItem(entry.m_sPrefab, target, slotID, automatic);
+		}
 		if (entry && entry.m_bPortable && GC_GearSession.IsAdmin(owner))
 		{
 			GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());

@@ -187,6 +187,47 @@ class WorldDependencyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Missing catalogue"):
                 save_runtime_roots(header, saved, [addon_id], compact=True)
 
+    def test_conditional_role_gear_includes_unplaced_item_and_provider(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            repo, stock, workshop = base / "missions", base / "stock", base / "workshop"
+            stock.mkdir()
+            owner, header, world, character, rifle, provider, framework, target = (
+                f"{number:016X}" for number in range(1, 9)
+            )
+            addon(repo, owner, {"Game.conf": header, "Game.ent": world, "Game_Layers": None,
+                                "Game_Layers/main.layer": None, "Sniper.et": character})
+            addon(workshop / "Rifles", provider, {"Rifle.et": rifle}, [framework])
+            addon(workshop / "Framework", framework, {})
+            mission = repo / "Game.conf"
+            mission.write_text(f'GC_MissionHeader {{ World "{{{world}}}Game.ent" }}')
+            (repo / "Game.conf.meta").write_text(f'MetaFileClass {{ Name "{{{header}}}Game.conf" }}')
+            (repo / "Game.ent").write_text("World {}")
+            (repo / "Game_Layers").mkdir()
+            layer = repo / "Game_Layers/main.layer"
+            layer.write_text('SCR_AIGroup { m_aUnitPrefabSlots { '
+                             f'"{{{character}}}Sniper.et"' + ' } }')
+            role = repo / "Sniper.et"
+            role.write_text("SCR_ChimeraCharacter {}")
+            args = Namespace(mission=mission, assets=[], require=[], workshop=workshop,
+                             stock=stock, id=target, name="Game")
+            self.assertEqual(set(build(args, None)), {owner})
+            role.write_text('SCR_ChimeraCharacter { components { GC_RoleGearComponent { '
+                            'm_sParameterKey "optional" m_Whitelist GC_RoleGearList { '
+                            'm_aItems { GC_RoleGearItem { '
+                            f'm_sPrefab "{{{rifle}}}Rifle.et" m_iLimit 1' + ' } } } } } }')
+            roots = build(args, None)
+            self.assertEqual(set(roots), {owner, provider})
+            save_runtime_roots(mission, mission.read_bytes(), roots)
+            self.assertIn(provider, mission.read_text())
+            out = base / "package"
+            out.mkdir()
+            plan = build(args, out)
+            self.assertEqual(set(plan["closure"]), {provider, framework})
+            self.assertIn("Sniper.et", plan["resources"])
+            role.write_text("SCR_ChimeraCharacter {}")
+            self.assertEqual(set(build(args, None)), {owner})
+
     def test_placed_nested_resource_changes_native_dependencies(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

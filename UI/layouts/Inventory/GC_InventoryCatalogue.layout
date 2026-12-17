@@ -4,6 +4,32 @@ FrameWidgetClass {
  {
 PanelWidgetClass { Name "CatalogueSurface" Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Color 0 0 0 0.5 style full "Ignore Cursor" 0 }
 VerticalLayoutWidgetClass { Name "CatalogueContent" Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 6 OffsetTop 6 OffsetRight 6 OffsetBottom 6 } {
+SizeLayoutWidgetClass {
+ Name "ListEditorBounds" "Is Visible" 0 Slot LayoutSlot { HorizontalAlign 3 Padding 0 4 0 0 }
+ AllowHeightOverride 1 HeightOverride 36
+ {
+  FrameWidgetClass { Name "ListEditor" Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 3 } {
+   PanelWidgetClass { Name "ListBackground" Slot FrameWidgetSlot { Anchor 0 0 0 1 OffsetLeft 0 OffsetTop 0 OffsetRight -194 OffsetBottom 0 } Color 0 0 0 0.65 style full "Ignore Cursor" 1 }
+   TextWidgetClass {
+    Name "ListName" Slot FrameWidgetSlot { Anchor 0 0 0 1 OffsetLeft 8 OffsetTop 6 OffsetRight -186 OffsetBottom 0 }
+    FontProperties FontProperties { Font "{3E7733BAC8C831F6}UI/Fonts/RobotoCondensed/RobotoCondensed_Regular.fnt" }
+    "Font Size" 20 "Min Font Size" 16 Color 0.94 0.94 0.94 1 "Ignore Cursor" 1
+   }
+  ButtonWidgetClass : "{DC391DA320AE3002}UI/layouts/Inventory/GC_LoadoutButton.layout" {
+   Name "ListLoad" Slot FrameWidgetSlot { Anchor 0 0 0 1 OffsetLeft 198 OffsetTop 0 OffsetRight -274 OffsetBottom 0 }
+  }
+  ButtonWidgetClass : "{DC391DA320AE3002}UI/layouts/Inventory/GC_LoadoutButton.layout" {
+   Name "ListSave" Slot FrameWidgetSlot { Anchor 0 0 0 1 OffsetLeft 278 OffsetTop 0 OffsetRight -354 OffsetBottom 0 }
+  }
+  ButtonWidgetClass : "{DC391DA320AE3002}UI/layouts/Inventory/GC_LoadoutButton.layout" {
+   Name "ListReview" Slot FrameWidgetSlot { Anchor 0 0 0 1 OffsetLeft 358 OffsetTop 0 OffsetRight -464 OffsetBottom 0 }
+  }
+  ButtonWidgetClass : "{DC391DA320AE3002}UI/layouts/Inventory/GC_LoadoutButton.layout" {
+   Name "ListBack" Slot FrameWidgetSlot { Anchor 0 0 0 1 OffsetLeft 468 OffsetTop 0 OffsetRight -548 OffsetBottom 0 }
+  }
+  } }
+ }
+}
 HorizontalLayoutWidgetClass { Name "SearchOptions" Slot LayoutSlot { HorizontalAlign 3 Padding 0 4 0 0 } {
  SizeLayoutWidgetClass : "{DC391DA320AE4001}UI/layouts/Inventory/GC_CatalogueSelector.layout" { Name "CatalogueSort" Slot LayoutSlot { HorizontalAlign 3 SizeMode Fill Padding 0 0 4 0 } }
  SizeLayoutWidgetClass : "{DC391DA320AE4001}UI/layouts/Inventory/GC_CatalogueSelector.layout" {
@@ -14,6 +40,12 @@ HorizontalLayoutWidgetClass { Name "SearchOptions" Slot LayoutSlot { HorizontalA
     m_fMaxListHeight 216
     m_sElementLayout "{F84B269BBA680B3E}UI/layouts/WidgetLibrary/ComboBox/Elements/WLib_ComboBoxElement.layout"
    }
+  }
+ }
+ SizeLayoutWidgetClass {
+  Name "ListStartBounds" "Is Visible" 0 Slot LayoutSlot { VerticalAlign 3 Padding 4 0 0 0 } AllowWidthOverride 1 WidthOverride 118 AllowHeightOverride 1 HeightOverride 36
+  {
+   ButtonWidgetClass : "{DC391DA320AE3002}UI/layouts/Inventory/GC_LoadoutButton.layout" { Name "ListStart" Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 3 } }
   }
  }
 } }

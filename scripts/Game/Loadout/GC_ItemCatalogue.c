@@ -63,6 +63,7 @@ class GC_ItemCatalogue
 	protected ref array<ResourceName> m_aPending = {};
 	protected ref array<string> m_aSources = {};
 	protected ref map<ResourceName, bool> m_mSeen = new map<ResourceName, bool>();
+	protected ref set<ResourceName> m_aInitiallyEmpty;
 	protected ref array<ref GC_ItemCatalogueEntry> m_aItems = {};
 	protected ref array<string> m_aAddons = {};
 	protected ref array<SCR_EntityCatalog> m_aFactionCatalogues = {};
@@ -76,6 +77,7 @@ class GC_ItemCatalogue
 	protected float m_fStartedMS;
 	protected float m_fElapsedMS;
 	protected bool m_bStarted;
+	protected bool m_bRestricted;
 	protected bool m_bDiscoveryFailed;
 	protected ref array<string> m_aDiscoveryIssues = {};
 	protected ref array<ResourceName> m_aFailedResources = {};
@@ -134,10 +136,27 @@ class GC_ItemCatalogue
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! A role catalogue uses the normal metadata and search paths without addon discovery.
+	void StartRestricted(map<ResourceName, int> items)
+	{
+		if (m_bStarted)
+			return;
+		m_bRestricted = true;
+		m_bStarted = true;
+		m_aInitiallyEmpty = new set<ResourceName>();
+		foreach (ResourceName prefab, int limit : items)
+		{
+			if (limit == 0)
+				m_aInitiallyEmpty.Insert(prefab);
+			OnResource(prefab, string.Empty);
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void Tick()
 	{
 #ifdef WORKBENCH
-		if (m_bStarted && m_iAuthoredRevision != s_iAuthoredRevision)
+		if (m_bStarted && !m_bRestricted && m_iAuthoredRevision != s_iAuthoredRevision)
 			QueueAuthoredWeapons();
 #endif
 		if (!m_bStarted || IsFinished())
@@ -542,6 +561,14 @@ class GC_ItemCatalogue
 			if (query.m_bAlphabetical)
 			{
 				string key = Get(index).GetSortKey(query.m_bDescending);
+				// Put available choices first. Keep a row stationary while the player clicks it.
+				if (m_aInitiallyEmpty)
+				{
+					if (m_aInitiallyEmpty.Contains(Get(index).m_sPrefab) == query.m_bDescending)
+						key = "0" + key;
+					else
+						key = "1" + key;
+				}
 				m_aSearchKeys.Insert(key);
 				m_mSearchEntries.Insert(key, Get(index));
 			}

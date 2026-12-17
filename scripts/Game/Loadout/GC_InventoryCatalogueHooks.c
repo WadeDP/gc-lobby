@@ -43,6 +43,7 @@ modded class SCR_InventoryMenuUI
 	protected ref GC_InventoryCataloguePanel m_GCCataloguePanel;
 	protected float m_fGCPreviewRefresh;
 	protected GC_ItemCatalogueEntry m_GCGestureItem;
+	protected IEntity m_GCRoleDrag;
 	protected SCR_InventorySlotUI m_GCExistingGestureSlot;
 	protected bool m_bGCShortcutBound;
 	protected bool m_bGCDragged;
@@ -197,6 +198,7 @@ modded class SCR_InventoryMenuUI
 		}
 		super.OnMenuUpdate(tDelta);
 		GC_UpdateFilesButton();
+		GC_UpdateRoleGear(tDelta);
 		if (!GC_GearSession.IsActive(m_Player))
 		{
 			GC_ReleaseCatalogue();
@@ -232,6 +234,8 @@ modded class SCR_InventoryMenuUI
 	//------------------------------------------------------------------------------------------------
 	override protected void Action_SelectItem()
 	{
+		if (m_GCCataloguePanel && GC_RoleGearView.Active(m_Player))
+			return;
 		bool catalogueActive = m_GCCataloguePanel && GC_GearSession.IsActive(m_Player);
 		if (catalogueActive && (m_GCGestureItem || m_GCCataloguePanel.EntryAt(WidgetManager.GetWidgetUnderCursor())))
 			return;
@@ -243,6 +247,8 @@ modded class SCR_InventoryMenuUI
 	//------------------------------------------------------------------------------------------------
 	protected void GC_FilterCatalogueSlot(SCR_InventorySlotUI slot)
 	{
+		if (m_GCCataloguePanel && m_GCCataloguePanel.EditingLists())
+			return;
 		if (!slot)
 			return;
 		SCR_InventorySlotGearInspectionUI inspection = SCR_InventorySlotGearInspectionUI.Cast(slot);
@@ -423,10 +429,128 @@ modded class SCR_InventoryMenuUI
 	}
 
 	//------------------------------------------------------------------------------------------------
+	protected SCR_InputButtonComponent m_GCRoleGearButton;
+	protected GC_LobbyPlayerController m_GCRoleGearPlayer;
+	protected int m_iGCRoleGearTime = -1;
+	protected float m_fGCRoleCheck;
+	protected int m_iGCRoleMenuSlot = -1;
+	protected int m_iGCRoleMenuRevision = -1;
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_UpdateRoleGear(float delta)
+	{
+		if (m_bProcessInitQueue || !m_widget || !m_pNavigationBar || !m_Player)
+			return;
+		m_fGCRoleCheck -= delta;
+		if (m_fGCRoleCheck > 0)
+			return;
+		m_fGCRoleCheck = 0.25;
+		GC_LobbyManager lobby = GC_LobbyManager.GetManager();
+		GC_LobbyPlayerController pc = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		if (!lobby || !pc || lobby.GC_RoleGearSeconds(pc) <= 0 || pc.GetControlledEntity() != m_Player
+			|| !SCR_AIDamageHandling.IsAlive(m_Player) || GC_GearSession.IsAdmin(m_Player) || GC_GearSession.IsWorkbench(m_Player))
+		{
+			GC_ReleaseRoleGear();
+			return;
+		}
+		GC_Slot slot = lobby.GetSlotByPlayerId(pc.GetPlayerId());
+		if (!slot || slot.IsKIA())
+		{
+			GC_ReleaseRoleGear();
+			return;
+		}
+		int revision = lobby.GetScenarioParameterRevision();
+		GC_RoleGearView view = pc.GC_GetRoleGearView();
+		if (!view || !view.IsCurrent(pc) || m_iGCRoleMenuSlot != slot.GetID() || m_iGCRoleMenuRevision != revision)
+		{
+			GC_ReleaseRoleGear();
+			m_GCRoleGearPlayer = pc;
+			m_iGCRoleMenuSlot = slot.GetID();
+			m_iGCRoleMenuRevision = revision;
+			pc.GC_QueryRoleGear(m_Player);
+			return;
+		}
+		if (view.m_iSlot != slot.GetID() || view.m_iRevision != revision || view.m_mRemaining.IsEmpty())
+			return;
+		if (!m_GCRoleGearButton)
+		{
+			Widget button = GetGame().GetWorkspace().CreateWidgets("{08CF3B69CB1ACBC4}UI/layouts/WidgetLibrary/Buttons/WLib_NavigationButton.layout", m_pNavigationBar.GetRootWidget());
+			button.SetName("RoleGear");
+			m_GCRoleGearButton = SCR_InputButtonComponent.Cast(button.FindHandler(SCR_InputButtonComponent));
+			m_GCRoleGearButton.SetAction("GC_RoleGear", forceUpdate: true);
+			m_GCRoleGearButton.m_OnActivated.Insert(GC_OnRoleGearActivated);
+			m_GCRoleGearButton.m_OnClicked.Insert(GC_OnRoleGearClicked);
+		}
+		int seconds = lobby.GC_RoleGearSeconds(pc);
+		if (m_iGCRoleGearTime != seconds)
+		{
+			m_iGCRoleGearTime = seconds;
+			string label = WidgetManager.Translate("#GC-RoleGear_Return");
+			m_GCRoleGearButton.SetLabel(string.Format("%1  %2:%3", label, seconds / 60, (seconds % 60).ToString(2)));
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_ReleaseRoleGear()
+	{
+		if (m_GCRoleGearButton)
+		{
+			m_GCRoleGearButton.m_OnActivated.Remove(GC_OnRoleGearActivated);
+			m_GCRoleGearButton.m_OnClicked.Remove(GC_OnRoleGearClicked);
+			m_GCRoleGearButton.GetRootWidget().RemoveFromHierarchy();
+			m_GCRoleGearButton = null;
+		}
+		if (m_GCRoleGearPlayer)
+		{
+			GC_RoleGearView view = m_GCRoleGearPlayer.GC_GetRoleGearView();
+			if (view && view.m_Body == m_Player)
+			{
+				if (view.m_bOpen)
+					GC_ReleaseCatalogue();
+				m_GCRoleGearPlayer.GC_ClearRoleGear();
+			}
+			m_GCRoleGearPlayer = null;
+		}
+		m_iGCRoleGearTime = -1;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_OnRoleGearActivated(SCR_InputButtonComponent button, string action)
+	{
+		if (!EditBoxWidget.Cast(GetGame().GetWorkspace().GetFocusedWidget()))
+			GC_OnRoleGearClicked(button);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_OnRoleGearClicked(SCR_ButtonBaseComponent button)
+	{
+		if (!m_GCRoleGearPlayer || !button || button != m_GCRoleGearButton)
+			return;
+		GC_RoleGearView view = m_GCRoleGearPlayer.GC_GetRoleGearView();
+		if (!view || !view.IsCurrent(m_GCRoleGearPlayer) || view.m_bPending || view.m_mRemaining.IsEmpty())
+			return;
+		SCR_InventorySlotUI slot = GC_CatalogueSlotAt(WidgetManager.GetWidgetUnderCursor());
+		if (!slot)
+			slot = m_pFocusedSlotUI;
+		GC_ReturnRoleSlot(slot);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_ReturnRoleSlot(SCR_InventorySlotUI slot)
+	{
+		if (!slot || !slot.GetInventoryItemComponent() || SCR_InventoryStorageQuickSlotsUI.Cast(slot.GetStorageUI()))
+			return;
+		IEntity item = slot.GetInventoryItemComponent().GetOwner();
+		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		if (!controller || !m_InventoryManager.Contains(item) || !controller.GC_MoveRoleGear(item))
+			GC_GearMessage("#GC-RoleGear_Protected");
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void GC_UpdateFilesButton()
 	{
 #ifdef WORKBENCH
-		if (!GC_PrefabAuthoringSession.IsAvailable(m_Player))
+		if (!GC_PrefabAuthoringSession.IsAvailable(m_Player) || GC_RoleGearView.Active(m_Player))
 		{
 			GC_ReleaseFilesButton();
 			return;
@@ -479,7 +603,7 @@ modded class SCR_InventoryMenuUI
 	void GC_ActionLoadoutFiles()
 	{
 #ifdef WORKBENCH
-		if (!GC_PrefabAuthoringSession.IsAvailable(m_Player) || EditBoxWidget.Cast(GetGame().GetWorkspace().GetFocusedWidget()))
+		if (!GC_PrefabAuthoringSession.IsAvailable(m_Player) || GC_RoleGearView.Active(m_Player) || EditBoxWidget.Cast(GetGame().GetWorkspace().GetFocusedWidget()))
 			return;
 		if (GetGame().GetMenuManager().FindMenuByPreset(ChimeraMenuPreset.GC_LoadoutFilesMenu))
 			return;
@@ -490,8 +614,14 @@ modded class SCR_InventoryMenuUI
 	//------------------------------------------------------------------------------------------------
 	void GC_EquipCatalogueItem(GC_ItemCatalogueEntry entry)
 	{
-		if (!GC_GearSession.IsActive(m_Player))
+		if (!GC_GearSession.IsActive(m_Player) || (m_GCCataloguePanel && m_GCCataloguePanel.EditingLists()))
 			return;
+		GC_RoleGearView view = GC_RoleGearView.Active(m_Player);
+		if (view && view.m_mRemaining.Get(entry.m_sPrefab) <= 0)
+		{
+			GC_GearMessage(WidgetManager.Translate("#GC-RoleGear_Locked"));
+			return;
+		}
 		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
 		if (controller && GC_GearSession.IsAdmin(m_Player) && GC_GearSession.s_bCrate)
 		{
@@ -527,7 +657,7 @@ modded class SCR_InventoryMenuUI
 			m_bGCDragged = false;
 			return;
 		}
-		if (m_GCCataloguePanel && m_GCCataloguePanel.HasWeaponContext())
+		if (GC_RoleGearView.Active(m_Player) || (m_GCCataloguePanel && m_GCCataloguePanel.HasWeaponContext()))
 			GC_EquipCatalogueItem(entry);
 	}
 
@@ -567,7 +697,7 @@ modded class SCR_InventoryMenuUI
 	override void NavigationBarUpdate()
 	{
 		super.NavigationBarUpdate();
-		if (!m_pNavigationBar || !GC_IsViewingPlayerGear())
+		if (!m_pNavigationBar || (!GC_IsViewingPlayerGear() && !GC_RoleGearView.Active(m_Player)))
 			return;
 		m_pNavigationBar.SetButtonEnabled(BUTTON_PICK_UP, false);
 		m_pNavigationBar.SetButtonEnabled(BUTTON_DROP, false);
@@ -582,6 +712,12 @@ modded class SCR_InventoryMenuUI
 	//! One scoped listener owns RMB / the native Inventory_Drop shortcut; suppress its old action.
 	override void OnAction(SCR_InputButtonComponent comp, string action, SCR_InventoryStorageBaseUI pParentStorage = null, int traverseStorageIndex = -1)
 	{
+		if (m_GCCataloguePanel && GC_RoleGearView.Active(m_Player))
+		{
+			if (action == "Inventory_Drop" || action == "Inventory_Use" || action == "Inventory_DetachItem"
+				|| action == "Inventory_Move" || action == "Inventory_Swap" || action == "Inventory_Equip")
+				return;
+		}
 		if (m_bGCGearBound && GC_GearSession.IsAdmin(m_Player))
 		{
 			// Remote items must never reach local use, quick-slot or unaudited transfer commands.
@@ -609,6 +745,11 @@ modded class SCR_InventoryMenuUI
 		if (entry)
 		{
 			GC_EquipCatalogueItem(entry);
+			return;
+		}
+		if (GC_RoleGearView.Active(m_Player))
+		{
+			GC_ReturnRoleSlot(GC_CatalogueSlotAt(cursor));
 			return;
 		}
 		if (!GC_GearSession.IsWorkbench(m_Player))
@@ -699,9 +840,25 @@ modded class SCR_InventoryMenuUI
 		if (m_GCCataloguePanel && GC_GearSession.IsActive(m_Player))
 		{
 			GC_ItemCatalogueEntry entry = m_GCCataloguePanel.EntryAt(WidgetManager.GetWidgetUnderCursor());
+			if (entry && m_GCCataloguePanel.EditingLists())
+				return;
 			if (!entry)
 			{
 				SCR_InventorySlotUI source = GC_CatalogueSlotAt(WidgetManager.GetWidgetUnderCursor());
+				if (GC_RoleGearView.Active(m_Player))
+				{
+					if (!source || !source.GetInventoryItemComponent() || SCR_InventoryStorageQuickSlotsUI.Cast(source.GetStorageUI()))
+						return;
+					IEntity personal = source.GetInventoryItemComponent().GetOwner();
+					if (!m_InventoryManager.Contains(personal))
+						return;
+					m_GCExistingGestureSlot = source;
+					m_GCRoleDrag = personal;
+					WidgetManager.GetMousePos(m_iMouseX, m_iMouseY);
+					GetGame().GetInputManager().AddActionListener("Inventory_Drag", EActionTrigger.PRESSED, Action_OnDrag);
+					GetGame().GetInputManager().AddActionListener("Inventory_Drag", EActionTrigger.UP, Action_DragUp);
+					return;
+				}
 				if (source && source.IsDraggable() && source.GetInventoryItemComponent() && !SCR_InventoryStorageQuickSlotsUI.Cast(source.GetStorageUI()))
 				{
 					IEntity item = source.GetInventoryItemComponent().GetOwner();
@@ -726,7 +883,7 @@ modded class SCR_InventoryMenuUI
 	//------------------------------------------------------------------------------------------------
 	override void Action_OnDrag()
 	{
-		if (!m_GCGestureItem)
+		if (!m_GCGestureItem && !m_GCRoleDrag)
 		{
 			// Retain the pressed source while native code owns preview, highlights and drag state.
 			if (m_GCExistingGestureSlot && !m_bDraggingEnabled && GC_GearSession.IsActive(m_Player))
@@ -755,7 +912,10 @@ modded class SCR_InventoryMenuUI
 			m_bDraggingEnabled = true;
 			m_bGCDragged = true;
 			m_wDragDropContainer.SetVisible(true);
-			m_pPreviewManager.SetPreviewItemFromPrefab(m_pDragDropPreviewImage, m_GCGestureItem.m_sPrefab);
+			if (m_GCRoleDrag)
+				m_pPreviewManager.SetPreviewItem(m_pDragDropPreviewImage, m_GCRoleDrag);
+			else
+				m_pPreviewManager.SetPreviewItemFromPrefab(m_pDragDropPreviewImage, m_GCGestureItem.m_sPrefab);
 		}
 		ContainerSetPos(x, y);
 	}
@@ -763,6 +923,24 @@ modded class SCR_InventoryMenuUI
 	//------------------------------------------------------------------------------------------------
 	override void Action_DragUp()
 	{
+		if (m_GCRoleDrag)
+		{
+			SCR_InventorySlotUI source = m_GCExistingGestureSlot;
+			IEntity original = m_GCRoleDrag;
+			bool moved = m_bDraggingEnabled;
+			GC_CancelCatalogueDrag();
+			if (!GC_RoleGearView.Active(m_Player) || !source || !source.GetInventoryItemComponent()
+				|| source.GetInventoryItemComponent().GetOwner() != original)
+				return;
+			Widget hit = WidgetManager.GetWidgetUnderCursor();
+			SCR_InventoryStorageBaseUI storage = GC_CatalogueStorageAt(hit);
+			SCR_InventorySlotUI slot = GC_CatalogueSlotAt(hit);
+			if (moved && (slot || storage))
+				GC_MoveViewedGear(source, slot, storage);
+			else if (!moved || (m_GCCataloguePanel && m_GCCataloguePanel.ContainsWidget(hit)))
+				GC_ReturnRoleSlot(source);
+			return;
+		}
 		if (!m_GCGestureItem)
 		{
 			super.Action_DragUp();
@@ -780,8 +958,9 @@ modded class SCR_InventoryMenuUI
 	protected void GC_CancelCatalogueDrag()
 	{
 		m_GCExistingGestureSlot = null;
-		if (!m_GCGestureItem)
+		if (!m_GCGestureItem && !m_GCRoleDrag)
 			return;
+		m_GCRoleDrag = null;
 		GetGame().GetInputManager().RemoveActionListener("Inventory_Drag", EActionTrigger.PRESSED, Action_OnDrag);
 		GetGame().GetInputManager().RemoveActionListener("Inventory_Drag", EActionTrigger.UP, Action_DragUp);
 		m_pPreviewManager.SetPreviewItem(m_pDragDropPreviewImage, null);
@@ -802,6 +981,7 @@ modded class SCR_InventoryMenuUI
 			return;
 		BaseInventoryStorageComponent target = storageUI.GetCurrentNavigationStorage();
 		int id = -1;
+		bool personal = GC_RoleGearView.Active(m_Player) != null;
 		SCR_InventorySlotWeaponSlotsUI weapon = SCR_InventorySlotWeaponSlotsUI.Cast(slot);
 		if (weapon)
 		{
@@ -814,7 +994,7 @@ modded class SCR_InventoryMenuUI
 			if (slot.GetLoadoutArea())
 			{
 				InventoryStorageSlot equipment = m_StorageManager.GetSlotFromArea(slot.GetLoadoutArea().Type());
-				if (equipment && (m_InventoryManager.CanMoveItemToStorage(item, equipment.GetStorage(), equipment.GetID())
+				if (equipment && ((!target && personal) || m_InventoryManager.CanMoveItemToStorage(item, equipment.GetStorage(), equipment.GetID())
 					|| (equipment.GetAttachedEntity() && m_InventoryManager.CanSwapItemStorages(item, equipment.GetAttachedEntity()))))
 				{
 					target = equipment.GetStorage();
@@ -829,13 +1009,19 @@ modded class SCR_InventoryMenuUI
 		else if (slot && slot.GetInventoryItemComponent())
 		{
 			InventoryStorageSlot occupied = slot.GetInventoryItemComponent().GetParentSlot();
-			if (occupied && m_InventoryManager.CanSwapItemStorages(item, occupied.GetAttachedEntity()))
+			if (occupied && (personal || m_InventoryManager.CanSwapItemStorages(item, occupied.GetAttachedEntity())))
 			{
 				target = occupied.GetStorage();
 				id = occupied.GetID();
 			}
 		}
 		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		if (personal)
+		{
+			if (!controller || !target || !controller.GC_MoveRoleGear(item, target, id))
+				GC_GearMessage("#GC-RoleGear_Protected");
+			return;
+		}
 		if (!controller || !controller.GC_EditPlayerGear(item, target, id))
 			GC_CatalogueTransferResult(false);
 	}
@@ -843,6 +1029,11 @@ modded class SCR_InventoryMenuUI
 	//------------------------------------------------------------------------------------------------
 	override protected void Action_Drop()
 	{
+		if (m_GCCataloguePanel && GC_RoleGearView.Active(m_Player))
+		{
+			GC_ReturnRoleSlot(m_pSelectedSlotUI);
+			return;
+		}
 		if (m_bGCGearBound && GC_GearSession.IsAdmin(m_Player))
 		{
 			Widget hit = WidgetManager.GetWidgetUnderCursor();
@@ -929,6 +1120,7 @@ modded class SCR_InventoryMenuUI
 		GC_WorkbenchItemBrowser.OnInventoryClosed(m_Player);
 #endif
 		GC_ReleaseFilesButton();
+		GC_ReleaseRoleGear();
 		GC_ReleaseCatalogue();
 		super.OnMenuClose();
 	}

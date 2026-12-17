@@ -561,6 +561,10 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			if (mode && mode.GetJip())
 				mode.GetJip().BeginMatch(this);
 			QueueCatchUpConnectedPlayers();
+			array<int> roleGearPlayers = {};
+			GetGame().GetPlayerManager().GetPlayers(roleGearPlayers);
+			foreach (int playerId : roleGearPlayers)
+				GC_LobbyManager.Cast(this).GC_EnrollRoleGear(GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId)));
 		}
 
 		ReconcileFactionReadiness();
@@ -5252,6 +5256,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			return;
 
 		m_bShutdown = true;
+		GC_LobbyManager.Cast(this).GC_CloseRoleGear();
 		if (Replication.IsServer())
 			SCR_VoNComponent.GetOnVoNUsed().Remove(ObserveLobbyVoiceTransmission);
 		GC_LobbyManager.Cast(this).GC_EndVisits();

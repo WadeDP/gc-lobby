@@ -15,6 +15,7 @@ VerticalLayoutWidgetClass { Name "Labels" Slot LayoutSlot { HorizontalAlign 3 Ve
 TextWidgetClass { Name "ItemCategory" Slot LayoutSlot { HorizontalAlign 3 } FontProperties FontProperties { Font "{3E7733BAC8C831F6}UI/Fonts/RobotoCondensed/RobotoCondensed_Regular.fnt" } Text "" "Font Size" 16 "Min Font Size" 16 "Ignore Cursor" 1 Color 0.65 0.65 0.65 1 }
 TextWidgetClass { Name "ItemName" Slot LayoutSlot { HorizontalAlign 3 } FontProperties FontProperties { Font "{3E7733BAC8C831F6}UI/Fonts/RobotoCondensed/RobotoCondensed_Regular.fnt" } Text "" "Font Size" 22 "Min Font Size" 22 "Ignore Cursor" 1 "Wrap" 1 }
 } }
+TextWidgetClass { Name "IssueCount" "Is Visible" 0 Slot LayoutSlot { VerticalAlign 1 Padding 0 0 16 0 } FontProperties FontProperties { Font "{3E7733BAC8C831F6}UI/Fonts/RobotoCondensed/RobotoCondensed_Regular.fnt" } Text "" "Font Size" 24 "Min Font Size" 24 "Ignore Cursor" 1 }
 } }
 TextWidgetClass { Name "SourceMods" "Is Visible" 0 "Ignore Cursor" 1 }
 ButtonWidgetClass { Name "SelectItem" Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 } Color 1 1 1 0 Tooltip GC_CatalogueTooltip { m_sPresetsConfig "{DC391DA320AE5001}Configs/UI/GC_CatalogueTooltips.conf" m_sPresetTag "Cell" } components { SCR_ButtonBaseComponent { m_bShowBorderOnHover 1 m_bShowBorderOnFocus 1 } } }

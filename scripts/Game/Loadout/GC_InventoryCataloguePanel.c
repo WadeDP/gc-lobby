@@ -30,6 +30,14 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 	protected ref array<string> m_aModIDs = {""};
 	protected ref map<string, string> m_mModTitles = new map<string, string>();
 	protected ref GC_ItemCatalogue m_Catalogue;
+	protected GC_RoleGearView m_RoleGear;
+	protected bool m_bEditingLists;
+#ifdef WORKBENCH
+	protected ref GC_RoleGearEditor m_Editor;
+	protected TextWidget m_ListName;
+	protected string m_sListConfirm;
+	protected ref GC_ItemCatalogue m_ReviewList;
+#endif
 	protected ref GC_ItemCatalogueQuery m_Query = new GC_ItemCatalogueQuery();
 	protected ref array<GC_ItemCatalogueEntry> m_aPage = {};
 	protected ref array<Widget> m_aCells = {};
@@ -139,7 +147,17 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 			preview.SetClearColor(false, 0);
 			preview.SetBlendMode(RenderTargetWidgetBlendMode.ALPHA_BLEND);
 		}
-		m_Catalogue = mode.GetGearCatalogue();
+#ifdef WORKBENCH
+		BindListTools();
+#endif
+		m_RoleGear = GC_RoleGearView.Active(GetGame().GetPlayerController().GetControlledEntity());
+		if (m_RoleGear)
+		{
+			m_Catalogue = new GC_ItemCatalogue();
+			m_Catalogue.StartRestricted(m_RoleGear.m_mRemaining);
+		}
+		else
+			m_Catalogue = mode.GetGearCatalogue();
 		m_Query.m_bPortableOnly = true;
 		m_Query.m_bAlphabetical = true;
 		Refresh();
@@ -242,8 +260,14 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
 		if (!mode)
 			return;
-		GC_ItemCatalogue catalogue = mode.GetGearCatalogue();
+		GC_ItemCatalogue catalogue = m_Catalogue;
+		if (!m_RoleGear)
+			catalogue = mode.GetGearCatalogue();
 		catalogue.Tick();
+#ifdef WORKBENCH
+		if (m_ReviewList)
+			m_ReviewList.Tick();
+#endif
 		if (catalogue != m_Catalogue)
 		{
 			// A successful authored save invalidates metadata as well as previews.
@@ -284,7 +308,7 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 			if (m_fFeedbackTime <= 0)
 				Refresh();
 		}
-		bool pagingActive = GetGame().GetWorkspace().GetFocusedWidget() != m_Search && !m_Sort.IsOpened() && !m_Mod.IsOpened();
+		bool pagingActive = !EditBoxWidget.Cast(GetGame().GetWorkspace().GetFocusedWidget()) && !m_Sort.IsOpened() && !m_Mod.IsOpened();
 		if (pagingActive != m_bPagingActive)
 		{
 			m_bPagingActive = pagingActive;
@@ -538,12 +562,19 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 		array<GC_ItemCatalogueEntry> previousPage = {};
 		previousPage.Copy(m_aPage);
 		m_iTotal = ActiveCatalogue().Search(m_Query, m_iOffset, PAGE_SIZE, m_aPage);
+#ifdef WORKBENCH
+		if (m_ReviewList && m_ReviewList.IsFinished() && m_iOffset > 0 && m_iOffset >= m_iTotal)
+		{
+			m_iOffset = (Math.Max(0, m_iTotal - 1) / PAGE_SIZE) * PAGE_SIZE;
+			m_iTotal = m_ReviewList.Search(m_Query, m_iOffset, PAGE_SIZE, m_aPage);
+		}
+#endif
 		bool changed = previousPage.Count() != m_aPage.Count();
 		if (!changed)
 		{
 			foreach (int position, GC_ItemCatalogueEntry entry : m_aPage)
 			{
-				if (entry.m_sPrefab != previousPage[position].m_sPrefab)
+				if (!previousPage[position] || entry.m_sPrefab != previousPage[position].m_sPrefab)
 					changed = true;
 			}
 		}
@@ -602,6 +633,27 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 				TextWidget.Cast(cell.FindAnyWidget("SourceMods")).SetText(sourceText);
 				TextWidget.Cast(cell.FindAnyWidget("ItemName")).SetText(m_aPage[index].m_sName);
 				TextWidget.Cast(cell.FindAnyWidget("ItemCategory")).SetText(m_aPage[index].GetCategoryLabel());
+				int allowance = -1;
+				if (m_RoleGear)
+				{
+					allowance = m_RoleGear.m_mRemaining.Get(m_aPage[index].m_sPrefab);
+					cell.SetOpacity(1);
+					if (allowance == 0)
+						cell.SetOpacity(0.45);
+				}
+#ifdef WORKBENCH
+				if (m_bEditingLists)
+				{
+					int limit = m_Editor.m_mItems.Get(m_aPage[index].m_sPrefab);
+					cell.FindAnyWidget("VehicleSelection").SetVisible(limit > 0);
+					if (limit > 0)
+						allowance = limit;
+				}
+#endif
+				TextWidget count = TextWidget.Cast(cell.FindAnyWidget("IssueCount"));
+				count.SetVisible(allowance >= 0);
+				if (allowance >= 0)
+					count.SetText(string.Format(WidgetManager.Translate("#GC-RoleGear_Count"), allowance));
 			}
 			if (populated)
 				cell.FindAnyWidget("ItemPreview").SetVisible(m_mPreviewPrefabs.Get(cell) == m_aPage[index].m_sPrefab);
@@ -631,7 +683,7 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 		}
 		int pages = Math.Max(1, Math.Ceil(m_iTotal / (float)PAGE_SIZE));
 		string status = string.Format("%1 / %2", m_iOffset + m_aPage.Count(), m_iTotal);
-		if (!m_bFinished)
+		if (!ActiveCatalogue().IsFinished())
 			status += " | " + WidgetManager.Translate("#GC-Catalogue_Indexing");
 		TextWidget statusWidget = TextWidget.Cast(m_Root.FindAnyWidget("Status"));
 		if (m_fFeedbackTime <= 0 && statusWidget.GetText() != status)
@@ -661,7 +713,7 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 			Widget retained;
 			foreach (int oldIndex, GC_ItemCatalogueEntry previous : previousPage)
 			{
-				if (previous.m_sPrefab == entry.m_sPrefab)
+				if (previous && previous.m_sPrefab == entry.m_sPrefab)
 				{
 					retained = m_aCells[oldIndex];
 					available.RemoveItem(retained);
@@ -687,6 +739,13 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 	//------------------------------------------------------------------------------------------------
 	protected bool ProcessClick(Widget w)
 	{
+#ifdef WORKBENCH
+		if (w.GetName().StartsWith("List"))
+		{
+			ListAction(w.GetName());
+			return true;
+		}
+#endif
 		if (w.GetName() == "GearExit")
 		{
 			SCR_InventoryMenuUI.GetInventoryMenu().Close();
@@ -743,9 +802,28 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 					Refresh();
 					return true;
 				}
+#ifdef WORKBENCH
+				if (m_bEditingLists)
+				{
+					EditLimit(m_aPage[index]);
+					return true;
+				}
+#endif
 				SCR_InventoryMenuUI.GetInventoryMenu().GC_ClickWeaponCatalogueItem(m_aPage[index]);
 				return true;
 			}
+		}
+		return false;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool ContainsWidget(Widget widget)
+	{
+		while (widget)
+		{
+			if (widget == m_Root)
+				return true;
+			widget = widget.GetParent();
 		}
 		return false;
 	}
@@ -877,6 +955,10 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 	//------------------------------------------------------------------------------------------------
 	protected GC_ItemCatalogue ActiveCatalogue()
 	{
+#ifdef WORKBENCH
+		if (m_ReviewList)
+			return m_ReviewList;
+#endif
 		if (m_bVehicleView)
 			return m_Catalogue.GetVehicles();
 		return m_Catalogue;
@@ -1021,6 +1103,8 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 	//------------------------------------------------------------------------------------------------
 	void TransferResult(bool success, bool deleting = false)
 	{
+		if (m_RoleGear)
+			Refresh();
 		string label = "#GC-Catalogue_CannotPlace";
 		if (success)
 			label = "#GC-Catalogue_Added";
@@ -1076,8 +1160,153 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 	}
 
 	//------------------------------------------------------------------------------------------------
+	bool EditingLists()
+	{
+		return m_bEditingLists;
+	}
+
+#ifdef WORKBENCH
+	//------------------------------------------------------------------------------------------------
+	protected void BindListTools()
+	{
+		Widget start = m_Root.FindAnyWidget("ListStartBounds");
+		if (!start || !GC_RoleGearEditor.Available())
+			return;
+		m_Editor = new GC_RoleGearEditor();
+		start.SetVisible(true);
+		m_ListName = TextWidget.Cast(m_Root.FindAnyWidget("ListName"));
+		array<string> buttons = {"Start", "Load", "Save", "Review", "Back"};
+		array<string> labels = {"#GC-RoleGear_ListStart", "#GC-RoleGear_Reset", "#GC-Loadout_Save", "", "#GC-RoleGear_Done"};
+		foreach (int i, string name : buttons)
+		{
+			Widget root = m_Root.FindAnyWidget("List" + name);
+			BindButton(root);
+			SCR_ButtonTextComponent.Cast(root.FindHandler(SCR_ButtonTextComponent)).SetText(labels[i]);
+			TextWidget.Cast(root.FindAnyWidget("Text")).SetExactFontSize(18);
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void ListRefresh(bool review, bool preservePage = false)
+	{
+		if (!preservePage)
+			m_iOffset = 0;
+		m_sListConfirm = string.Empty;
+		// The page borrows entries from its catalogue. Release them before replacing it.
+		if (m_ReviewList)
+		{
+			GC_CatalogueTooltip.HideCurrent();
+			m_aPage.Clear();
+			m_iPreview = 0;
+			m_ReviewList = null;
+		}
+		string caption = string.Format(WidgetManager.Translate("#GC-RoleGear_ListReview"), m_Editor.m_mItems.Count());
+		if (review)
+		{
+			m_ReviewList = new GC_ItemCatalogue();
+			m_ReviewList.StartRestricted(m_Editor.m_mItems);
+			caption = "#GC-RoleGear_ShowAll";
+		}
+		SCR_ButtonTextComponent.Cast(m_Root.FindAnyWidget("ListReview").FindHandler(SCR_ButtonTextComponent)).SetText(caption);
+		Refresh();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void ListAction(string action)
+	{
+		if (!m_Editor || !GC_RoleGearEditor.Available())
+			return;
+		if (action == "ListStart" || action == "ListBack")
+		{
+			GC_LobbyPlayerController pc = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+			if (!pc || pc.GC_IsGearPending() || pc.GC_GetGearView() != 0 || GC_GearSession.s_bCrate || m_bVehicleView)
+			{
+				GearMessage(WidgetManager.Translate("#GC-RoleGear_OwnInventory"));
+				return;
+			}
+			if (action == "ListStart" && !m_Editor.m_bDirty)
+			{
+				string problem = m_Editor.ReadCurrent();
+				if (!problem.IsEmpty())
+				{
+					GearMessage(problem);
+					return;
+				}
+				m_ListName.SetText(m_Editor.m_sName);
+			}
+			m_bEditingLists = action == "ListStart";
+			m_Root.FindAnyWidget("SearchOptions").SetVisible(!m_bEditingLists);
+			m_Root.FindAnyWidget("ListEditorBounds").SetVisible(m_bEditingLists);
+			if (m_DestinationRoot)
+				m_DestinationRoot.SetVisible(!m_bEditingLists);
+			m_Mod.SetCurrentItem(0, false, false, false);
+			m_Query.m_sSourceAddon = string.Empty;
+			SetSlot(string.Empty);
+			ListRefresh(false);
+			return;
+		}
+		if (!m_bEditingLists)
+			return;
+		if (action == "ListReview")
+		{
+			m_Search.SetText("");
+			m_Query.m_sText = string.Empty;
+			SetSlot(string.Empty);
+			ListRefresh(!m_ReviewList);
+			return;
+		}
+		bool save = action == "ListSave";
+		if (save && !m_Editor.m_bDirty)
+			return;
+		if (m_Editor.m_bDirty && m_sListConfirm != action)
+		{
+			m_sListConfirm = action;
+			if (save)
+				GearMessage("#GC-RoleGear_RetrySave");
+			else
+				GearMessage("#GC-RoleGear_RetryLoad");
+			return;
+		}
+		string error;
+		if (save)
+			error = m_Editor.SaveCurrent();
+		else
+			error = m_Editor.ReadCurrent();
+		m_sListConfirm = string.Empty;
+		if (!error.IsEmpty())
+		{
+			GearMessage(error);
+			return;
+		}
+		string name = m_Editor.m_sName;
+		m_ListName.SetText(name);
+		ListRefresh(m_ReviewList != null, true);
+		if (save)
+			GearMessage(string.Format(WidgetManager.Translate("#GC-RoleGear_Saved"), name));
+		else
+			GearMessage(string.Format(WidgetManager.Translate("#GC-RoleGear_Loaded"), name));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void EditLimit(GC_ItemCatalogueEntry entry)
+	{
+		if (!m_Editor || !GC_RoleGearEditor.Available() || m_QuantityDialog || SCR_ConfigurableDialogUi.GetCurrentDialog())
+			return;
+		SCR_InventoryMenuUI.GetInventoryMenu().GC_PrepareCatalogueRefresh();
+		GC_CatalogueTooltip.HideCurrent();
+		m_QuantityDialog = new GC_GearQuantityDialog();
+		m_QuantityDialog.Configure(entry);
+		m_QuantityDialog.m_Editor = m_Editor;
+		SCR_ConfigurableDialogUi.CreateFromPreset("{618DBD5BF860D948}Configs/UI/GC_GearQuantityDialog.conf", "quantity", m_QuantityDialog);
+		m_QuantityDialog.m_OnClose.Insert(OnQuantityClosed);
+	}
+#endif
+
+	//------------------------------------------------------------------------------------------------
 	override bool OnDoubleClick(Widget w, int x, int y, int button)
 	{
+		if (m_bEditingLists)
+			return true;
 		GC_ItemCatalogueEntry entry = EntryAt(w);
 		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
 		if (button != 0 || !entry || !controller || !GC_GearSession.IsAdmin(controller.GetControlledEntity()))
@@ -1096,9 +1325,16 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 	//------------------------------------------------------------------------------------------------
 	protected void OnQuantityClosed()
 	{
+#ifdef WORKBENCH
+		bool changed = m_QuantityDialog && m_QuantityDialog.m_bLimitChanged;
+#endif
 		if (m_QuantityDialog)
 			m_QuantityDialog.m_OnClose.Remove(OnQuantityClosed);
 		m_QuantityDialog = null;
+#ifdef WORKBENCH
+		if (m_bEditingLists && changed)
+			ListRefresh(m_ReviewList != null, true);
+#endif
 	}
 
 	//------------------------------------------------------------------------------------------------

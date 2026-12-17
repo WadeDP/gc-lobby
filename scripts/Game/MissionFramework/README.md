@@ -126,6 +126,61 @@ Check for null and the expected type before using it. Faction reads never resolv
 mission-wide keys. The usual change scripts and events run after a successful
 commit. Non-admin snapshots carry the authored defaults for these settings.
 
+### Role gear during setup
+
+During setup, eligible players see a personal gear list when they open
+**Inventory**. Select a row to take one item or drag it to a compatible slot.
+Click carried gear, press F7 over it or drag it back to the list to return it.
+The number on the right shows how many are available. Returning gear keeps
+the actual item, including contents. Occupied equipment slots must be freed
+before issuing a replacement. Forced clothing rules still apply.
+
+The selection window runs during Match. Ground drops and transfers to other
+players or containers stay locked even with Inventory closed. At expiry,
+players keep the gear they are carrying and normal inventory resumes.
+
+1. Add **GC_RoleGearComponent** to a playable character prefab. In its
+   Attributes, expand **Whitelist → Items**. Each entry takes a portable
+   item prefab and a limit of 1 to 100. The same prefab can serve any
+   number of slots. A child character can override the inherited whitelist.
+2. To browse equipment visually, open an editable character in offline
+   Workbench using **Save / Load**. In the gear catalogue for your own
+   inventory, choose **Role gear**. The header identifies the current
+   character. Select an item, set its limit and use **List** to review
+   the selection. Zero removes the entry. **All** resumes browsing.
+   **Reset** reloads the character. Confirm **Save** to update its inline
+   whitelist, adding the component if absent. Equipment choices do not
+   change what the character is carrying at spawn.
+3. To enable or disable the role, put an admin-only Boolean parameter's
+   key in **Parameter Key** on the component. Use required value `1`
+   (enabled) or `0` (disabled). A blank key is unconditional. A missing key
+   fails closed. Enable **Faction Parameter** for a setting controlled by
+   the player's own side. Selections use option keys. Other types use
+   the normalized parameter value.
+4. To offer optional groups on that same character, add entries to
+   **Options**. Each has its own parameter test and items. The top-level
+   switch applies to the entire component. The visual editor changes the
+   primary whitelist and preserves these additional groups and switches.
+5. Leave the Lobby manager's **Role Gear Seconds** at zero to follow each
+   player's active GC Setup Zone. A positive number up to 3600 gives all
+   eligible players a common deadline measured from Match start. Late
+   joiners get the remaining time. Characters without the component keep
+   normal inventory.
+6. Save the character and world, then refresh **GC Create Mission Data**.
+   Mission scanning follows the character's registered item references,
+   including items gated by a switch that defaults off. Verify the mission's
+   mod preview before distribution. No separate list files are required.
+
+For example, add M67 grenades to a Security character's whitelist.
+Set the M67 limit in Security to 5. A player starting with two sees **X3**.
+Returning one changes that to **X4**. The next withdrawal retrieves the
+returned grenade. Starting gear outside the lists can be returned and
+retrieved, with no extra copies. Existing quantities above a configured
+limit are preserved. Failed placements cost nothing. Reopening does not
+reset stock. Matching rules combine, with the lowest applicable limit per
+prefab. A different variant is a separate prefab. The server checks the
+live slot, body, faction, parameter revision and timer for each request.
+
 ### Choose an input
 
 | Definition | Player control | Author settings |

@@ -2227,7 +2227,10 @@ class GC_LobbyPlayerController : SCR_PlayerController
 			stats.OnPlayerCharacterChanged(GetPlayerId(), to);
 		GC_LobbyManager radioManager = GC_LobbyManager.GetManager();
 		if (Replication.IsServer() && radioManager)
+		{
 			radioManager.RefreshPlayerRadio(GetPlayerId());
+			radioManager.GC_EnrollRoleGear(GC_LobbyPlayerController.Cast(this));
+		}
 		ApplyLobbyRadio();
 		StartKilledFromTracking(to);
 

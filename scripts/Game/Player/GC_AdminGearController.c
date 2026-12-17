@@ -329,66 +329,23 @@ modded class GC_LobbyPlayerController
 				return;
 			}
 		}
-		else if (!automatic)
+		IEntity item;
+		bool replace;
+		// A logged-in admin can still issue gear to their own inventory. Keep the
+		// same no-replacement protection while their personal locker is active.
+		GC_RoleGearLocker locker;
+		if (!toCrate && view == 0 && manager.m_GC_RoleLocker && manager.m_GC_RoleLocker.Active())
+			locker = manager.m_GC_RoleLocker;
+		string failure = GC_GearPlacement.Prepare(manager, entry, storageId, automatic, depositOnly, toCrate, target, slot, item, replace, locker);
+		if (!failure.IsEmpty())
 		{
-			target = BaseInventoryStorageComponent.Cast(Replication.FindItem(storageId));
-			array<BaseInventoryStorageComponent> ownedStorages = {};
-			manager.GetStorages(ownedStorages);
-			if (!target || !ownedStorages.Contains(target))
-			{
-				GC_FinishGear(false, context, "That slot is no longer available.");
-				return;
-			}
-		}
-		// A real authority-owned item supplies native compatibility checks, including replacements.
-		EntitySpawnParams spawn = new EntitySpawnParams();
-		spawn.TransformMode = ETransformMode.WORLD;
-		spawn.Transform[3] = owner.GetOrigin();
-		IEntity item = GetGame().SpawnEntityPrefab(Resource.Load(prefab), GetGame().GetWorld(), spawn);
-		if (!item)
-		{
-			GC_FinishGear(false, context, "Item could not be created.");
-			return;
-		}
-		bool valid = true;
-		RplComponent replication = RplComponent.Cast(item.FindComponent(RplComponent));
-		if (replication && !replication.Id().IsValid())
-		{
-			SCR_EntityHelper.DeleteEntityAndChildren(item);
-			GC_FinishGear(false, context, "Item is not available in this session.");
-			return;
-		}
-		if (automatic && depositOnly)
-		{
-			target = manager.FindStorageForItem(item, EStoragePurpose.PURPOSE_DEPOSIT);
-			slot = -1;
-			valid = target != null;
-		}
-		else if (automatic)
-			valid = GC_CatalogueTransfer.FindSlot(entry, manager, item, target, slot);
-		// Resolve pockets only within the validated destination, never another garment.
-		if (valid && target && slot == -1 && !toCrate)
-			target = manager.FindActualStorageForItemResource(prefab, target);
-		valid = valid && target && slot >= -1 && slot < target.GetSlotsCount();
-		bool replace = valid && slot >= 0 && target.GetSlot(slot).GetAttachedEntity();
-		SCR_CharacterInventoryStorageComponent clothing = SCR_CharacterInventoryStorageComponent.Cast(target);
-		if (replace && clothing && clothing.GC_IsClothingLocked(target.GetSlot(slot).GetAttachedEntity()))
-		{
-			SCR_EntityHelper.DeleteEntityAndChildren(item);
-			GC_FinishGear(false, context, "Allow clothing changes in Forced Clothing first.");
-			return;
-		}
-		if (valid && replace)
-			valid = manager.CanReplaceItem(item, target, slot);
-		else if (valid)
-			valid = manager.CanInsertItemInStorage(item, target, slot);
-		if (!valid)
-		{
-			SCR_EntityHelper.DeleteEntityAndChildren(item);
-			GC_FinishGear(false, context, "Item does not fit.");
+			if (locker)
+				locker.Authorize(null);
+			GC_FinishGear(false, context, failure);
 			return;
 		}
 		GC_AdminGearInsertCallback callback = new GC_AdminGearInsertCallback();
+		callback.m_Locker = locker;
 		context += " item=" + GC_AdminGearAudit.Entity(item) + " destination=" + GC_AdminGearAudit.Storage(target) + " resolved-slot=" + slot;
 		if (replace)
 			context += " replaces=" + GC_AdminGearAudit.Entity(target.GetSlot(slot).GetAttachedEntity());
@@ -932,6 +889,7 @@ modded class GC_LobbyPlayerController
 
 class GC_AdminGearInsertCallback : ScriptedInventoryOperationCallback
 {
+	GC_RoleGearLocker m_Locker;
 	GC_LobbyPlayerController m_Controller;
 	IEntity m_Item;
 	string m_sContext;
@@ -947,6 +905,11 @@ class GC_AdminGearInsertCallback : ScriptedInventoryOperationCallback
 		if (m_bFinished)
 			return;
 		m_bFinished = true;
+		if (m_Locker)
+		{
+			m_Locker.Authorize(null);
+			m_Locker.Track(m_Item);
+		}
 		bool counted = m_Controller && !m_sCountedItem.IsEmpty();
 		GC_AdminGearAudit.Completion(m_iActorId, m_sActorIdentity, m_sContext, true, "Item added.", counted);
 		if (counted)
@@ -961,6 +924,8 @@ class GC_AdminGearInsertCallback : ScriptedInventoryOperationCallback
 		if (m_bFinished)
 			return;
 		m_bFinished = true;
+		if (m_Locker)
+			m_Locker.Authorize(null);
 		if (m_Item)
 			SCR_EntityHelper.DeleteEntityAndChildren(m_Item);
 		GC_AdminGearAudit.Completion(m_iActorId, m_sActorIdentity, m_sContext, false, "Item could not be placed.");

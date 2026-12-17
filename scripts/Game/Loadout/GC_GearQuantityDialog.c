@@ -8,6 +8,10 @@ class GC_GearQuantityDialog : SCR_EditboxDialogUi
 	protected int m_iView;
 	protected bool m_bSynchronizing;
 	protected SCR_SliderComponent m_Slider;
+#ifdef WORKBENCH
+	GC_RoleGearEditor m_Editor;
+	bool m_bLimitChanged;
+#endif
 
 	//------------------------------------------------------------------------------------------------
 	void Configure(GC_ItemCatalogueEntry entry)
@@ -35,6 +39,19 @@ class GC_GearQuantityDialog : SCR_EditboxDialogUi
 		m_Slider = SCR_SliderComponent.Cast(m_wRoot.FindAnyWidget("AmountSlider").FindHandler(SCR_SliderComponent));
 		m_Slider.SetSliderSettings(1, 100, 1);
 		m_Slider.SetValue(1);
+#ifdef WORKBENCH
+		if (m_Editor)
+		{
+			int limit = Math.Max(1, m_Editor.m_mItems.Get(m_sPrefab));
+			SetTitle(m_sItemName);
+			SetMessage(WidgetManager.Translate("#GC-RoleGear_PerPlayer"));
+			FindButton("confirm").SetLabel(WidgetManager.Translate("#GC-RoleGear_SetLimit"));
+			TextWidget.Cast(m_wRoot.FindAnyWidget("AmountRange")).SetText(WidgetManager.Translate("#GC-RoleGear_Range"));
+			m_Slider.SetSliderSettings(0, 100, 1);
+			m_Slider.SetValue(limit);
+			m_Editbox.SetValue(limit.ToString());
+		}
+#endif
 		m_Slider.m_OnChanged.Insert(OnSliderChanged);
 		m_OnTextChange.Insert(OnAmountChanged);
 		m_OnCloseStart.Insert(OnClosing);
@@ -64,9 +81,20 @@ class GC_GearQuantityDialog : SCR_EditboxDialogUi
 			return;
 		int amount;
 		bool valid = ParseAmount(text, amount);
+#ifdef WORKBENCH
+		if (m_Editor)
+			valid = (valid && amount <= 100) || text == "0";
+#endif
 		FindButton("confirm").SetEnabled(valid);
 		if (!valid)
 		{
+#ifdef WORKBENCH
+			if (m_Editor)
+			{
+				SetWarningMessage("#GC-RoleGear_Range");
+				return;
+			}
+#endif
 			SetWarningMessage("#GC-Gear_InvalidAmount");
 			return;
 		}
@@ -96,6 +124,18 @@ class GC_GearQuantityDialog : SCR_EditboxDialogUi
 			return;
 		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
 		int amount;
+#ifdef WORKBENCH
+		if (m_Editor)
+		{
+			string value = m_Editbox.GetValue();
+			if ((ParseAmount(value, amount) || value == "0") && m_Editor.SetLimit(m_sPrefab, amount))
+			{
+				m_bLimitChanged = true;
+				Close();
+			}
+			return;
+		}
+#endif
 		if (!controller || !ParseAmount(m_Editbox.GetValue(), amount))
 			return;
 		if (!GC_GearSession.IsAdmin(controller.GetControlledEntity()) || m_iRevision != GC_GearSession.GetRevision()
@@ -115,6 +155,10 @@ class GC_GearQuantityDialog : SCR_EditboxDialogUi
 	//------------------------------------------------------------------------------------------------
 	override void OnMenuUpdate(float tDelta)
 	{
+#ifdef WORKBENCH
+		if (m_Editor && GC_RoleGearEditor.Available())
+			return;
+#endif
 		PlayerController controller = GetGame().GetPlayerController();
 		if (!m_bIsClosing && (!controller || !GC_GearSession.IsAdmin(controller.GetControlledEntity()) || m_iRevision != GC_GearSession.GetRevision()))
 			Close();
