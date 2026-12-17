@@ -56,6 +56,7 @@ modded class SCR_InventoryMenuUI
 	protected SCR_InventorySlotUI m_GCExistingGestureSlot;
 	protected bool m_bGCShortcutBound;
 	protected bool m_bGCDragged;
+	protected bool m_bGCCatalogueInspecting;
 	protected SCR_InputButtonComponent m_GCFilesButton;
 	protected SCR_InputButtonComponent m_GCDeleteButton;
 	protected BaseInventoryStorageComponent m_GCShownGearCrate;
@@ -246,6 +247,7 @@ modded class SCR_InventoryMenuUI
 			GetGame().GetInputManager().AddActionListener("GC_CatalogueInspect", EActionTrigger.DOWN, GC_ActionCatalogueInspect);
 			m_bGCShortcutBound = true;
 		}
+		GC_SyncCatalogueInspection();
 		m_GCCataloguePanel.Tick(tDelta);
 		GC_UpdateGearCrateView(tDelta);
 		GC_UpdateDeleteButton();
@@ -316,6 +318,7 @@ modded class SCR_InventoryMenuUI
 			GetGame().GetInputManager().RemoveActionListener("GC_CatalogueInspect", EActionTrigger.DOWN, GC_ActionCatalogueInspect);
 		}
 		m_bGCShortcutBound = false;
+		m_bGCCatalogueInspecting = false;
 		if (m_GCCataloguePanel)
 			m_GCCataloguePanel.Detach();
 		m_GCCataloguePanel = null;
@@ -819,23 +822,51 @@ modded class SCR_InventoryMenuUI
 		IEntity item = slot.GetInventoryItemComponent().GetOwner();
 		if (!item.FindComponent(WeaponAttachmentsStorageComponent) || !m_InventoryManager.Contains(item))
 			return;
-		GC_FilterCatalogueSlot(slot);
 		if (m_pInspectedSlot == slot)
 			InspectItem(null);
 		else
+		{
 			InspectItem(slot);
+			if (m_pInspectedSlot == slot)
+				GC_FilterCatalogueSlot(slot);
+		}
+		GC_SyncCatalogueInspection();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	// Escape and native inventory refreshes can close inspection without our middle-click action.
+	protected void GC_SyncCatalogueInspection()
+	{
+		if (m_bGCCatalogueInspecting && !m_pInspectedSlot)
+		{
+			GC_CancelCatalogueDrag();
+			m_bGCDragged = false;
+			if (m_GCCataloguePanel.HasWeaponContext())
+				m_GCCataloguePanel.SetSlot(string.Empty);
+		}
+		m_bGCCatalogueInspecting = m_pInspectedSlot != null;
 	}
 
 	//------------------------------------------------------------------------------------------------
 	void GC_SelectInspectionSlot(SCR_InventorySlotGearInspectionUI slot)
 	{
-		if (!m_GCCataloguePanel || !GC_GearSession.IsActive(m_Player) || !slot)
+		if (!m_GCCataloguePanel || !GC_GearSession.IsActive(m_Player) || !slot || !m_pInspectedSlot)
 			return;
 		SCR_InventoryStorageBaseUI storageUI = slot.GetStorageUI();
+		if (!storageUI || storageUI != m_pGearInspectionPointUI)
+			return;
 		BaseInventoryStorageComponent storage = storageUI.GetCurrentNavigationStorage();
 		int id = storageUI.GetSlotId(slot);
-		if (storage && id >= 0 && id < storage.GetSlotsCount())
-			m_GCCataloguePanel.SetInspectionSlot(storage.GetSlot(id), slot.m_tAttachmentType);
+		if (!storage || id < 0 || id >= storage.GetSlotsCount())
+			return;
+		InventoryStorageSlot target = storage.GetSlot(id);
+		// Modded mounts can lack a native spin-box label and therefore a UI type.
+		typename type = slot.m_tAttachmentType;
+		AttachmentSlotComponent mount = AttachmentSlotComponent.Cast(target.GetParentContainer());
+		if (mount && mount.GetAttachmentSlotType())
+			type = mount.GetAttachmentSlotType().Type();
+		if (type)
+			m_GCCataloguePanel.SetInspectionSlot(target, type);
 	}
 
 	//------------------------------------------------------------------------------------------------

@@ -393,7 +393,7 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 	{
 		if (m_bVehicleView)
 			return;
-		bool wasWeapon = m_WeaponStorage != null;
+		bool wasWeapon = m_WeaponStorage != null || m_Query.m_bWeaponItems;
 		m_WeaponStorage = null;
 		m_WeaponEntity = null;
 		m_InspectionSlot = null;
