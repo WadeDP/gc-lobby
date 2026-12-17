@@ -6,6 +6,9 @@ class GC_CaptureProgress
 	bool m_bPresent;
 	bool m_bLeftEnd;
 	protected GC_AreaCaptureOptions m_Options;
+	protected GC_ControlTeams m_Teams;
+	protected bool m_bContested;
+	protected bool m_bDefendersLead;
 	protected GC_MissionAreaGeometry m_Area;
 	string m_sTitle;
 	string m_sFaction;
@@ -20,6 +23,7 @@ class GC_CaptureProgress
 	{
 		m_Area = area;
 		m_Options = check.m_Capture;
+		m_Teams = check.m_ControlTeams;
 		m_bReverse = (check.m_bLocalFactionShare && check.m_bShareAtMost) || check.m_bAreaProportionAtMost;
 		m_sTitle = check.m_sAreaName;
 		GC_CaptureMessages messages = m_Options.m_Messages;
@@ -63,8 +67,10 @@ class GC_CaptureProgress
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void Update(GC_AreaCaptureState capture, float previous, int status, bool tied, float now, bool occupied, bool waiting)
+	void Update(GC_AreaCaptureState capture, float previous, int status, bool tied, float now, GC_MissionAreaObservation observation, bool waiting)
 	{
+		bool occupied = observation.IsOccupied();
+		m_bContested = tied && occupied;
 		if (waiting)
 		{
 			Hide();
@@ -81,6 +87,7 @@ class GC_CaptureProgress
 		// A completed change or a return to the starting point lingers briefly.
 		if (status == 0 || status == 3 || (progress == 0 && (previous > 0 || status == 2 || status == 5)))
 		{
+			m_bDefendersLead = observation.DefendersLead();
 			m_fUntil = now + 3;
 			m_iDirection = 0;
 			m_sStatus = "NEUTRAL";
@@ -102,6 +109,7 @@ class GC_CaptureProgress
 		}
 		if (progress != previous || status == 1 || status == 4)
 		{
+			m_bDefendersLead = observation.DefendersLead();
 			m_iDirection = 1;
 			m_sStatus = "CAPTURING";
 			if (controlled)
@@ -133,8 +141,28 @@ class GC_CaptureProgress
 	}
 
 	//------------------------------------------------------------------------------------------------
-	bool CanSee(IEntity character)
+	string StatusFor(string viewer)
 	{
+		if (m_sStatus == "PAUSED" && m_bContested)
+			return "CONTESTED";
+		if (!m_Teams || !m_Teams.m_aDefenders.Contains(viewer))
+			return m_sStatus;
+		if (m_sStatus == "CAPTURING")
+			return "UNDER ATTACK";
+		if (m_bDefendersLead && m_sStatus == "NEUTRALIZING")
+			return "DEFENDING";
+		if (m_bDefendersLead && m_sStatus == "NEUTRAL")
+			return "SECURED";
+		return m_sStatus;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool CanSee(IEntity character, string viewer)
+	{
+		if (m_Options.m_bShowProgress == GC_ECaptureAudience.PARTICIPANTS)
+			return m_Teams && m_Teams.m_aParticipants.Contains(viewer);
+		if (m_Options.m_bShowProgress == GC_ECaptureAudience.SELECTED)
+			return m_Teams && m_Teams.m_aViewers.Contains(viewer);
 		if (m_Options.m_bShowProgress == GC_ECaptureAudience.EVERYONE)
 			return true;
 		return m_Options.m_bShowProgress == GC_ECaptureAudience.INSIDE && character && m_Area

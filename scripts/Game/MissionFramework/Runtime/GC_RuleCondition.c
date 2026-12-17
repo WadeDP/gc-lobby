@@ -81,6 +81,7 @@ class GC_RuleCondition
 	bool m_bLocalFactionShare;
 	bool m_bShareWholeMission;
 	bool m_bAreaMajority;
+	ref GC_ControlTeams m_ControlTeams;
 	bool m_bTugOfWar;
 	bool m_bShareAtMost;
 	ref array<string> m_aIgnoredFactions;

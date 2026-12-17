@@ -8,6 +8,8 @@ class GC_ControlObjective
 	protected string m_sFront;
 	protected bool m_bMultiple;
 	protected string m_sLeftEnd;
+	protected bool m_bDefendersLead;
+	protected bool m_bLocked;
 
 	//------------------------------------------------------------------------------------------------
 	void Add(GC_RuleCondition check)
@@ -33,10 +35,15 @@ class GC_ControlObjective
 		bool enabled;
 		bool opponents;
 		bool compatible = true;
+		bool sameRules = true;
 		map<string, float> durations = new map<string, float>();
 		foreach (GC_RuleCondition check : m_aChecks)
 		{
 			string key = check.m_aAreaFactions[0];
+			if (first.m_ControlTeams != check.m_ControlTeams && (!first.m_ControlTeams || !first.m_ControlTeams.Matches(check.m_ControlTeams)))
+				sameRules = false;
+			if (check.m_ControlTeams && (check.m_bTugOfWar != first.m_bTugOfWar || check.m_Capture.m_bStopAfterFirstChange != first.m_Capture.m_bStopAfterFirstChange))
+				sameRules = false;
 			enabled = enabled || check.m_bTugOfWar;
 			opponents = opponents || key != first.m_aAreaFactions[0];
 			if (check.m_iAreaWho != first.m_iAreaWho || !GC_MissionAreaObservation.SameKeys(first.m_aIgnoredFactions, check.m_aIgnoredFactions)
@@ -46,9 +53,9 @@ class GC_ControlObjective
 		}
 		m_bMultiple = durations.Count() > 2;
 		m_bShared = enabled && opponents;
-		m_bValid = !m_bShared || compatible;
+		m_bValid = sameRules && (compatible || (!m_bShared && !first.m_ControlTeams));
 		if (!m_bValid)
-			PrintFormat("GC | Tug of War | %1 requires matching population filters and one duration per faction.", first.m_sAreaName, level: LogLevel.ERROR);
+			PrintFormat("GC | Area Control | %1 requires matching roles, mode, lock, population filters and one duration per faction.", first.m_sAreaName, level: LogLevel.ERROR);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -66,14 +73,22 @@ class GC_ControlObjective
 	//------------------------------------------------------------------------------------------------
 	void Prepare(map<GC_RuleCondition, ref GC_MissionAreaObservation> observations, map<GC_RuleCondition, ref GC_AreaCaptureState> captures)
 	{
-		if ((!m_bShared && !m_bMultiple) || !m_bValid)
+		if ((!m_bShared && !m_bMultiple && !m_aChecks[0].m_ControlTeams) || !m_bValid)
 			return;
+		m_bDefendersLead = observations.Get(m_aChecks[0]).DefendersLead();
+		m_bLocked = false;
 		float strongest;
 		m_sFront = "";
 		m_sMajority = "";
 		foreach (GC_RuleCondition check : m_aChecks)
 		{
 			GC_AreaCaptureState state = captures.Get(check);
+			if (check.m_Capture.m_bStopAfterFirstChange && state.IsCaptured())
+			{
+				m_bLocked = true;
+				m_sFront = check.m_aAreaFactions[0];
+				return;
+			}
 			if (observations.Get(check).PassesCondition(check))
 				m_sMajority = check.m_aAreaFactions[0];
 			// Instant control also clears instantly, allowing takeover in the same sample.
@@ -103,12 +118,12 @@ class GC_ControlObjective
 	//------------------------------------------------------------------------------------------------
 	bool IsContested()
 	{
-		return m_sMajority.IsEmpty();
+		return !m_bLocked && !m_bDefendersLead && m_sMajority.IsEmpty();
 	}
 
 	//------------------------------------------------------------------------------------------------
 	bool MustWait(GC_RuleCondition check)
 	{
-		return !m_sFront.IsEmpty() && check.m_aAreaFactions[0] != m_sFront;
+		return (m_bLocked || m_bShared) && !m_sFront.IsEmpty() && check.m_aAreaFactions[0] != m_sFront;
 	}
 }

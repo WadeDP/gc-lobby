@@ -50,7 +50,7 @@ class GC_CaptureCard
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void Append(GC_CaptureSnapshot snapshot, float now)
+	void Append(GC_CaptureSnapshot snapshot, float now, string viewer)
 	{
 		string title = m_Primary.m_sTitle;
 		string leftKey;
@@ -81,7 +81,7 @@ class GC_CaptureCard
 		snapshot.m_aTitles.Insert(title);
 		snapshot.m_aLeftKeys.Insert(leftKey);
 		snapshot.m_aRightKeys.Insert(rightKey);
-		snapshot.m_aStates.Insert(m_Primary.m_sStatus);
+		snapshot.m_aStates.Insert(m_Primary.StatusFor(viewer));
 		snapshot.m_aBars.Insert(Vector(left, right, direction));
 	}
 }
@@ -99,10 +99,14 @@ class GC_CaptureSnapshot
 	//------------------------------------------------------------------------------------------------
 	void GC_CaptureSnapshot(map<GC_RuleCondition, ref GC_CaptureProgress> rows, set<string> activeAreas, IEntity character, float now)
 	{
+		string viewer;
+		SCR_ChimeraCharacter player = SCR_ChimeraCharacter.Cast(character);
+		if (player)
+			viewer = player.GetFactionKey();
 		map<string, ref GC_CaptureCard> cards = new map<string, ref GC_CaptureCard>();
 		foreach (GC_RuleCondition check, GC_CaptureProgress row : rows)
 		{
-			if (!activeAreas.Contains(check.m_sAreaName) || !row.CanSee(character))
+			if (!activeAreas.Contains(check.m_sAreaName) || !row.CanSee(character, viewer))
 				continue;
 			GC_CaptureCard card;
 			if (!cards.Find(check.m_sAreaName, card))
@@ -126,7 +130,7 @@ class GC_CaptureSnapshot
 			start = (page * GC_CaptureProgress.MAX_ROWS) % active.Count();
 		}
 		for (int i; i < GC_CaptureProgress.MAX_ROWS && i < active.Count(); i++)
-			active[(start + i) % active.Count()].Append(this, now);
+			active[(start + i) % active.Count()].Append(this, now, viewer);
 	}
 
 	//------------------------------------------------------------------------------------------------

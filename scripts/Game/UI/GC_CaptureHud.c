@@ -80,7 +80,7 @@ modded class GC_LobbyPlayerController
 		TextWidget objective = TextWidget.Cast(card.FindAnyWidget("Objective"));
 		bool sameObjective = objective.GetText() == title;
 		objective.SetText(title);
-		bool paused = state == "PAUSED";
+		bool paused = state == "PAUSED" || state == "CONTESTED";
 		if (paused && dual)
 			state = "CONTESTED";
 		TextWidget.Cast(card.FindAnyWidget("Status")).SetText(state);

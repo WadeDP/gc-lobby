@@ -199,7 +199,8 @@ def shared_factions(indices, packages, project_ids, dependencies, inputs):
 
 
 FACTION_ARRAYS = {"m_aFactionKeys", "m_aVisibleFactionKeys", "m_factionKeys", "m_aJipFactions",
-                  "m_aWinningFactions", "m_aIgnoredFactions", "m_aFactions"}
+                  "m_aWinningFactions", "m_aIgnoredFactions", "m_aFactions",
+                  "m_aCaptureFactions", "m_aContestOnlyFactions", "m_aProgressFactions"}
 
 
 def faction_usage(values):

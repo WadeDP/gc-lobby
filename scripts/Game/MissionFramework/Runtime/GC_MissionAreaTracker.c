@@ -150,6 +150,7 @@ class GC_MissionAreaObservation
 	protected int m_iInside;
 	protected int m_iTotal;
 	protected int m_iLocalTotal;
+	protected int m_iDefendersInside;
 	protected int m_iSelectedTotal;
 	protected bool m_bSampled;
 
@@ -157,6 +158,9 @@ class GC_MissionAreaObservation
 	bool Matches(GC_RuleCondition other)
 	{
 		if (m_Definition.m_bLocalFactionShare != other.m_bLocalFactionShare)
+			return false;
+		if (m_Definition.m_ControlTeams != other.m_ControlTeams
+			&& (!m_Definition.m_ControlTeams || !m_Definition.m_ControlTeams.Matches(other.m_ControlTeams)))
 			return false;
 		if (m_Definition.m_bLocalFactionShare && (m_Definition.m_bShareWholeMission != other.m_bShareWholeMission
 			|| !SameKeys(m_Definition.m_aIgnoredFactions, other.m_aIgnoredFactions)))
@@ -222,6 +226,7 @@ class GC_MissionAreaObservation
 		int total;
 		int inside;
 		int localTotal;
+		int defendersInside;
 		int selectedTotal;
 		if (m_Definition.m_iAreaTargets == 0)
 		{
@@ -259,13 +264,20 @@ class GC_MissionAreaObservation
 				array<string> factions = m_Definition.m_aAreaFactions;
 				if (m_Definition.m_bLocalFactionShare)
 				{
+					GC_ControlTeams teams = m_Definition.m_ControlTeams;
+					if (teams && !teams.m_aParticipants.Contains(character.m_sFaction))
+						continue;
 					if ((!m_Definition.m_bShareWholeMission && character.m_sFaction.IsEmpty())
 						|| (m_Definition.m_aIgnoredFactions && m_Definition.m_aIgnoredFactions.Contains(character.m_sFaction)))
 						continue;
 					bool local = m_Area.ContainsEntity(character.m_Entity, character.m_vPosition);
 					total++;
 					if (local)
+					{
 						localTotal++;
+						if (teams && teams.m_aDefenders.Contains(character.m_sFaction))
+							defendersInside++;
+					}
 					if (factions.Contains(character.m_sFaction))
 					{
 						selectedTotal++;
@@ -281,12 +293,14 @@ class GC_MissionAreaObservation
 					inside++;
 			}
 		}
-		m_bChanged = !m_bSampled || available != m_bAvailable || inside != m_iInside || total != m_iTotal || localTotal != m_iLocalTotal || selectedTotal != m_iSelectedTotal;
+		m_bChanged = !m_bSampled || available != m_bAvailable || inside != m_iInside || total != m_iTotal
+			|| localTotal != m_iLocalTotal || selectedTotal != m_iSelectedTotal || defendersInside != m_iDefendersInside;
 		m_bSampled = true;
 		m_bAvailable = available;
 		m_iInside = inside;
 		m_iTotal = total;
 		m_iLocalTotal = localTotal;
+		m_iDefendersInside = defendersInside;
 		m_iSelectedTotal = selectedTotal;
 	}
 
@@ -349,6 +363,12 @@ class GC_MissionAreaObservation
 	bool HasSelectedInside()
 	{
 		return m_iInside > 0;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool DefendersLead()
+	{
+		return m_iDefendersInside > m_iLocalTotal - m_iDefendersInside;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -643,7 +663,7 @@ class GC_MissionAreaTracker
 					float previous = capture.GetProgress();
 					bool tied = check.m_bAreaMajority && observation.IsTied();
 					bool waiting;
-					if (objective && objective.IsShared())
+					if (objective && (objective.IsShared() || check.m_ControlTeams))
 					{
 						tied = objective.IsContested();
 						waiting = objective.MustWait(check);
@@ -655,7 +675,7 @@ class GC_MissionAreaTracker
 					if (row)
 					{
 						row.m_bLeftEnd = objective && objective.UsesLeftEnd(check);
-						row.Update(capture, previous, status, tied, m_fSampleTime, observation.IsOccupied(), waiting);
+						row.Update(capture, previous, status, tied, m_fSampleTime, observation, waiting);
 						if (check.m_bAreaMajority)
 							row.m_bPresent = observation.HasSelectedInside();
 						else

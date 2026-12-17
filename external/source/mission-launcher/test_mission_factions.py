@@ -8,7 +8,7 @@ from pathlib import Path
 
 from build_mission_package import build
 from bulk_mission_metadata import run
-from mission_factions import EDITOR_FACTIONS, FactionSelection
+from mission_factions import EDITOR_FACTIONS, FactionSelection, faction_usage
 from mission_launch import tokens
 from test_build_mission_package import addon
 
@@ -27,6 +27,13 @@ def flat_archive(path, files):
 
 
 class MissionFactionTests(unittest.TestCase):
+    def test_control_participants_and_observers(self):
+        scene = ('GC_AreaControlCondition { m_aCaptureFactions { "US" "FIA" } '
+                 'm_aContestOnlyFactions + { "USSR" } m_aProgressFactions { "CIV" } }')
+        self.assertEqual(list(faction_usage(tokens(scene))), [
+            ("US", "m_aCaptureFactions"), ("FIA", "m_aCaptureFactions"),
+            ("USSR", "m_aContestOnlyFactions"), ("CIV", "m_aProgressFactions")])
+
     def test_packed_roster_and_inherited_identity(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

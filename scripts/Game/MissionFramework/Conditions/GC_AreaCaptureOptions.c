@@ -2,7 +2,9 @@ enum GC_ECaptureAudience
 {
 	NONE,
 	INSIDE,
-	EVERYONE
+	EVERYONE,
+	PARTICIPANTS,
+	SELECTED
 }
 
 [BaseContainerProps(), BaseContainerCustomStringTitleField("Capture")]
