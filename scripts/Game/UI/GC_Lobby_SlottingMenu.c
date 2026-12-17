@@ -29,6 +29,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	protected bool m_bWasManipulatingPreview;
 	protected ref GC_LobbyMenuChat m_MenuChat;
 	protected GC_LobbyPlayerController m_VoiceController;
+	protected GC_AllSlotLocksComponent m_SlotToolbar;
 	protected RichTextWidget m_wVoiceBindings;
 	protected int m_iBriefingSlotOnOpen = -1;
 	protected bool m_bJoinSelection;
@@ -70,6 +71,8 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 			m_VoiceController.m_OnGC_FirstVisit.Remove(RefreshGuide);
 		}
 		m_VoiceController = controller;
+		if (m_SlotToolbar)
+			m_SlotToolbar.BindLocalController(controller);
 		if (!controller)
 			return;
 
@@ -127,6 +130,9 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 
 
         m_wRoot = GetRootWidget();
+		Widget body = m_wRoot.FindAnyWidget("Body");
+		if (body)
+			m_SlotToolbar = GC_AllSlotLocksComponent.Cast(body.FindHandler(GC_AllSlotLocksComponent));
 		Widget hints = m_wRoot.FindAnyWidget("VoiceHints");
 		if (hints)
 			m_wVoiceBindings = RichTextWidget.Cast(hints.FindAnyWidget("Bindings"));
@@ -460,7 +466,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
     override void OnMenuUpdate(float tDelta)
     {
         super.OnMenuUpdate(tDelta);
-		if (!m_VoiceController && m_LobbyManager && m_LobbyManager == GC_LobbyManager.GetManager())
+		if (m_VoiceController != GetGame().GetPlayerController() && m_LobbyManager && m_LobbyManager == GC_LobbyManager.GetManager())
 			BindLocalController(GC_LobbyPlayerController.Cast(GetGame().GetPlayerController()));
 		if (m_bTrackingGuide)
 			TrackGuide(tDelta);
@@ -536,6 +542,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 			m_GuideSkip.m_OnClicked.Remove(SkipRosterGuide);
 		m_GuideSkip = null;
 		BindLocalController(null);
+		m_SlotToolbar = null;
 		m_bTrackingGuide = false;
 		m_wFirstVisitGuide = null;
 		m_wGuideShade = null;

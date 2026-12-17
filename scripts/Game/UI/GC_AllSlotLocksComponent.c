@@ -26,7 +26,6 @@ class GC_AllSlotLocksComponent : SCR_ScriptedWidgetComponent
 		if (SCR_Global.IsEditMode())
 			return;
 		m_Manager = GC_LobbyManager.GetManager();
-		m_Controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
 		m_Button = SCR_ButtonTextComponent.GetButtonText("AllSlotLocksButton", w);
 		m_wAdminControls = w.FindAnyWidget("SlotAdminControls");
 		m_Icon = ImageWidget.Cast(w.FindAnyWidget("AllSlotLocksImage"));
@@ -50,12 +49,29 @@ class GC_AllSlotLocksComponent : SCR_ScriptedWidgetComponent
 			m_Manager.m_OnPlayerAffiliationChanged.Insert(OnRegistryChanged);
 			m_Manager.m_OnLobbyPhaseChanged.Insert(OnPhaseChanged);
 		}
+		Refresh();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	// The roster can open before the local controller arrives on reconnect.
+	void BindLocalController(GC_LobbyPlayerController controller)
+	{
+		if (controller && controller == m_Controller)
+			return;
 		if (m_Controller)
 		{
-			m_Controller.m_OnAdminGroupLockResult.Insert(OnResult);
-			m_Controller.m_OnAdminFactionRulesResult.Insert(OnResult);
-			m_Controller.m_OnFactionReadinessResult.Insert(OnReadyResult);
+			m_Controller.m_OnAdminGroupLockResult.Remove(OnResult);
+			m_Controller.m_OnAdminFactionRulesResult.Remove(OnResult);
+			m_Controller.m_OnFactionReadinessResult.Remove(OnReadyResult);
 		}
+		m_Controller = controller;
+		m_iPending = -1;
+		if (!controller)
+			return;
+		m_Status.SetText("");
+		controller.m_OnAdminGroupLockResult.Insert(OnResult);
+		controller.m_OnAdminFactionRulesResult.Insert(OnResult);
+		controller.m_OnFactionReadinessResult.Insert(OnReadyResult);
 		Refresh();
 	}
 
@@ -63,7 +79,7 @@ class GC_AllSlotLocksComponent : SCR_ScriptedWidgetComponent
 	protected bool HasAccess()
 	{
 		return m_Manager && m_Manager == GC_LobbyManager.GetManager() && m_Controller
-			&& SCR_Global.IsAdmin(m_Controller.GetPlayerId());
+			&& m_Controller == GetGame().GetPlayerController() && GC_AdminSession.HasAccess(m_Controller);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -96,7 +112,7 @@ class GC_AllSlotLocksComponent : SCR_ScriptedWidgetComponent
 	protected void OnReadyClicked(SCR_ButtonBaseComponent button)
 	{
 		if (!m_Manager || m_Manager != GC_LobbyManager.GetManager() || !m_Controller || m_sCommandKey.IsEmpty()
-			|| m_Manager.GetLobbyPhase() != SCR_EGameModeState.SLOTTING
+			|| m_Controller != GetGame().GetPlayerController() || m_Manager.GetLobbyPhase() != SCR_EGameModeState.SLOTTING
 			|| m_Manager.GetFactionCommanderPlayerId(m_sCommandKey) != m_Controller.GetPlayerId())
 			return;
 
@@ -229,12 +245,7 @@ class GC_AllSlotLocksComponent : SCR_ScriptedWidgetComponent
 			m_RatioButton.m_OnClicked.Remove(OnClicked);
 		if (m_ReadyButton)
 			m_ReadyButton.m_OnClicked.Remove(OnReadyClicked);
-		if (m_Controller)
-		{
-			m_Controller.m_OnAdminGroupLockResult.Remove(OnResult);
-			m_Controller.m_OnAdminFactionRulesResult.Remove(OnResult);
-			m_Controller.m_OnFactionReadinessResult.Remove(OnReadyResult);
-		}
+		BindLocalController(null);
 		if (m_Manager)
 		{
 			m_Manager.m_OnSlotPresentationChanged.Remove(OnSlotChanged);
