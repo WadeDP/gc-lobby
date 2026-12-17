@@ -83,6 +83,10 @@ class GC_ItemCatalogue
 	protected ref array<ResourceName> m_aFailedResources = {};
 	protected static const int INDEX_BATCH_SIZE = 4096;
 	protected static const float INDEX_BUDGET_MS = 2;
+	protected float m_fBudgetMS = INDEX_BUDGET_MS;
+	protected float m_fPreviousSliceMS;
+	protected int m_iIndexFrame = -1;
+	protected int m_iSkipped;
 	protected static int s_iAuthoredRevision;
 	protected int m_iAuthoredRevision;
 	protected ref GC_ItemCatalogueQuery m_CachedQuery;
@@ -153,6 +157,25 @@ class GC_ItemCatalogue
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! Admin inventory and the role editor can request this same index in one frame.
+	void TickFrame(float timeSlice)
+	{
+		if (IsFinished() && !HasAuthoredChanges())
+			return;
+		int frame = GetGame().GetWorld().GetFrameNumber();
+		if (frame == m_iIndexFrame)
+			return;
+		m_iIndexFrame = frame;
+
+		// Aim for a 60 Hz frame when possible. Keep making progress on slow clients.
+		float otherMS = Math.Max(0, timeSlice * 1000 - m_fPreviousSliceMS);
+		m_fBudgetMS = Math.Clamp(16.67 - otherMS, 8, 11);
+		float started = System.GetTickCount();
+		Tick();
+		m_fPreviousSliceMS = Math.Min(m_fBudgetMS, System.GetTickCount() - started);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void Tick()
 	{
 #ifdef WORKBENCH
@@ -180,12 +203,17 @@ class GC_ItemCatalogue
 			}
 			else if (m_iProcessed < m_aPending.Count())
 			{
-				ReadEntry(m_aPending[m_iProcessed], m_aSources[m_iProcessed]);
+				ResourceName prefab = m_aPending[m_iProcessed];
+				string source = m_aSources[m_iProcessed];
+				if (!m_bRestricted && IsNonGearPrefab(prefab, source))
+					m_iSkipped++;
+				else
+					ReadEntry(prefab, source);
 				m_iProcessed++;
 			}
 			// Native discovery and Resource.Load cannot be interrupted. Check after
 			// either operation, including empty addons, without an extra idle frame.
-			if (System.GetTickCount() - started >= INDEX_BUDGET_MS)
+			if (System.GetTickCount() - started >= m_fBudgetMS)
 				break;
 		}
 		m_fMaxTickMS = Math.Max(m_fMaxTickMS, System.GetTickCount() - started);
@@ -193,9 +221,29 @@ class GC_ItemCatalogue
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! Filter inside the timed work loop. Resource.Load on actors and groups also
+	//! resolves their entire loadouts, including optional mod dependencies.
+	protected bool IsNonGearPrefab(ResourceName prefab, string source)
+	{
+		bool stock = source == "ArmaReforger";
+		if (!stock && !source.StartsWith("GlobalConflicts"))
+			return false;
+
+		string path = prefab.GetPath();
+		if (stock && (path.StartsWith("Prefabs/Structures/") || path.StartsWith("Prefabs/Vegetation/")
+			|| path.StartsWith("Prefabs/World/") || path.StartsWith("Prefabs/Compositions/") || path.StartsWith("PrefabLibrary/")))
+			return true;
+
+		// Character loadouts can have sibling weapon variants in any world.
+		if (path.Contains("/Weapons/") || path.Contains("/Items/") || path.Contains("/Vehicles/"))
+			return false;
+		return path.Contains("/Groups/") || FilePath.StripPath(path).StartsWith("Character_");
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void OnResource(ResourceName resourceName, string exactPath)
 	{
-		if (m_mSeen.Contains(resourceName))
+		if (resourceName.IsEmpty() || m_mSeen.Contains(resourceName))
 			return;
 		m_mSeen.Insert(resourceName, true);
 		m_aPending.Insert(resourceName);
@@ -255,15 +303,24 @@ class GC_ItemCatalogue
 			return;
 		}
 		IEntitySource entity = SCR_BaseContainerTools.FindEntitySource(resource);
-		if (entity && m_bStarted)
+		if (!entity)
 		{
-			typename rootType = entity.GetClassName().ToType();
-			if (rootType && rootType.IsInherited(Vehicle))
+			m_iExcluded++;
+			return;
+		}
+		typename rootType = entity.GetClassName().ToType();
+		// Actors and vehicles can own storage but are never portable. Avoid
+		// traversing all their inventory components and attachment hierarchies.
+		if (rootType && (rootType.IsInherited(ChimeraCharacter) || rootType.IsInherited(Vehicle)))
+		{
+			if (m_bStarted && rootType.IsInherited(Vehicle))
 			{
 				GC_VehicleCatalogueEntry vehicle = GC_VehicleCatalogueEntry.Read(prefab, resource, entity);
 				if (vehicle)
 					GetVehicles().m_aItems.Insert(vehicle);
 			}
+			m_iExcluded++;
+			return;
 		}
 		IEntityComponentSource inventory = SCR_ComponentHelper.GetInventoryItemComponentSource(entity);
 		if (!inventory)
@@ -328,11 +385,11 @@ class GC_ItemCatalogue
 		SCR_ItemAttributeCollection attributes = SCR_ComponentHelper.GetInventoryItemInfo(inventory);
 		if (attributes)
 		{
-			// Match native inventory drag visibility, excluding actors/vehicles that merely own storage.
-			typename entityType = entity.GetClassName().ToType();
+			// Match native inventory drag visibility.
 			BaseContainer attributeSource = inventory.GetObject("Attributes");
 			bool visible = true;
-			attributeSource.Get("m_bVisible", visible);
+			if (attributeSource)
+				attributeSource.Get("m_bVisible", visible);
 			bool enabled = true;
 			inventory.Get("Enabled", enabled);
 			// Storage interfaces also have display/drag attributes. Carryable gear
@@ -346,8 +403,6 @@ class GC_ItemCatalogue
 			string modelPath = model;
 			modelPath.ToLower();
 			if (model.IsEmpty() || modelPath.EndsWith("common/models/default.xob"))
-				entry.m_bPortable = false;
-			if (entityType && (entityType.IsInherited(ChimeraCharacter) || entityType.IsInherited(Vehicle)))
 				entry.m_bPortable = false;
 			UIInfo info = attributes.GetUIInfo();
 			if (info && !info.GetName().IsEmpty())
@@ -498,7 +553,7 @@ class GC_ItemCatalogue
 	//------------------------------------------------------------------------------------------------
 	string Metrics()
 	{
-		return Status() + string.Format(" | batch=%1 budgetMS=%2 maxIndexTickMS=%3 elapsedMS=%4", INDEX_BATCH_SIZE, INDEX_BUDGET_MS, m_fMaxTickMS, m_fElapsedMS);
+		return Status() + string.Format(" | batch=%1 budgetMS=%2 maxIndexTickMS=%3 elapsedMS=%4 skipped=%5", INDEX_BATCH_SIZE, m_fBudgetMS, m_fMaxTickMS, m_fElapsedMS, m_iSkipped);
 	}
 
 	//------------------------------------------------------------------------------------------------

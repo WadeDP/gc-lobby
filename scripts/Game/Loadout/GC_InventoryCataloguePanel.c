@@ -288,8 +288,14 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 			return;
 		GC_ItemCatalogue catalogue = m_Catalogue;
 		if (!m_RoleGear && !m_bListOnly)
+		{
 			catalogue = mode.GetGearCatalogue();
-		catalogue.Tick();
+			if (!catalogue)
+				return;
+			catalogue.TickFrame(timeSlice);
+		}
+		else
+			catalogue.Tick();
 		if (catalogue != m_Catalogue)
 		{
 			// A successful authored save invalidates metadata as well as previews.
