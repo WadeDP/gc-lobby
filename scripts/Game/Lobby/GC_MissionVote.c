@@ -206,13 +206,17 @@ class GC_MissionVote
 			id.ToLower();
 			if (m_CandidateIds.Contains(id))
 				continue;
+			string mode = GetMissionType(json);
+			if (IsExcludedFromVoting(mode))
+				continue;
+
 			string clean = GC_MissionClientPayload.Mission(json, "vote");
 			if (clean.IsEmpty() || clean.Length() > 3800)
 				continue;
 
 			GC_VoteCandidate candidate = new GC_VoteCandidate();
 			candidate.m_sRow = clean;
-			candidate.m_sMode = GetMissionType(json);
+			candidate.m_sMode = mode;
 			json.ReadValue("minPlayers", candidate.m_iMinimum);
 			json.ReadValue("maxPlayers", candidate.m_iCapacity);
 			m_CandidateIds.Insert(id);
@@ -326,6 +330,13 @@ class GC_MissionVote
 	}
 
 	//------------------------------------------------------------------------------------------------
+	protected static bool IsExcludedFromVoting(string mode)
+	{
+		return mode == "BROKEN" || mode == "LOL" || mode == "LOL - NON-SERIOUS MISSION"
+			|| mode == "LULL" || mode == "TRNG" || mode == "TRAINING";
+	}
+
+	//------------------------------------------------------------------------------------------------
 	static string GetMissionType(JsonLoadContext json)
 	{
 		string mode, name, tags;
@@ -342,13 +353,19 @@ class GC_MissionVote
 		int space = name.IndexOf(" ");
 		if (space > 0)
 			labels.Insert(name.Substring(0, space));
+		else if (space == -1)
+			labels.Insert(name);
+
+		string fallback;
 		foreach (string label : labels)
 		{
 			mode = NormalizeMissionType(label);
-			if (mode == "TVT" || mode == "COOP" || mode == "COTVT")
+			if (IsExcludedFromVoting(mode))
 				return mode;
+			if (fallback.IsEmpty() && (mode == "TVT" || mode == "COOP" || mode == "COTVT"))
+				fallback = mode;
 		}
-		return "";
+		return fallback;
 	}
 
 	//------------------------------------------------------------------------------------------------
