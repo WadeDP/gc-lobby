@@ -3,19 +3,22 @@ class GC_CaptureProgress
 {
 	static const int MAX_ROWS = 3;
 	string m_sForce;
-	int m_iSide = 1;
+	bool m_bChallenger;
+	bool m_bLeftEnd;
 	protected GC_AreaCaptureOptions m_Options;
-	protected string m_sTitle;
-	protected string m_sFaction;
+	protected GC_MissionAreaGeometry m_Area;
+	string m_sTitle;
+	string m_sFaction;
 	protected bool m_bReverse;
-	protected float m_fPosition;
+	float m_fPosition;
 	protected float m_fUntil = -1;
-	protected string m_sStatus;
-	protected int m_iDirection;
+	string m_sStatus;
+	int m_iDirection;
 
 	//------------------------------------------------------------------------------------------------
-	void GC_CaptureProgress(GC_RuleCondition check)
+	void GC_CaptureProgress(GC_RuleCondition check, GC_MissionAreaGeometry area)
 	{
+		m_Area = area;
 		m_Options = check.m_Capture;
 		m_bReverse = (check.m_bLocalFactionShare && check.m_bShareAtMost) || check.m_bAreaProportionAtMost;
 		m_sTitle = check.m_sAreaName;
@@ -47,8 +50,6 @@ class GC_CaptureProgress
 				limit--;
 			m_sTitle = m_sTitle.Substring(0, limit) + "...";
 		}
-		if (!m_sForce.IsEmpty())
-			m_sTitle += "   /   " + m_sForce;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -56,11 +57,21 @@ class GC_CaptureProgress
 	{
 		m_fUntil = -1;
 		m_sStatus = "";
+		m_iDirection = 0;
+		m_bChallenger = false;
+		m_fPosition = 0;
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void Update(GC_AreaCaptureState capture, float previous, int status, bool tied, float now)
+	void Update(GC_AreaCaptureState capture, float previous, int status, bool tied, float now, bool advancing, bool occupied, bool waiting)
 	{
+		if (waiting)
+		{
+			Hide();
+			m_bChallenger = advancing;
+			return;
+		}
+		m_bChallenger = false;
 		float progress = capture.GetProgress();
 		bool controlled = capture.IsCaptured() != m_bReverse;
 		m_fPosition = 0;
@@ -81,14 +92,15 @@ class GC_CaptureProgress
 		}
 		if (tied || status == 2 || status == 5)
 		{
-			if (progress == 0)
+			if (progress == 0 && !occupied)
 			{
-				if (m_iDirection != 0)
+				if (m_iDirection != 0 || m_sStatus == "PAUSED")
 					Hide();
 				return;
 			}
 			m_iDirection = 0;
 			m_sStatus = "PAUSED";
+			m_fUntil = now + m_Options.m_iCheckInterval;
 		}
 		if (progress != previous || status == 1 || status == 4)
 		{
@@ -97,12 +109,14 @@ class GC_CaptureProgress
 			if (controlled)
 			{
 				m_iDirection = -1;
-				m_sStatus = "LOSING";
+				m_sStatus = "NEUTRALIZING";
 			}
 			if (progress < previous)
 			{
 				m_iDirection = -m_iDirection;
-				m_sStatus = "RETURNING";
+				m_sStatus = "NEUTRALIZING";
+				if (controlled)
+					m_sStatus = "CAPTURING";
 				if (m_Options.m_iInterruption == 3)
 				{
 					m_iDirection = 0;
@@ -115,11 +129,18 @@ class GC_CaptureProgress
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected bool CanSee(Faction faction)
+	bool IsActive(float now)
 	{
-		GC_CaptureMessages messages = m_Options.m_Messages;
-		return !messages || !messages.m_aFactions || messages.m_aFactions.IsEmpty()
-			|| (faction && messages.m_aFactions.Contains(faction.GetFactionKey()));
+		return m_fUntil > now && !m_sStatus.IsEmpty();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool CanSee(IEntity character)
+	{
+		if (m_Options.m_bShowProgress == GC_ECaptureAudience.EVERYONE)
+			return true;
+		return m_Options.m_bShowProgress == GC_ECaptureAudience.INSIDE && character && m_Area
+			&& m_Area.ContainsEntity(character, character.GetOrigin());
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -127,63 +148,27 @@ class GC_CaptureProgress
 	{
 		if (!Replication.IsServer() || manager != GC_LobbyManager.GetManager() || manager.GetLobbyPhase() != SCR_EGameModeState.GAME)
 			return;
-		array<GC_CaptureProgress> active = {};
+		// Only active objectives need membership checks. Include their idle opponents for stable labels.
+		set<string> active = new set<string>();
 		foreach (GC_RuleCondition check, GC_CaptureProgress row : rows)
 		{
-			if (row.m_fUntil > now && !row.m_sStatus.IsEmpty())
-				active.Insert(row);
+			if (row.IsActive(now))
+				active.Insert(check.m_sAreaName);
 		}
 		if (active.IsEmpty())
 			return;
 
 		PlayerManager players = GetGame().GetPlayerManager();
-		SCR_FactionManager factions = SCR_FactionManager.Cast(GetGame().GetFactionManager());
 		array<int> ids = {};
-		array<GC_CaptureProgress> visible = {};
-		array<string> titles = {};
-		array<string> keys = {};
-		array<string> states = {};
-		array<float> positions = {};
-		array<int> directions = {};
 		players.GetPlayers(ids);
 		foreach (int id : ids)
 		{
 			GC_LobbyPlayerController owner = GC_LobbyPlayerController.Cast(players.GetPlayerController(id));
 			if (!owner)
 				continue;
-			Faction faction;
-			if (factions)
-				faction = factions.GetPlayerFaction(id);
-			visible.Clear();
-			foreach (GC_CaptureProgress candidate : active)
-			{
-				if (candidate.CanSee(faction))
-					visible.Insert(candidate);
-			}
-			if (visible.IsEmpty())
-				continue;
-			// Cycle additional objectives without expanding the stack across the screen.
-			int start = 0;
-			if (visible.Count() > MAX_ROWS)
-			{
-				int page = Math.Floor(now / 5);
-				start = (page * MAX_ROWS) % visible.Count();
-			}
-			titles.Clear();
-			keys.Clear();
-			states.Clear();
-			positions.Clear();
-			directions.Clear();
-			for (int i; i < MAX_ROWS && i < visible.Count(); i++)
-			{
-				GC_CaptureProgress item = visible[(start + i) % visible.Count()];
-				titles.Insert(item.m_sTitle);
-				keys.Insert(item.m_sFaction);
-				states.Insert(item.m_sStatus);
-				positions.Insert(item.m_iSide * item.m_fPosition);
-				directions.Insert(item.m_iSide * item.m_iDirection);
-			}
-			owner.GC_SendCaptureHud(titles, keys, states, positions, directions);
+			IEntity character = GC_LobbyPlayerController.ResolvePlayingCharacter(players, id);
+			GC_CaptureSnapshot snapshot = new GC_CaptureSnapshot(rows, active, character, now);
+			snapshot.Send(owner);
 		}
 	}
 }

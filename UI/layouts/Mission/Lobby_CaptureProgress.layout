@@ -21,7 +21,7 @@ FrameWidgetClass {
   TextWidgetClass {
    Name "Objective"
    "Ignore Cursor" 1
-   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 14 OffsetTop 4 OffsetRight -254 OffsetBottom -33 }
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 14 OffsetTop 4 OffsetRight -221 OffsetBottom -33 }
    "Font Size" 18
    "Min Font Size" 14
    "Horizontal Alignment" Left
@@ -33,7 +33,7 @@ FrameWidgetClass {
   TextWidgetClass {
    Name "Status"
    "Ignore Cursor" 1
-   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 258 OffsetTop 4 OffsetRight -369 OffsetBottom -33 }
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 225 OffsetTop 4 OffsetRight -369 OffsetBottom -33 }
    "Font Size" 18
    "Min Font Size" 14
    "Horizontal Alignment" Right
@@ -63,11 +63,42 @@ FrameWidgetClass {
    Color 1 1 1 1
    style full
   }
+  TextWidgetClass {
+   Name "LeftKey"
+   "Ignore Cursor" 1
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 14 OffsetTop 30 OffsetRight -62 OffsetBottom -54 }
+   "Font Size" 15
+   "Min Font Size" 12
+   "Horizontal Alignment" Left
+   "Vertical Alignment" Center
+   FontProperties FontProperties {
+    Font "UI/Fonts/Roboto/Roboto_Bold.fnt"
+   }
+  }
+  TextWidgetClass {
+   Name "RightKey"
+   "Ignore Cursor" 1
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 346 OffsetTop 30 OffsetRight -394 OffsetBottom -54 }
+   "Font Size" 15
+   "Min Font Size" 12
+   "Horizontal Alignment" Right
+   "Vertical Alignment" Center
+   FontProperties FontProperties {
+    Font "UI/Fonts/Roboto/Roboto_Bold.fnt"
+   }
+  }
   PanelWidgetClass {
    Name "Track"
    "Ignore Cursor" 1
    Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 14 OffsetTop 39 OffsetRight -394 OffsetBottom -45 }
    Color 1 1 1 0.28
+   style full
+  }
+  PanelWidgetClass {
+   Name "LeftFill"
+   "Ignore Cursor" 1
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 204 OffsetTop 39 OffsetRight -204 OffsetBottom -45 }
+   Color 1 1 1 1
    style full
   }
   PanelWidgetClass {
@@ -81,6 +112,13 @@ FrameWidgetClass {
    Name "Center"
    "Ignore Cursor" 1
    Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 203 OffsetTop 35 OffsetRight -205 OffsetBottom -49 }
+   Color 1 1 1 1
+   style full
+  }
+  PanelWidgetClass {
+   Name "LeftHead"
+   "Ignore Cursor" 1
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 202 OffsetTop 37 OffsetRight -206 OffsetBottom -47 }
    Color 1 1 1 1
    style full
   }

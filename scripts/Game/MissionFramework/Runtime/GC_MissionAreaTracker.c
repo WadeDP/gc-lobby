@@ -194,7 +194,7 @@ class GC_MissionAreaObservation
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected bool SameKeys(array<string> first, array<string> second)
+	static bool SameKeys(array<string> first, array<string> second)
 	{
 		int firstCount;
 		int secondCount;
@@ -340,6 +340,12 @@ class GC_MissionAreaObservation
 	}
 
 	//------------------------------------------------------------------------------------------------
+	bool IsOccupied()
+	{
+		return m_iLocalTotal > 0;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	bool IsTied()
 	{
 		return m_iInside == m_iLocalTotal - m_iInside;
@@ -389,6 +395,7 @@ class GC_MissionAreaTracker
 
 	protected ref map<GC_RuleCondition, ref GC_AreaCaptureState> m_mCaptures = new map<GC_RuleCondition, ref GC_AreaCaptureState>();
 	protected ref map<GC_RuleCondition, ref GC_CaptureProgress> m_mProgress = new map<GC_RuleCondition, ref GC_CaptureProgress>();
+	protected ref map<string, ref GC_ControlObjective> m_mControls = new map<string, ref GC_ControlObjective>();
 	protected bool m_bCaptureActive;
 	protected float m_fSampleTime;
 	protected BaseWorld m_World;
@@ -435,8 +442,8 @@ class GC_MissionAreaTracker
 			{
 				if (!pair.m_bBoundToEntity && pair.Matches(check))
 				{
-					RegisterCapture(check);
 					m_mChecks.Set(check, pair);
+					RegisterCapture(check);
 					return true;
 				}
 			}
@@ -496,19 +503,18 @@ class GC_MissionAreaTracker
 		if (!check.m_Capture || m_mCaptures.Contains(check))
 			return;
 		m_mCaptures.Set(check, new GC_AreaCaptureState());
-		if (!check.m_Capture.m_bShowProgress)
-			return;
-
-		GC_CaptureProgress row = new GC_CaptureProgress(check);
-		foreach (GC_RuleCondition other, GC_CaptureProgress existing : m_mProgress)
+		if (check.m_bAreaMajority)
 		{
-			if (other.m_sAreaName == check.m_sAreaName && existing.m_sForce != row.m_sForce)
+			GC_ControlObjective objective = m_mControls.Get(check.m_sAreaName);
+			if (!objective)
 			{
-				row.m_iSide = -existing.m_iSide;
-				break;
+				objective = new GC_ControlObjective();
+				m_mControls.Set(check.m_sAreaName, objective);
 			}
+			objective.Add(check);
 		}
-		m_mProgress.Set(check, row);
+		if (check.m_Capture.m_bShowProgress != GC_ECaptureAudience.NONE)
+			m_mProgress.Set(check, new GC_CaptureProgress(check, GetObservation(check).m_Area));
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -520,6 +526,12 @@ class GC_MissionAreaTracker
 		m_mChecks.Remove(check);
 		m_mAnswers.Remove(check);
 		m_mAvailability.Remove(check);
+		if (check.m_bAreaMajority)
+		{
+			GC_ControlObjective objective = m_mControls.Get(check.m_sAreaName);
+			if (objective && objective.Remove(check))
+				m_mControls.Remove(check.m_sAreaName);
+		}
 		m_mCaptures.Remove(check);
 		m_mProgress.Remove(check);
 		// Multiple authored checks can share the same population and geometry observation.
@@ -595,6 +607,10 @@ class GC_MissionAreaTracker
 			}
 			pair.Sample(m_Population);
 		}
+		// Decide who can move before any condition consumes this sample.
+		foreach (string name, GC_ControlObjective control : m_mControls)
+			control.Prepare(m_mChecks, m_mCaptures);
+
 		foreach (GC_RuleCondition check, GC_MissionAreaObservation observation : m_mChecks)
 		{
 			if (!initial && !observation.m_bChanged && !check.m_Capture)
@@ -604,7 +620,10 @@ class GC_MissionAreaTracker
 			if (check.m_Capture)
 			{
 				GC_AreaCaptureState capture = m_mCaptures.Get(check);
-				available = available && captureActive;
+				GC_ControlObjective objective;
+				if (check.m_bAreaMajority)
+					objective = m_mControls.Get(check.m_sAreaName);
+				available = available && captureActive && (!objective || objective.IsValid());
 				GC_CaptureProgress row = m_mProgress.Get(check);
 				if (!available)
 				{
@@ -617,12 +636,21 @@ class GC_MissionAreaTracker
 					int status = -1;
 					float previous = capture.GetProgress();
 					bool tied = check.m_bAreaMajority && observation.IsTied();
-					if (tied)
+					bool waiting;
+					if (objective && objective.IsShared())
+					{
+						tied = objective.IsContested();
+						waiting = objective.MustWait(check);
+					}
+					if (tied || waiting)
 						capture.Pause(m_fSampleTime);
 					else
 						status = capture.Sample(check.m_Capture, answer, m_fSampleTime);
 					if (row)
-						row.Update(capture, previous, status, tied, m_fSampleTime);
+					{
+						row.m_bLeftEnd = objective && objective.UsesLeftEnd(check);
+						row.Update(capture, previous, status, tied, m_fSampleTime, answer, observation.IsOccupied(), waiting);
+					}
 					if (status >= 0 && messages && check.m_Capture.m_Messages)
 					{
 						bool reversed = (check.m_bLocalFactionShare && check.m_bShareAtMost) || check.m_bAreaProportionAtMost;

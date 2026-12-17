@@ -51,32 +51,42 @@ the player activates the action from inside it.
 
 ## Finding the execution path
 
-For a contested objective, add **Area Control Condition** to an event, select
-the named area and faction, and set **Capture Seconds**. No nested Requirements
-are needed. Living players count by default: 11 selected-faction players against
-10 others advances capture; 10 against 10 freezes progress. An empty area also
-pauses. The condition starts neutral (false), passes after capture completes,
-and keeps its captured result during ties. An opposing advantage reverses
-unfinished progress or starts timed loss of an already captured result.
-Other factions are counted together; ignore nonparticipants under Advanced.
-This is one event condition's capture memory, not a new faction-ownership system.
-Existing Area Condition count, extraction and custom percentage checks remain
-available for their original purposes.
+### Area Control and the capture HUD
 
-**Show Progress** defaults on under Area Control > Advanced and in Area
-Condition > Capture. During Match the HUD shows each active check from
-neutral at the center to full control at the edge. Arrows follow progress,
-including rollback. A pause symbol marks held progress. Completed changes
-appear briefly, including instant changes. Initial discovery stays silent.
-The HUD never receives player counts.
+Add an **Area Control Condition** for each faction that can capture a named
+area. A condition passes once its faction completes capture and stays true
+until that faction loses control. Living players count by default. A faction
+needs more people inside than all other counted factions combined. A tie
+or empty area holds progress. Set **Who** and **Ignored Factions** under
+Advanced to change the population.
 
-Single-faction checks use the faction color. Combined selections and
-unfiltered targets use white. Checks for different forces on one area keep
-their own progress. Up to three rows appear together, cycling every five
-seconds when more are active. Configure Messages > Location to replace the
-area name and Messages > Factions to restrict both the HUD and text notices.
-Leaving Messages unset disables text notices only. Turn off Show Progress
-as well for a silent check.
+Use the same area and **Capture Seconds** to compare the two timing modes.
+
+- **A. Independent** is the existing default. Each condition keeps its timer.
+  When an opponent advances, one side can gain progress while the other loses
+  it. One HUD card shows both fills.
+- **B. Tug of War** applies to the whole area when enabled on any of its Area
+  Control conditions. Only one faction can have progress. A challenger first
+  pushes the current side to neutral, then starts capturing from the center.
+  With 30 seconds per side, a full takeover takes 60 seconds. Zero is instant.
+  A majority must belong to a configured side to move the bar. Otherwise
+  progress holds. All participating conditions must use the same population
+  filters and one duration per faction. Incompatible settings log an error
+  and those conditions cannot pass.
+
+One faction uses ordinary timing and a full-width empty-to-full bar. Two
+factions keep fixed ends. With more teams, the HUD follows the current push
+and the side being displaced. Each area occupies one card. Up to three cards
+appear at once and additional areas rotate every five seconds. The arrow
+shows movement and **CONTESTED** marks a pause. The HUD shows no player counts.
+
+Set **Show Progress** under Area Control > Advanced or Area Condition > Capture.
+**Inside capture area** is the default and uses the live player's position
+even for AI or object objectives. **Everyone** includes spectators. **No one**
+hides that check. Use the same setting on both sides for a shared audience.
+These settings affect only the HUD. **Messages > Factions** filters text
+notices independently. **Messages > Location** supplies a display name.
+Leave Messages unset for no text notices.
 
 Area-reference fields use the string-compatible `GC_AreaName` type with a normal
 `UIWidgets.Auto` attribute. The Workbench DLL registers that type once with

@@ -1,3 +1,10 @@
+enum GC_ECaptureAudience
+{
+	NONE,
+	INSIDE,
+	EVERYONE
+}
+
 [BaseContainerProps(), BaseContainerCustomStringTitleField("Capture")]
 class GC_AreaCaptureOptions
 {
@@ -13,8 +20,9 @@ class GC_AreaCaptureOptions
 	bool m_bSkipDiscovery;
 	[Attribute("0", UIWidgets.CheckBox, "Keep the result after its first completed timed change, including a loss after initial discovery. Discovery itself does not stop the capture. Missing areas still fail closed.")]
 	bool m_bStopAfterFirstChange;
-	[Attribute("1", UIWidgets.CheckBox, "Show capture progress during Match. Uses the message recipient factions when configured. Disable to hide the bar without changing text notifications.")]
-	bool m_bShowProgress = true;
+	// Keep the stored Show Progress key. Existing 0/1 values mean off/inside.
+	[Attribute("1", UIWidgets.ComboBox, "Who sees this progress bar during Match. Does not change text messages or capture eligibility.", enums: {ParamEnum("No one", "0"), ParamEnum("Inside capture area", "1"), ParamEnum("Everyone", "2")})]
+	GC_ECaptureAudience m_bShowProgress = GC_ECaptureAudience.INSIDE;
 
 	[Attribute("", UIWidgets.Object, "Optional status messages. Leave unset for no text notifications. Empty message fields suppress individual transitions.")]
 	ref GC_CaptureMessages m_Messages;
