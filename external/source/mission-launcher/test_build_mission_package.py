@@ -187,6 +187,49 @@ class WorldDependencyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Missing catalogue"):
                 save_runtime_roots(header, saved, [addon_id], compact=True)
 
+    def test_catalogues_cannot_reintroduce_editor_only_providers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            header = Path(tmp) / "Farm.conf"
+            world = "{AAAAAAAAAAAAAAAA}Farm.ent"
+            keep, extra = "BBBBBBBBBBBBBBBB", "CCCCCCCCCCCCCCCC"
+            header.write_text(
+                f'GC_MissionHeader {{ World "{world}" m_GC_GeneratedMetadata GC_GeneratedMissionMetadata {{ '
+                f'm_iSchemaVersion 2 m_sWorld "{world}" m_aReferencedAddonIds {{ "Apache" }} '
+                f'm_aLoadedAddons {{ GC_MissionMetadataAddon {{ m_sGuid "{extra}" m_sTitle "Apache" }} '
+                f'GC_MissionMetadataAddon {{ m_sGuid "{keep}" m_sTitle "Scopes" }} }} }} }}')
+            save_runtime_roots(header, header.read_bytes(), [keep])
+            self.assertNotIn("Apache", header.read_text())
+            self.assertIn("Scopes", header.read_text())
+            save_runtime_roots(header, header.read_bytes(), [keep], compact=True)
+            sidecar = Path(str(header) + ".catalog")
+            self.assertIn("Scopes", sidecar.read_text())
+            save_runtime_roots(header, header.read_bytes(), [extra])
+            self.assertNotIn("Scopes", sidecar.read_text())
+            self.assertIn(extra, header.read_text())
+            self.assertNotIn(keep, header.read_text())
+
+    def test_missing_native_dependency_of_shared_source_blocks_scan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            source = base / "Source"
+            stock, workshop = base / "Stock", base / "Workshop"
+            stock.mkdir()
+            workshop.mkdir()
+            owner, scenario, world, missing = [f"{n:016X}" for n in range(1, 5)]
+            addon(source, owner, {"Farm.conf": scenario, "Farm.ent": world}, [missing])
+            header = source / "Farm.conf"
+            header.write_text(f'GC_MissionHeader {{ World "{{{world}}}Farm.ent" }}')
+            (source / "Farm.conf.meta").write_text(f'MetaFileClass {{ Name "{{{scenario}}}Farm.conf" }}')
+            (source / "Farm.ent").write_text("World {}")
+            args = Namespace(mission=header, assets=[], require=[], workshop=workshop,
+                             stock=stock, id=None, name=None)
+            with self.assertRaisesRegex(ValueError, missing):
+                build(args, None)
+            addon(workshop / "Required", missing, {})
+            evidence = {}
+            self.assertEqual(set(build(args, None, evidence=evidence)), {owner})
+            self.assertEqual(evidence[missing]["requiredBy"], [owner])
+
     def test_conditional_role_gear_includes_unplaced_item_and_provider(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -252,7 +295,7 @@ class WorldDependencyTests(unittest.TestCase):
             addon(workshop / "Materials", parent, {})
             header = source / "Race.conf"
             header.write_text(
-                f'GC_MissionHeader {{ World "{{{world_id}}}Race.ent" m_GC_GeneratedMetadata GC_GeneratedMissionMetadata {{ m_aReferencedAddonIds {{ "OldBundle" }} }} }}'
+                f'GC_MissionHeader {{ World "{{{world_id}}}Race.ent" m_GC_GeneratedMetadata GC_GeneratedMissionMetadata {{ m_sWorld "{{{world_id}}}Race.ent" m_aReferencedAddonIds {{ "OldBundle" }} }} }}'
             )
             (source / "Race.conf.meta").write_text(
                 f'MetaFileClass {{ Name "{{{mission_id}}}Race.conf" }}'
@@ -290,7 +333,7 @@ class WorldDependencyTests(unittest.TestCase):
             saved = header.read_bytes()
             save_runtime_roots(header, saved, build(args, None))
             self.assertEqual(header.read_bytes(), saved)
-            self.assertIn(b'"OldBundle"', saved)
+            self.assertNotIn(b'"OldBundle"', saved)
             layer.write_text(f'Layer {{ Entity : "{{{wrapper}}}Wrapper.et" {{ "tree.et" {{}} }} }}')
             self.assertEqual(set(build(args, None)), {original, addon_id})
             layer.write_text(f'Layer {{ Entity : "{{{wrapper}}}Wrapper.et" {{}} }}')

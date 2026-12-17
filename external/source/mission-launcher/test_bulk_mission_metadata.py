@@ -3,11 +3,20 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from bulk_mission_metadata import run
+from bulk_mission_metadata import run, runtime_difference
 from test_build_mission_package import addon
 
 
 class BulkMetadataTests(unittest.TestCase):
+    def test_compare_effective_mounts_after_shared_dependencies(self):
+        deps = {"Owner": {"Shared"}, "Shared": set(), "Extra": set(), "Missing": set()}
+        result = runtime_difference(["Owner", "Extra"], {"Owner", "Shared", "Missing"}, deps)
+        self.assertEqual(result["missingAfterDependencies"], ["Missing"])
+        self.assertEqual(result["extraAfterDependencies"], ["Extra"])
+        equivalent = runtime_difference(["Owner"], {"Owner", "Shared"}, deps)
+        self.assertEqual(equivalent, {"missingAfterDependencies": [], "extraAfterDependencies": []})
+        self.assertIn("savedDependencyError", runtime_difference(["Removed"], {}, deps))
+
     def test_incremental_graph_and_guarded_writes(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)

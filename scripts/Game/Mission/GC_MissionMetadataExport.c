@@ -2,13 +2,9 @@
 //! Editor snapshot only: no runtime spawning, world edits or exhaustive dependency analysis.
 class GC_MissionMetadataExport
 {
-	protected ref map<string, ref array<string>> m_mPrefabAddons = new map<string, ref array<string>>();
 	protected ref map<string, int> m_mAssets = new map<string, int>();
 	protected ref array<string> m_aFactions = {};
 	protected ref array<string> m_aConfiguredFactions = {};
-	protected ref array<string> m_aReferencedAddons = {};
-	protected ref array<string> m_aPlacedAddonIds = {};
-	protected ref GC_MissionResourceReferences m_ResourceReferences;
 	protected ref array<ref GC_MissionMetadataSlot> m_aPlayerSlots = {};
 	protected ref map<ResourceName, ref GC_LoadoutMetadata> m_mLoadouts = new map<ResourceName, ref GC_LoadoutMetadata>();
 	protected int m_iEntityCount;
@@ -24,21 +20,15 @@ class GC_MissionMetadataExport
 	protected WBProgressDialog m_Progress;
 
 	//------------------------------------------------------------------------------------------------
-	bool Collect(WorldEditorAPI api, int subscene, WBProgressDialog progress = null, bool collectReferences = true)
+	bool Collect(WorldEditorAPI api, int subscene, WBProgressDialog progress = null)
 	{
 		m_bComplete = false;
 		m_sError = string.Empty;
 		m_iStarted = System.GetTickCount();
-		m_ResourceReferences = null;
-		if (collectReferences)
-			m_ResourceReferences = new GC_MissionResourceReferences(m_iStarted);
 		m_Progress = progress;
-		m_mPrefabAddons.Clear();
 		m_mAssets.Clear();
 		m_aFactions.Clear();
 		m_aConfiguredFactions.Clear();
-		m_aReferencedAddons.Clear();
-		m_aPlacedAddonIds.Clear();
 		m_aPlayerSlots.Clear();
 		m_mLoadouts.Clear();
 		m_iEntityCount = 0;
@@ -75,21 +65,9 @@ class GC_MissionMetadataExport
 		m_Progress = null;
 		if (!m_sError.IsEmpty())
 			return false;
-		if (m_ResourceReferences && !m_ResourceReferences.Expand())
-		{
-			m_sError = m_ResourceReferences.GetError();
-			return false;
-		}
-		m_aPlacedAddonIds.Copy(m_aReferencedAddons);
-		if (m_ResourceReferences)
-		{
-			foreach (string resourceAddon : m_ResourceReferences.GetAddonIds())
-				AddUnique(m_aReferencedAddons, resourceAddon);
-		}
 		CollectStartTime(api);
 		m_aFactions.Sort();
 		m_aConfiguredFactions.Sort();
-		m_aReferencedAddons.Sort();
 		m_bComplete = true;
 		return true;
 	}
@@ -117,14 +95,6 @@ class GC_MissionMetadataExport
 			return;
 		}
 		m_iEntityCount++;
-		// Read the effective instance, including overrides not present in its prefab file.
-		if (m_ResourceReferences)
-		{
-			m_ResourceReferences.AddEntity(source);
-			m_sError = m_ResourceReferences.GetError();
-			if (!m_sError.IsEmpty())
-				return;
-		}
 		if (m_Progress && m_iEntityCount % 32 == 0)
 			m_Progress.SetActionTitle(string.Format("%1 mission entities checked", m_iEntityCount));
 		typename type = source.GetClassName().ToType();
@@ -159,61 +129,12 @@ class GC_MissionMetadataExport
 		if (!asset.IsEmpty())
 			m_mAssets.Set(asset, m_mAssets.Get(asset) + 1);
 
-		ResourceName prefab;
-		BaseContainer ancestor = source.GetAncestor();
-		// Inherited child containers can return their entity name instead of a resource.
-		// Advance to the first actual prefab resource before grouping or caching provenance.
-		int ancestorDepth;
-		while (ancestor && ancestorDepth++ < 128)
-		{
-			ResourceName candidate = ancestor.GetResourceName();
-			if (candidate.StartsWith("{") && candidate.EndsWith(".et"))
-			{
-				prefab = candidate;
-				break;
-			}
-			ancestor = ancestor.GetAncestor();
-		}
-		if (ancestorDepth > 128)
-		{
-			m_sError = "Prefab inheritance exceeded 128 levels.";
-			return;
-		}
-		if (ancestor && m_ResourceReferences)
-			GetPrefabAddons(prefab, ancestor);
 		for (int i, count = source.GetNumChildren(); i < count; i++)
 		{
 			Visit(source.GetChild(i), insideVehicle || vehicle, depth + 1);
 			if (!m_sError.IsEmpty())
 				break;
 		}
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected array<string> GetPrefabAddons(ResourceName prefab, BaseContainer ancestor)
-	{
-		array<string> result = m_mPrefabAddons.Get(prefab);
-		if (result)
-			return result;
-		result = {};
-		// Include addons defining/modifying any ancestor, not just the leaf prefab's addon.
-		int ancestorDepth;
-		while (ancestor && ancestorDepth++ < 128)
-		{
-			array<string> ids = {};
-			ancestor.GetSourceAddons(ids);
-			foreach (string id : ids)
-			{
-				AddUnique(result, id);
-				AddUnique(m_aReferencedAddons, id);
-			}
-			ancestor = ancestor.GetAncestor();
-		}
-		if (ancestor)
-			m_sError = "Prefab inheritance exceeded 128 levels.";
-		result.Sort();
-		m_mPrefabAddons.Set(prefab, result);
-		return result;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -470,18 +391,12 @@ class GC_MissionMetadataExport
 	}
 
 	//------------------------------------------------------------------------------------------------
-	GC_GeneratedMissionMetadata CreateSnapshot(ResourceName world, array<string> runtimeRoots = null)
+	GC_GeneratedMissionMetadata CreateSnapshot(ResourceName world, array<string> runtimeRoots)
 	{
-		if (!m_bComplete)
+		if (!m_bComplete || !runtimeRoots || runtimeRoots.IsEmpty())
 			return null;
 		GC_GeneratedMissionMetadata snapshot = new GC_GeneratedMissionMetadata();
-		if (runtimeRoots)
-			snapshot.m_iSchemaVersion = 3;
-		else
-		{
-			snapshot.m_iSchemaVersion = 2;
-			snapshot.m_sResourceCoverage = "authored_container_graph_partial";
-		}
+		snapshot.m_iSchemaVersion = 3;
 		snapshot.m_aFactions = {};
 		snapshot.m_aConfiguredFactions = {};
 		snapshot.m_aReferencedAddonIds = {};
@@ -489,18 +404,6 @@ class GC_MissionMetadataExport
 		snapshot.m_aLoadedAddons = {};
 		snapshot.m_sWorld = world;
 		snapshot.m_sCaptureScope = "world_subscene";
-		if (!runtimeRoots)
-		{
-			snapshot.m_aLimitations = {
-				"Captured mission subscene and prefab children only; other subscenes and runtime spawns excluded.",
-				"Editor snapshot; refresh explicitly after saving mission changes.",
-				"Effective nested resource fields and linked .et/.conf containers are expanded, including authored inventory and identity references.",
-				"Inherited faction catalogues are excluded. Add explicit catalogue dependencies when gameplay selects from them.",
-				"Specialized texture fields and script-selected assets are not fully resolved.",
-				"Source addons are evidence of observed use. Other editor or catalogue alternatives may still appear.",
-				"Asset presence does not imply player availability; mod configuration may be inaccurate."
-			};
-		}
 		snapshot.m_aPlayerSlots = {};
 		foreach (GC_MissionMetadataSlot slot : m_aPlayerSlots)
 			snapshot.m_aPlayerSlots.Insert(slot);
@@ -511,8 +414,6 @@ class GC_MissionMetadataExport
 		snapshot.m_iEntityCount = m_iEntityCount;
 		snapshot.m_aFactions.Copy(m_aFactions);
 		snapshot.m_aConfiguredFactions.Copy(m_aConfiguredFactions);
-		if (!runtimeRoots)
-			snapshot.m_aReferencedAddonIds.Copy(m_aReferencedAddons);
 		array<string> keys = {};
 		foreach (string assetKey, int assetCount : m_mAssets)
 			keys.Insert(assetKey);
@@ -524,21 +425,20 @@ class GC_MissionMetadataExport
 			asset.m_iCount = m_mAssets.Get(key);
 			snapshot.m_aAssets.Insert(asset);
 		}
-		array<string> addons = {};
-		GameProject.GetLoadedAddons(addons);
-		addons.Sort();
-		foreach (string guid : addons)
+		// The saved-file scanner owns membership. Workbench supplies display names only.
+		array<string> mounted = {};
+		GameProject.GetLoadedAddons(mounted);
+		foreach (string guid : runtimeRoots)
 		{
-			if ((runtimeRoots && !runtimeRoots.Contains(guid)) || (!runtimeRoots && !m_aReferencedAddons.Contains(GameProject.GetAddonID(guid))))
-				continue;
 			GC_MissionMetadataAddon addon = new GC_MissionMetadataAddon();
-			addon.m_sId = GameProject.GetAddonID(guid);
 			addon.m_sGuid = guid;
-			addon.m_sTitle = GameProject.GetAddonTitle(guid);
-			addon.m_bVanilla = GameProject.IsVanillaAddon(guid);
-			addon.m_bReferencedByPlacedPrefab = m_aPlacedAddonIds.Contains(addon.m_sId);
-			if (m_ResourceReferences)
-				addon.m_bReferencedByResource = m_ResourceReferences.GetAddonIds().Contains(addon.m_sId);
+			addon.m_sId = guid;
+			addon.m_sTitle = guid;
+			if (mounted.Contains(guid))
+			{
+				addon.m_sId = GameProject.GetAddonID(guid);
+				addon.m_sTitle = GameProject.GetAddonTitle(guid);
+			}
 			snapshot.m_aLoadedAddons.Insert(addon);
 		}
 		return snapshot;

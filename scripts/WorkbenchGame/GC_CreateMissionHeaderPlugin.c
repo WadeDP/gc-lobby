@@ -148,9 +148,7 @@ class GC_CreateMissionHeaderPlugin : WorkbenchPlugin
 		if (interactive)
 			progress = new WBProgressDialog("Collecting mission data", editor);
 		GC_MissionMetadataExport exporter = new GC_MissionMetadataExport();
-		bool externalCatalog;
-		resource.GetResource().ToBaseContainer().Get("m_bExternalCatalog", externalCatalog);
-		bool collected = exporter.Collect(api, subscene, progress, !externalCatalog);
+		bool collected = exporter.Collect(api, subscene, progress);
 		progress = null;
 		if (!collected)
 		{
@@ -159,11 +157,6 @@ class GC_CreateMissionHeaderPlugin : WorkbenchPlugin
 		}
 		if (!form.m_bMetadataOnly)
 		{
-			if (!metadata.Apply(resource.GetResource().ToBaseContainer(), exporter, worldResource, error))
-			{
-				message = error;
-				return false;
-			}
 			if (!form.Create(resource.GetResource().ToBaseContainer(), worldResource, output, error))
 			{
 				message = "World saved. " + error;
@@ -194,6 +187,11 @@ class GC_CreateMissionHeaderPlugin : WorkbenchPlugin
 		if (!header.Set("m_aRuntimeAddonIds", roots))
 		{
 			message = "Could not set the verified runtime addons.";
+			return false;
+		}
+		if (!form.m_bMetadataOnly && !metadata.Apply(header, exporter, worldResource, error, roots))
+		{
+			message = error;
 			return false;
 		}
 		if (!form.m_bMetadataOnly && !BaseContainerTools.SaveContainer(header, "", output))

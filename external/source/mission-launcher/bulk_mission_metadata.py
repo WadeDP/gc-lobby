@@ -9,7 +9,7 @@ import time
 from functools import cache
 from pathlib import Path
 
-from build_mission_package import STOCK, build, load_catalogue, read_project, save_runtime_roots
+from build_mission_package import build, dependency_evidence, load_catalogue, read_project, save_runtime_roots
 from mission_launch import field, root, unquote
 
 
@@ -57,25 +57,15 @@ def write_json(path, data):
         temp.unlink(missing_ok=True)
 
 
-def dependency_evidence(references, dependencies):
-    """Trace verified transitive addons back to their direct resource or declaration."""
-    required_by = {}
-    visited = set()
-    pending = list(references)
-    while pending:
-        addon = pending.pop()
-        if addon in visited or addon in STOCK:
-            continue
-        visited.add(addon)
-        if addon not in dependencies:
-            raise ValueError(f"Missing addon project for runtime dependency {addon}")
-        for dependency in sorted(dependencies[addon] - STOCK):
-            required_by.setdefault(dependency, set()).add(addon)
-            pending.append(dependency)
-    return {
-        addon: {"references": references.get(addon, []), "requiredBy": sorted(required_by.get(addon, ()))}
-        for addon in sorted(visited)
-    }
+def runtime_difference(saved, evidence, dependencies):
+    """Compare what the old and verified roots mount, including shared dependencies."""
+    try:
+        actual = set(dependency_evidence(dict.fromkeys(saved, []), dependencies))
+    except ValueError as error:
+        # A removed package in the old list must not prevent a repair.
+        return {"savedDependencyError": str(error)}
+    return {"missingAfterDependencies": sorted(set(evidence) - actual),
+            "extraAfterDependencies": sorted(actual - set(evidence))}
 
 
 def run(repo, assets, stock, workshop, directory, selected=(), write=False, compact=False):
@@ -87,6 +77,9 @@ def run(repo, assets, stock, workshop, directory, selected=(), write=False, comp
     reportfile = directory / "report.json"
     faction_inputs = set()
     catalogue = load_catalogue(sources, stock, workshop, faction_inputs=faction_inputs)
+    projects, packages, _, _ = catalogue
+    dependencies = {key: row[1] for key, row in packages.items()}
+    dependencies.update({key: read_project(path)[2] for path, key in projects.items()})
     revision = environment(sources, stock, workshop, faction_inputs)
     state = json.loads(statefile.read_text(encoding="utf-8")) if statefile.exists() else {}
     rows = state.get("missions", {}) if state.get("environment") == revision else {}
@@ -100,7 +93,6 @@ def run(repo, assets, stock, workshop, directory, selected=(), write=False, comp
         raise ValueError(f"Unknown mission paths: {sorted(set(selected) - named.keys())}")
     rows = {name: value for name, value in rows.items() if name in named}
     current = cache(signature)
-    dependencies = None
     results = {}
     coverage = {}
     scanned = reused = changed = 0
@@ -112,10 +104,6 @@ def run(repo, assets, stock, workshop, directory, selected=(), write=False, comp
                 and all(current(Path(p), layers) == sha for p, layers, sha in row["inputs"])):
             reused += 1
         else:
-            if dependencies is None:
-                source_ids, packages, _, _ = catalogue
-                dependencies = {key: row[1] for key, row in packages.items()}
-                dependencies.update({key: read_project(path)[2] for path, key in source_ids.items()})
             scanned += 1
             tracked = {}
 
@@ -123,9 +111,8 @@ def run(repo, assets, stock, workshop, directory, selected=(), write=False, comp
                 tracked[path, layers] = current(path, layers)
 
             track(header)
-            if compact:
-                sidecar = Path(str(header) + ".catalog")
-                track(sidecar)
+            sidecar = Path(str(header) + ".catalog")
+            track(sidecar)
             options = argparse.Namespace(mission=header, assets=assets, stock=stock, workshop=workshop,
                                          require=[], id=None, name=None)
             original = header.read_bytes() if write else None
@@ -138,9 +125,10 @@ def run(repo, assets, stock, workshop, directory, selected=(), write=False, comp
                     result = {"broken": True}
                 else:
                     try:
-                        notes = {}
-                        references = build(options, None, catalogue=catalogue, track=track, faction_notes=notes)
-                        result = {"roots": sorted(references), "dependencyEvidence": dependency_evidence(references, dependencies)}
+                        notes, evidence = {}, {}
+                        references = build(options, None, catalogue=catalogue, track=track,
+                                           faction_notes=notes, evidence=evidence)
+                        result = {"roots": sorted(references), "dependencyEvidence": evidence}
                         if notes:
                             result["unmatchedFactionKeys"] = notes
                         roots = references
@@ -153,8 +141,7 @@ def run(repo, assets, stock, workshop, directory, selected=(), write=False, comp
                     if roots is not None or any(field(fields, name, True)
                                                 for name in ("m_aRuntimeAddonIds", "m_aCapturedAddonIds")):
                         save_runtime_roots(header, original, roots, compact and roots is not None)
-                    if compact:
-                        tracked[sidecar, False] = signature(sidecar)
+                    tracked[sidecar, False] = signature(sidecar)
                     if header.read_bytes() != original:
                         changed += 1
                         tracked[header, False] = signature(header)
@@ -184,6 +171,8 @@ def run(repo, assets, stock, workshop, directory, selected=(), write=False, comp
             "savedRuntimeRoots": saved,
             "editorCapture": bool(field(fields, "m_aCapturedAddonIds", True)),
         }
+        if status in ("stale", "unreviewed"):
+            coverage[name].update(runtime_difference(saved, results[name]["dependencyEvidence"], dependencies))
     report = {"scanned": scanned, "reused": reused, "changed": changed,
               "resolved": sum("roots" in row for row in results.values()),
               "unresolved": sum("unresolved" in row for row in results.values()),

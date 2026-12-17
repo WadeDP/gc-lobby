@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 from build_mission_package import build, save_runtime_roots
-from mission_launch import field, root, unquote
+from mission_launch import field, root
 
 
 def game_addons():
@@ -94,15 +94,18 @@ def submission(repo, git, base, tree, assets, stock, workshop):
         if not header:
             return tree
         shutil.copyfile(repo / "resourceDatabase.rdb", candidate / "resourceDatabase.rdb")
-        original = header.read_bytes()
+        sidecar = Path(str(header) + ".catalog")
+        original = {header: header.read_bytes()}
+        if sidecar.is_file():
+            original[sidecar] = sidecar.read_bytes()
         roots = scan(header, assets, stock, workshop)
-        saved = sorted(unquote(v).upper() for v in field(root(header)[1], "m_aRuntimeAddonIds", True))
-        if saved == roots:
-            return tree
-        save_runtime_roots(header, original, roots)
-        name = header.relative_to(candidate).as_posix()
-        blob = run("hash-object", "-w", "--path=" + name, "--", str(header))
-        run("update-index", "--add", "--cacheinfo", "100644", blob, name)
+        save_runtime_roots(header, original[header], roots)
+        for path, before in original.items():
+            if path.read_bytes() == before:
+                continue
+            name = path.relative_to(candidate).as_posix()
+            blob = run("hash-object", "-w", "--path=" + name, "--", str(path))
+            run("update-index", "--add", "--cacheinfo", "100644", blob, name)
         return run("write-tree")
 
 

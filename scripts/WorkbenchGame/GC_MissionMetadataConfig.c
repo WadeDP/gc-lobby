@@ -67,7 +67,7 @@ class GC_MissionMetadataConfig
 	}
 
 	//------------------------------------------------------------------------------------------------
-	bool Apply(BaseContainer header, GC_MissionMetadataExport exporter, ResourceName world, out string error, array<string> runtimeRoots = null)
+	bool Apply(BaseContainer header, GC_MissionMetadataExport exporter, ResourceName world, out string error, array<string> runtimeRoots)
 	{
 		typename type;
 		if (header)
@@ -98,6 +98,8 @@ class GC_MissionMetadataConfig
 		if (!resource || !resource.IsValid())
 			return false;
 		BaseContainer header = resource.GetResource().ToBaseContainer();
+		array<string> runtimeRoots = {};
+		header.Get("m_aRuntimeAddonIds", runtimeRoots);
 		// A migrated header keeps its website summary beside the registered resource.
 		string absolute;
 		bool externalCatalog;
@@ -109,8 +111,6 @@ class GC_MissionMetadataConfig
 				error = "Could not locate the catalogue header.";
 				return false;
 			}
-			array<string> runtimeRoots = {};
-			header.Get("m_aRuntimeAddonIds", runtimeRoots);
 			Resource summary = BaseContainerTools.CreateContainer("GC_MissionHeader");
 			if (!summary || !summary.IsValid() || !Apply(summary.GetResource().ToBaseContainer(), exporter, world, error, runtimeRoots))
 				return false;
@@ -126,7 +126,7 @@ class GC_MissionMetadataConfig
 			}
 			return true;
 		}
-		if (!Apply(header, exporter, world, error))
+		if (!Apply(header, exporter, world, error, runtimeRoots))
 			return false;
 		if (!BaseContainerTools.SaveContainer(header, name))
 		{

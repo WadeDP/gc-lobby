@@ -213,7 +213,28 @@ def load_catalogue(sources, stock, workshop, package_id=None, package_name=None,
     return project_ids, packages, indices, factions
 
 
-def build(args, out, *, catalogue=None, track=None, faction_notes=None):
+def dependency_evidence(references, dependencies):
+    """Trace verified transitive addons back to their direct resource or declaration."""
+    required_by = {}
+    visited = set()
+    pending = list(references)
+    while pending:
+        addon = pending.pop()
+        if addon in visited or addon in STOCK:
+            continue
+        visited.add(addon)
+        if addon not in dependencies:
+            raise ValueError(f"Missing addon project for runtime dependency {addon}")
+        for dependency in sorted(dependencies[addon] - STOCK):
+            required_by.setdefault(dependency, set()).add(addon)
+            pending.append(dependency)
+    return {
+        addon: {"references": references.get(addon, []), "requiredBy": sorted(required_by.get(addon, ()))}
+        for addon in sorted(visited)
+    }
+
+
+def build(args, out, *, catalogue=None, track=None, faction_notes=None, evidence=None):
     mission = args.mission.resolve(strict=True)
     owner = next((p for p in mission.parents if list(p.glob("*.gproj"))), None)
     if owner is None:
@@ -585,7 +606,12 @@ def build(args, out, *, catalogue=None, track=None, faction_notes=None):
     if out is None:
         # The shared projects keep their native identities. Only the selected
         # world's content providers become additional server roots.
-        return {key: sorted(origins) for key, origins in sorted(reasons.items()) if key not in STOCK}
+        references = {key: sorted(origins) for key, origins in sorted(reasons.items()) if key not in STOCK}
+        # Verify native dependencies of shared source projects even on the single-header path.
+        verified = dependency_evidence(references, dependencies)
+        if evidence is not None:
+            evidence.update(verified)
+        return references
 
     owner = args.id
     required = sorted(reasons)
@@ -628,7 +654,7 @@ def build(args, out, *, catalogue=None, track=None, faction_notes=None):
     }
 
 
-def catalog_summary(snapshot, newline, roots, world):
+def verified_snapshot(snapshot, newline, roots, world):
     """Keep the native fields consumed by the catalogue and legacy readers."""
     def omit(text, span):
         start, end = span
@@ -643,7 +669,7 @@ def catalog_summary(snapshot, newline, roots, world):
     if field(fields, "m_sWorld") != world:
         raise ValueError("Catalogue snapshot and mission world disagree; refresh the snapshot")
     schema = native_scalar_span(snapshot, "m_iSchemaVersion")
-    if schema and tokens(snapshot[schema[0]:schema[1]])[1] not in ("1", "2"):
+    if schema and tokens(snapshot[schema[0]:schema[1]])[1] not in ("1", "2", "3"):
         raise ValueError("Unknown embedded catalogue schema")
     if schema:
         snapshot = snapshot[:schema[0]] + "m_iSchemaVersion 3" + snapshot[schema[1]:]
@@ -664,16 +690,24 @@ def catalog_summary(snapshot, newline, roots, world):
         items = [m for m in TOKEN.finditer(source) if not m[0].isspace() and not m[0].startswith(("//", "/*"))]
         values = [m[0] for m in items]
         rows = []
+        seen = set()
         pos = 0
         while pos < len(values):
             if values[pos] != "GC_MissionMetadataAddon":
                 raise ValueError("Unknown catalogue addon record")
             opening = values.index("{", pos)
             row, end = block(values, opening)
-            if field(row, "m_sGuid").upper() in roots:
+            key = field(row, "m_sGuid").upper()
+            if key in roots and key not in seen:
+                seen.add(key)
                 rows.append("   " + source[items[pos].start():items[end-1].end()])
             pos = end
         snapshot = snapshot[:span[0]] + newline.join(["{", *rows, "  }"]) + snapshot[span[1]:]
+    return snapshot
+
+
+def catalog_summary(snapshot, newline, roots, world):
+    snapshot = verified_snapshot(snapshot, newline, roots, world)
     return ("GC_MissionHeader {" + newline + " " + snapshot + newline + "}" + newline).encode("utf-8")
 
 
@@ -719,6 +753,26 @@ def save_runtime_roots(mission, original, roots, compact=False):
             if (heading != ["GC_MissionHeader"] or not summary
                     or field(summary, "m_sWorld") != field(root(mission)[1], "World")):
                 raise ValueError(f"Invalid catalogue summary for this world: {sidecar}")
+    # Refresh existing labels on every verified save, including sidecars that
+    # were compacted in an earlier session. A missing title falls back to its
+    # runtime GUID in the catalogue. Never infer membership from editor labels.
+    if roots:
+        marker = native_scalar_span(source, "m_bExternalCatalog")
+        external = marker and tokens(source[marker[0]:marker[1]])[1] == "1"
+        sidecar = Path(str(mission) + ".catalog")
+        before = sidecar.read_bytes() if external else original
+        text = before.decode("utf-8") if external else source
+        span = native_field_span(text, "m_GC_GeneratedMetadata", declaration=True)
+        if external and not span:
+            raise ValueError(f"Missing generated metadata: {sidecar}")
+        if span:
+            world = field(root(mission)[1], "World")
+            summary = verified_snapshot(text[span[0]:span[1]], "\r\n" if "\r\n" in text else "\n", roots, world)
+            text = text[:span[0]] + summary + text[span[1]:]
+            if external:
+                replace_if_unchanged(sidecar, before, text)
+            else:
+                source = text
     target = "m_aRuntimeAddonIds"
     obsolete = [
         native_scalar_span(source, "m_sCapturedWorldGuid"),
@@ -740,6 +794,10 @@ def save_runtime_roots(mission, original, roots, compact=False):
         else:
             opening = source.index("{") + 1
             updated = source[:opening] + newline + " " + target + " " + values + source[opening:]
+    replace_if_unchanged(mission, original, updated)
+
+
+def replace_if_unchanged(mission, original, updated):
     if updated.encode("utf-8") == original:
         return
     with tempfile.NamedTemporaryFile(dir=mission.parent, delete=False) as handle:

@@ -60,6 +60,19 @@ class RuntimeTests(unittest.TestCase):
             self.assertNotIn(provider, header.read_text())
             self.assertEqual(command("write-tree"), tree)
             self.assertEqual(submission(repo, git, before, updated, [], stock, workshop), updated)
+            # A catalogue-only submission can have correct roots and stale editor labels.
+            sidecar = Path(str(header) + ".catalog")
+            header.write_text(header.read_text().replace("World ", "m_bExternalCatalog 1 World "))
+            sidecar.write_text(
+                'GC_MissionHeader { m_GC_GeneratedMetadata GC_GeneratedMissionMetadata { '
+                f'm_iSchemaVersion 3 m_sWorld "{{{world}}}New.ent" m_aLoadedAddons {{ '
+                f'GC_MissionMetadataAddon {{ m_sGuid "{provider}" m_sTitle "Unused" }} }} }} }}')
+            command("add", ".")
+            candidate = command("write-tree")
+            cleaned = submission(repo, git, before, candidate, [], stock, workshop)
+            self.assertNotIn("Unused", command("show", cleaned + ":" + name + ".catalog"))
+            self.assertIn("Unused", sidecar.read_text())
+            self.assertEqual(command("write-tree"), candidate)
             layer.write_text('Layer { Entity : "{FFFFFFFFFFFFFFFF}Missing.et" {} }')
             command("add", ".")
             with self.assertRaisesRegex(ValueError, "Missing.et"):

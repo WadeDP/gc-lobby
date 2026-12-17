@@ -65,6 +65,19 @@ identifies the affected roster and stops before changing any catalog.
 The JSON report lists each mission's current coverage and runtime addon GUIDs.
 `dependencyEvidence` gives each addon's saved resource reference or the addon
 that requires it. A terrain addon can supply individual props on another map.
+For stale lists, compare `missingAfterDependencies` and `extraAfterDependencies`
+in the coverage row. These compare both sets after expanding native dependencies
+using the installed projects. Empty lists mean the direct declarations changed
+but the same providers mount. If the old set cannot resolve, the row includes
+`savedDependencyError`. Server baseline extras are outside this comparison.
+
+Create Mission Data, bulk refresh and submission all verify the saved inputs
+through the same scanner. Only verified roots belong in `m_aRuntimeAddonIds`.
+Embedded and external catalogue addon records supply display labels. Refresh
+discards stale editor references and labels outside the verified list. A root
+without a title still loads by GUID. The launcher and website use the runtime
+list together with explicit requirements and version pins.
+
 For faction dependencies, placed characters and the members of placed groups
 select the identity providers. The scanner applies prefab inheritance and
 placement overrides, including replaced, appended and empty unit-slot arrays.
