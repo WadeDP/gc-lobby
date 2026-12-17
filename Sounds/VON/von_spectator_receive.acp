@@ -299,6 +299,16 @@ AudioClass {
    ports 4
   }
  }
+ vars {
+  VariableClass "93214" {
+   id 93214
+   name "Lobby radio gain"
+   version 5
+   tl -240 -320
+   varName "GC_LobbyRadioGain"
+   varResource "{49CE1A7D3B74F5F3}Sounds/VON/GC_VAR_VON.conf"
+  }
+ }
  sounds {
   SoundClass "27657" {
    id 27657
@@ -309,8 +319,8 @@ AudioClass {
     ConnectionsClass "con:64" {
      id 64
      links {
-      ConnectionClass "91002:65" {
-       id 91002
+      ConnectionClass "46098:65" {
+       id 46098
        port 65
       }
      }
@@ -363,16 +373,16 @@ AudioClass {
  buses {
   BusClass "91002" {
    id 91002
-   name "Faction voice gain"
+   name "Lobby voice mix"
    version 7
    tl -128 -256
    ins {
     ConnectionsClass "con:0" {
      id 0
      links {
-      ConnectionClass "91001:3" {
-       id 91001
-       port 3
+      ConnectionClass "93214:65" {
+       id 93214
+       port 65
       }
      }
     }
@@ -541,6 +551,23 @@ AudioClass {
   }
  }
  shaders {
+  ShaderClass "46098" {
+   id 46098
+   name "Shader Radio"
+   version 5
+   tl 64 -256
+   ins {
+    ConnectionsClass "con:64" {
+     id 64
+     links {
+      ConnectionClass "91002:65" {
+       id 91002
+       port 65
+      }
+     }
+    }
+   }
+  }
   ShaderClass "22546" {
    id 22546
    name "Shader Direct"

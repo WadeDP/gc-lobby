@@ -13,7 +13,8 @@ class GC_LobbySpectatorBodyComponent : ScriptComponent
 	protected float m_fPreviousVoiceSignal;
 	protected GC_LobbyManager m_VoiceManager;
 	protected int m_iReceivedVoiceSlot;
-	protected static const float LOWERED_VOICE_MARKER = 2;
+	protected int m_iVoiceSender;
+	protected GC_LobbyPlayerController m_VoiceListener;
 	protected static const float SPECTATOR_VOICE_MARKER = 3;
 
 	//------------------------------------------------------------------------------------------------
@@ -21,20 +22,19 @@ class GC_LobbySpectatorBodyComponent : ScriptComponent
 	//! Priority can arrive after playback starts or end between packets.
 	void ReceiveLobbyVoice(GC_LobbyManager manager, int playerId, int slot)
 	{
-		if (slot < 0)
+		GC_LobbyPlayerController listener = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		if (!listener)
+			return;
+		if (m_VoiceManager != manager || m_iVoiceSender != playerId || m_VoiceListener != listener)
 		{
 			EndLobbyVoice();
-			return;
-		}
-
-		if (m_VoiceManager != manager)
-		{
-			UnbindVoiceGain();
 			m_VoiceManager = manager;
+			m_iVoiceSender = playerId;
+			m_VoiceListener = listener;
 			manager.m_OnPriorityVoiceChanged.Insert(RefreshLobbyVoiceGain);
 		}
 		m_iReceivedVoiceSlot = slot;
-		SetLobbyVoiceLowered(manager.ShouldLowerLobbyVoice(playerId, SCR_PlayerController.GetLocalPlayerId(), slot));
+		listener.SetLobbyVoiceGain(playerId, manager.ShouldLowerLobbyVoice(playerId, listener.GetPlayerId(), slot));
 		GetGame().GetCallqueue().Remove(EndLobbyVoice);
 		GetGame().GetCallqueue().CallLater(EndLobbyVoice, 500);
 	}
@@ -44,33 +44,27 @@ class GC_LobbySpectatorBodyComponent : ScriptComponent
 	{
 		int senderId = GetGame().GetPlayerManager().GetPlayerIdFromControlledEntity(GetOwner());
 		IEntity listener = SCR_PlayerController.GetLocalControlledEntity();
-		if (!m_VoiceManager || m_VoiceManager != GC_LobbyManager.GetManager() || senderId <= 0 || !listener || !listener.FindComponent(GC_LobbySpectatorBodyComponent))
+		if (!m_VoiceManager || m_VoiceManager != GC_LobbyManager.GetManager() || !m_VoiceListener || senderId != m_iVoiceSender || !listener || !listener.FindComponent(GC_LobbySpectatorBodyComponent))
 			return;
 
-		SetLobbyVoiceLowered(m_VoiceManager.ShouldLowerLobbyVoice(senderId, SCR_PlayerController.GetLocalPlayerId(), m_iReceivedVoiceSlot));
+		m_VoiceListener.SetLobbyVoiceGain(senderId, m_VoiceManager.ShouldLowerLobbyVoice(senderId, m_VoiceListener.GetPlayerId(), m_iReceivedVoiceSlot));
 	}
 
 	//------------------------------------------------------------------------------------------------
 	protected void EndLobbyVoice()
 	{
-		UnbindVoiceGain();
-		SetLobbyVoiceLowered(false);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void UnbindVoiceGain()
-	{
 		if (m_VoiceManager)
 			m_VoiceManager.m_OnPriorityVoiceChanged.Remove(RefreshLobbyVoiceGain);
 		m_VoiceManager = null;
+		if (m_VoiceListener)
+			m_VoiceListener.ForgetLobbyVoice(m_iVoiceSender);
+		m_VoiceListener = null;
 		GetGame().GetCallqueue().Remove(EndLobbyVoice);
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Native VoN copies only a fixed set of sender signals into each stream. These
-	//! invisible bodies never enter vehicles. The receive graph bypasses radio
-	//! processing for both normal (3) and lowered (2) spectator speech.
-	void SetLobbyVoiceLowered(bool lowered)
+	//! Invisible bodies never enter vehicles. Mark them to bypass monitored radio effects.
+	protected void MarkSpectatorVoice()
 	{
 		SignalsManagerComponent signals = SignalsManagerComponent.Cast(GetOwner().FindComponent(SignalsManagerComponent));
 		if (!signals || !GC_LobbyManager.GetManager())
@@ -82,20 +76,17 @@ class GC_LobbySpectatorBodyComponent : ScriptComponent
 				return;
 			m_fPreviousVoiceSignal = signals.GetSignalValue(m_iVoiceSignal);
 		}
-		if (lowered)
-			signals.SetSignalValue(m_iVoiceSignal, LOWERED_VOICE_MARKER);
-		else
-			signals.SetSignalValue(m_iVoiceSignal, SPECTATOR_VOICE_MARKER);
+		signals.SetSignalValue(m_iVoiceSignal, SPECTATOR_VOICE_MARKER);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	protected void RestoreVoiceSignal()
 	{
-		UnbindVoiceGain();
+		EndLobbyVoice();
 		if (m_iVoiceSignal < 0)
 			return;
 		SignalsManagerComponent signals = SignalsManagerComponent.Cast(GetOwner().FindComponent(SignalsManagerComponent));
-		if (signals && (signals.GetSignalValue(m_iVoiceSignal) == LOWERED_VOICE_MARKER || signals.GetSignalValue(m_iVoiceSignal) == SPECTATOR_VOICE_MARKER))
+		if (signals && signals.GetSignalValue(m_iVoiceSignal) == SPECTATOR_VOICE_MARKER)
 			signals.SetSignalValue(m_iVoiceSignal, m_fPreviousVoiceSignal);
 		m_iVoiceSignal = -1;
 	}
@@ -122,7 +113,7 @@ class GC_LobbySpectatorBodyComponent : ScriptComponent
 			return;
 		// Replicated character initialization restores visibility after EOnInit.
 		// The call queue also runs for remote proxies without frame callbacks.
-		SetLobbyVoiceLowered(false);
+		MarkSpectatorVoice();
 		GetOwner().ClearFlags(EntityFlags.VISIBLE, true);
 		// Keep native storage and radio processing, but never expose an equipment
 		// inventory or drive this invisible body with ordinary character controls.

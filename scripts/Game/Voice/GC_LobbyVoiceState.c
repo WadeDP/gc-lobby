@@ -102,7 +102,7 @@ class GC_LobbyVoiceState
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Match the incoming radio slot, even when the listener monitors both routes.
+	//! Check the sender's incoming route independently of the listener's transmit key.
 	bool ShouldLowerVoice(int playerId, int listenerId, int slot, GC_LobbyRoster roster)
 	{
 		if (m_mPriorityRooms.IsEmpty() || m_mPriorityRooms.Contains(playerId))
@@ -131,6 +131,9 @@ class GC_LobbyVoiceState
 
 		foreach (int speakerId, string activeRoom : m_mPriorityRooms)
 		{
+			// A priority speaker monitors their room and faction while using either key.
+			if (speakerId == listenerId && activeRoom != ADMIN_BROADCAST)
+				return true;
 			if (activeRoom != room)
 				continue;
 			if (slot == GC_LobbyRadio.FACTION)
