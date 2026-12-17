@@ -88,7 +88,10 @@ class GC_BriefingTitleRowComponent : SCR_ButtonBaseComponent
 		m_wRightAccent.SetVisible(false);
 		m_wRoot.FindAnyWidget("IconSize").SetVisible(false);
 		m_wRoot.FindAnyWidget("OrderSize").SetVisible(false);
-		m_wTitle.SetText(faction.GetFactionName());
+		if (faction)
+			m_wTitle.SetText(faction.GetFactionName());
+		else
+			m_wTitle.SetText("Mission");
 		UpdateVisuals();
 	}
 

@@ -20,6 +20,7 @@ class GC_LobbyParametersComponent : SCR_ScriptedWidgetComponent
 	protected ref array<GC_BriefingParameterRowComponent> m_aRows = {};
 	protected Faction m_ViewerFaction;
 	protected bool m_bViewerAdmin;
+	protected bool m_bShowMission;
 	protected ref array<int> m_aChanges = {};
 	protected int m_iBaseRevision;
 	protected bool m_bDirty;
@@ -91,6 +92,8 @@ class GC_LobbyParametersComponent : SCR_ScriptedWidgetComponent
 		int playerId = m_Controller.GetPlayerId();
 		m_ViewerFaction = m_LobbyManager.GetPlayerFaction(playerId);
 		m_bViewerAdmin = SCR_Global.IsAdmin(playerId);
+		m_bShowMission = m_LobbyManager.CanManageMissionParameters(playerId);
+		m_sSelected = "";
 		if (m_ViewerFaction)
 			m_sSelected = m_ViewerFaction.GetFactionKey();
 		m_Controller.RequestParameterView();
@@ -127,6 +130,12 @@ class GC_LobbyParametersComponent : SCR_ScriptedWidgetComponent
 		int index = m_aSides.Find(GC_BriefingTitleRowComponent.Cast(button));
 		if (index < 0 || m_sSelected == m_aKeys[index])
 			return;
+		// One draft may span factions, but cannot combine faction and mission changes.
+		if ((m_bDirty || m_bSubmitting) && m_sSelected.IsEmpty() != m_aKeys[index].IsEmpty())
+		{
+			SetStatus("Apply or revert before changing scope");
+			return;
+		}
 		m_sSelected = m_aKeys[index];
 		ShowSelectedSide();
 		m_wScroll.SetSliderPos(0, 0);
@@ -155,15 +164,21 @@ class GC_LobbyParametersComponent : SCR_ScriptedWidgetComponent
 		GC_LobbyParameterCatalog catalog = m_LobbyManager.GetScenarioParameterCatalog();
 		foreach (int index, GC_LobbyParameterDefinition definition : catalog.GetDefinitions())
 		{
+			if (definition.IsAdminOnly() && !m_bShowMission)
+				continue;
 			if (!m_bViewerAdmin && !definition.IsVisibleToFaction(m_ViewerFaction))
 				continue;
 
 			string key = definition.GetOwnerFactionKey();
 			if (!m_aKeys.Contains(key))
 			{
-				Faction faction = GetGame().GetFactionManager().GetFactionByKey(key);
-				if (!faction)
-					continue;
+				Faction faction = null;
+				if (!definition.IsAdminOnly())
+				{
+					faction = GetGame().GetFactionManager().GetFactionByKey(key);
+					if (!faction)
+						continue;
+				}
 				Widget tab = GetGame().GetWorkspace().CreateWidgets(SIDE_LAYOUT, m_wSides);
 				tab.SetName("ParameterSide" + key);
 				GC_BriefingTitleRowComponent side = GC_BriefingTitleRowComponent.Cast(tab.FindHandler(GC_BriefingTitleRowComponent));
@@ -194,7 +209,8 @@ class GC_LobbyParametersComponent : SCR_ScriptedWidgetComponent
 		if (!m_Controller || !m_LobbyManager || GC_LobbyManager.GetManager() != m_LobbyManager)
 			return;
 		int playerId = m_Controller.GetPlayerId();
-		if (m_ViewerFaction != m_LobbyManager.GetPlayerFaction(playerId) || m_bViewerAdmin != SCR_Global.IsAdmin(playerId))
+		if (m_bShowMission != m_LobbyManager.CanManageMissionParameters(playerId)
+			|| m_ViewerFaction != m_LobbyManager.GetPlayerFaction(playerId) || m_bViewerAdmin != SCR_Global.IsAdmin(playerId))
 		{
 			RefreshViewer();
 			return;
@@ -213,7 +229,10 @@ class GC_LobbyParametersComponent : SCR_ScriptedWidgetComponent
 					selectedEditable = true;
 			}
 		}
+		bool missionSelected = m_bShowMission && m_sSelected.IsEmpty();
 		int remaining = m_LobbyManager.GC_GetParameterLockRemaining();
+		if (missionSelected)
+			remaining = -1;
 		string lockText = "Pre-briefing";
 		if (remaining > 0)
 			lockText = string.Format("CO lock in %1:%2", remaining / 60, (remaining % 60).ToString(2));
@@ -223,8 +242,10 @@ class GC_LobbyParametersComponent : SCR_ScriptedWidgetComponent
 			lockText = "Synchronizing deadline…";
 		if (m_LobbyManager.GetLobbyPhase() == SCR_EGameModeState.POSTGAME)
 			lockText = "Mission ended";
+		if (missionSelected)
+			lockText = "Locks at match start";
 		m_wLock.SetText(lockText);
-		if (m_LobbyManager.GetLobbyPhase() == SCR_EGameModeState.BRIEFING)
+		if (!missionSelected && m_LobbyManager.GetLobbyPhase() == SCR_EGameModeState.BRIEFING)
 			m_LockAudio.Update(m_wLock, remaining);
 		else
 			m_LockAudio.Reset();
@@ -236,7 +257,9 @@ class GC_LobbyParametersComponent : SCR_ScriptedWidgetComponent
 		if (selectedEditable)
 		{
 			permission = "COMMANDING OFFICER";
-			if (m_bViewerAdmin)
+			if (missionSelected)
+				permission = "MISSION ADMIN";
+			else if (m_bViewerAdmin)
 				permission = "ADMIN OVERRIDE";
 		}
 		m_wPermission.SetText(permission);

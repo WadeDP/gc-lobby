@@ -1574,6 +1574,7 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
 		int playerId = GetPlayerId();
 		if (!Replication.IsServer() || !manager || playerId <= 0 || !GetGame().GetPlayerManager().IsPlayerConnected(playerId)
+			|| GetGame().GetPlayerManager().GetPlayerController(playerId) != this
 			|| !manager.HasScenarioParameters() || GetGame().GetPlayerController() == this)
 			return;
 
@@ -1597,9 +1598,12 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		GC_LobbyManager lobbyManager = GC_LobbyManager.GetManager();
 		bool accepted;
 		int revision = -1;
-		if (lobbyManager)
+		int playerId = GetPlayerId();
+		if (!lobbyManager || playerId <= 0 || GetGame().GetPlayerManager().GetPlayerController(playerId) != this)
+			GC_AdminActionLogger.Log(playerId, "apply-parameters", "scenario-parameters", "rejected-unresolved-owner");
+		else
 		{
-			accepted = lobbyManager.TryApplyScenarioParameters(GetPlayerId(), baseRevision, values);
+			accepted = lobbyManager.TryApplyScenarioParameters(playerId, baseRevision, values);
 			revision = lobbyManager.GetScenarioParameterRevision();
 		}
 		Rpc(RpcDo_ScenarioParameterResult, requestId, accepted, revision);

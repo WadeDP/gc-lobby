@@ -13,12 +13,26 @@ modded class GC_LobbyManager
 	//! Read a detached value from mission actions and conditions.
 	GC_LobbyParameterValue GC_ReadParameter(FactionKey factionKey, string key)
 	{
+		if (factionKey.IsEmpty())
+			return null;
+		return GC_CopyParameter(factionKey, key, false);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	GC_LobbyParameterValue GC_ReadAdminParameter(string key)
+	{
+		return GC_CopyParameter("", key, true);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected GC_LobbyParameterValue GC_CopyParameter(FactionKey factionKey, string key, bool adminOnly)
+	{
 		if (!Replication.IsServer() || m_bShutdown || GetManager() != this || key.IsEmpty() || !EnsureParameterCatalog())
 			return null;
 
 		foreach (int index, GC_LobbyParameterDefinition definition : m_ParameterCatalog.GetDefinitions())
 		{
-			if (definition.GetOwnerFactionKey() != factionKey || definition.GetParameterKey() != key)
+			if (definition.IsAdminOnly() != adminOnly || definition.GetOwnerFactionKey() != factionKey || definition.GetParameterKey() != key)
 				continue;
 			GC_LobbyParameterValue copy = new GC_LobbyParameterValue();
 			copy.CopyFrom(m_ParameterCatalog.FindValue(index));
@@ -114,7 +128,7 @@ modded class GC_LobbyManager
 			return;
 		m_eGC_ParameterPhase = phase;
 		GetGame().GetCallqueue().Remove(GC_TickParameters);
-		if (!EnsureParameterCatalog() || !m_ParameterCatalog.HasDefinitions())
+		if (!EnsureParameterCatalog() || !m_ParameterCatalog.HasFactionDefinitions())
 			return;
 		if (phase == SCR_EGameModeState.BRIEFING)
 		{

@@ -1,0 +1,8 @@
+GameProject {
+ ID "GCLobbyAdminParameterTests"
+ GUID "7BD692D5E81A4206"
+ TITLE "GC Lobby Admin Parameter Tests"
+ Dependencies {
+  "6A115D5DFF7ED870"
+ }
+}

@@ -138,7 +138,8 @@ class GC_BriefingViewComponent : SCR_ScriptedWidgetComponent
         {
             m_LobbyManager.m_OnBriefingsChanged.Insert(OnBriefingsChanged);
             m_LobbyManager.m_OnRegistryReset.Insert(OnRegistryReset);
-            m_LobbyManager.m_OnPlayerAffiliationChanged.Insert(OnPlayerAffiliationChanged);
+            m_LobbyManager.m_OnPlayerAffiliationChanged.Insert(OnLocalViewerChanged);
+            m_LobbyManager.m_OnPlayerRoleChanged.Insert(OnLocalViewerChanged);
             m_LobbyManager.m_OnScenarioParametersChanged.Insert(OnScenarioParametersChanged);
             m_LobbyManager.m_OnLobbyPhaseChanged.Insert(OnLobbyPhaseChanged);
         }
@@ -168,7 +169,8 @@ class GC_BriefingViewComponent : SCR_ScriptedWidgetComponent
         {
             m_LobbyManager.m_OnBriefingsChanged.Remove(OnBriefingsChanged);
             m_LobbyManager.m_OnRegistryReset.Remove(OnRegistryReset);
-            m_LobbyManager.m_OnPlayerAffiliationChanged.Remove(OnPlayerAffiliationChanged);
+            m_LobbyManager.m_OnPlayerAffiliationChanged.Remove(OnLocalViewerChanged);
+            m_LobbyManager.m_OnPlayerRoleChanged.Remove(OnLocalViewerChanged);
             m_LobbyManager.m_OnScenarioParametersChanged.Remove(OnScenarioParametersChanged);
             m_LobbyManager.m_OnLobbyPhaseChanged.Remove(OnLobbyPhaseChanged);
         }
@@ -303,7 +305,7 @@ class GC_BriefingViewComponent : SCR_ScriptedWidgetComponent
         RefreshBriefings();
     }
 
-    protected void OnPlayerAffiliationChanged(int playerId)
+    protected void OnLocalViewerChanged(int playerId)
     {
 		PlayerController playerController = GetGame().GetPlayerController();
 		if (playerController && playerController.GetPlayerId() == playerId)
@@ -417,14 +419,13 @@ class GC_BriefingViewComponent : SCR_ScriptedWidgetComponent
     {
         bool hasParameters;
         bool catalogValid = m_LobbyManager && m_LobbyManager.IsScenarioParameterCatalogValid();
-        int definitionCount;
-        if (catalogValid)
-        {
-            array<ref GC_LobbyParameterDefinition> definitions = m_LobbyManager.GetScenarioParameterDefinitions();
-            if (definitions)
-                definitionCount = definitions.Count();
-            hasParameters = definitionCount > 0;
-        }
+		if (catalogValid)
+		{
+			GC_LobbyParameterCatalog catalog = m_LobbyManager.GetScenarioParameterCatalog();
+			PlayerController controller = GetGame().GetPlayerController();
+			hasParameters = catalog.HasFactionDefinitions() || (catalog.HasDefinitions() && controller
+				&& m_LobbyManager.CanManageMissionParameters(controller.GetPlayerId()));
+		}
 
         bool visibilityChanged = m_wParametersTabRoot && m_wParametersTabRoot.IsVisible() != hasParameters;
         if (m_wParametersTabRoot)

@@ -107,6 +107,25 @@ by default). Match start locks earlier. Admins can override either side until
 postgame. Apply submits all changed rows together, including other tabs.
 The server rejects stale, duplicate, invalid and unauthorized changes atomically.
 
+### Mission-wide admin settings
+
+Enable **Admin Only** (`m_bAdminOnly`, off by default) for a mission-wide rule.
+Give it a nonempty **Parameter Key** unique across the entire catalog, leave
+**Owner Faction Key** and **Visible Faction Keys** empty and use effect **NONE**.
+Faction keys for ordinary parameters remain scoped to their owner. A collision
+with an admin key or a faction respawn binding on an admin rule invalidates the catalog.
+
+An authenticated admin can open **Preview → Parameters → Mission** without
+taking a slot and can adjust the same rules in Briefing until Match starts.
+Apply or revert a draft before switching between Mission and a faction. The
+server rejects mixed submissions. Faction permissions and deadlines still
+apply, including admin overrides during Match.
+
+On the server, read a detached value with `manager.GC_ReadAdminParameter("night")`.
+Check for null and the expected type before using it. Faction reads never resolve
+mission-wide keys. The usual change scripts and events run after a successful
+commit. Non-admin snapshots carry the authored defaults for these settings.
+
 ### Choose an input
 
 | Definition | Player control | Author settings |

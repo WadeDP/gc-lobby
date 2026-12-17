@@ -67,7 +67,10 @@ class GC_LobbyParameterDefinition
 	[Attribute("0", UIWidgets.ComboBox, "Gameplay consumer; non-NONE requires a nonnegative integer", enumType: GC_ELobbyParameterEffect)]
 	protected GC_ELobbyParameterEffect m_eEffect;
 
-	[Attribute("", UIWidgets.Auto, "Required authoritative owner faction key")]
+	[Attribute("0", UIWidgets.CheckBox, "Mission-wide admin setting. Requires a globally unique key, no faction and effect NONE.")]
+	protected bool m_bAdminOnly;
+
+	[Attribute("", UIWidgets.Auto, "Required for faction settings only")]
 	protected FactionKey m_sOwnerFactionKey;
 
 	[Attribute("", UIWidgets.Auto, "Additional factions allowed when Hide From Other Factions is enabled")]
@@ -76,15 +79,16 @@ class GC_LobbyParameterDefinition
 	[Attribute("0", UIWidgets.CheckBox, "Hide this choice from other factions and unassigned players. Admins always see it.")]
 	protected bool m_bHideFromOtherFactions;
 
-	[Attribute("", UIWidgets.EditBox, "Stable mission script and condition key, unique within this faction. Optional.")]
+	[Attribute("", UIWidgets.EditBox, "Stable mission script and condition key, optional per faction, required and globally unique for admin settings.")]
 	protected string m_sParameterKey;
 
 	[Attribute("", UIWidgets.Auto, "Optional top-level mission event to check after this input changes. Normal phase, conditions and limits apply.")]
 	GC_MissionEventName m_sOnChangeEvent;
 
-	[Attribute("", UIWidgets.Object, "Optional server script to run once after a successful change. Read the committed inputs with GC_ReadParameter.")]
+	[Attribute("", UIWidgets.Object, "Optional server script to run once after a successful change. Read committed inputs with GC_ReadParameter or GC_ReadAdminParameter.")]
 	ref GC_MissionScript m_OnChangeScript;
 
+	bool IsAdminOnly() { return m_bAdminOnly; }
 	string GetParameterKey() { return m_sParameterKey; }
 
 	string GetLabel() { return m_sLabel; }
@@ -102,6 +106,9 @@ class GC_LobbyParameterDefinition
 
 	bool IsVisibleToFaction(Faction faction)
 	{
+		if (m_bAdminOnly)
+			return false;
+
 		if (!m_bHideFromOtherFactions)
 			return true;
 
@@ -447,6 +454,16 @@ class GC_LobbyParameterCatalog
 	array<ref GC_LobbyParameterValue> GetValues() { return m_aValues; }
 	int GetRevision() { return m_iRevision; }
 	bool IsValid() { return m_bValid; }
+	bool HasFactionDefinitions()
+	{
+		foreach (GC_LobbyParameterDefinition definition : GetDefinitions())
+		{
+			if (!definition.IsAdminOnly())
+				return true;
+		}
+		return false;
+	}
+
 	bool HasDefinitions() { return m_bValid && GetDefinitions().Count() > 0; }
 
 	//! Validates static prefab data and creates defaults when the runtime has not
@@ -547,6 +564,8 @@ class GC_LobbyParameterCatalog
 			return false;
 		}
 
+		array<string> adminKeys = {};
+		array<string> factionKeys = {};
 		array<string> effectOwners = {};
 		array<string> keys = {};
 		foreach (GC_LobbyParameterDefinition definition : definitions)
@@ -559,7 +578,7 @@ class GC_LobbyParameterCatalog
 
 			if (definition.GetLabel().Length() > GC_LobbyParameterDefinition.MAX_LABEL_LENGTH
 				|| definition.GetDescription().Length() > GC_LobbyParameterDefinition.MAX_DESCRIPTION_LENGTH
-				|| !ValidateOwnerFactionKey(definition.GetOwnerFactionKey())
+				|| (!definition.IsAdminOnly() && !ValidateOwnerFactionKey(definition.GetOwnerFactionKey()))
 				|| !ValidateFactionKeys(definition.GetVisibleFactionKeys()))
 			{
 				PrintFormat("GC | Parameters | catalog rejected: metadata invalid label=%1", definition.GetLabel(), level: LogLevel.ERROR);
@@ -567,6 +586,20 @@ class GC_LobbyParameterCatalog
 			}
 
 			string key = definition.GetParameterKey();
+			if (definition.IsAdminOnly())
+			{
+				if (key.IsEmpty() || !definition.GetOwnerFactionKey().IsEmpty() || !definition.GetVisibleFactionKeys().IsEmpty()
+					|| definition.GetEffect() != GC_ELobbyParameterEffect.NONE || factionKeys.Contains(key))
+					return false;
+				adminKeys.Insert(key);
+			}
+			else if (!key.IsEmpty())
+			{
+				if (adminKeys.Contains(key))
+					return false;
+				factionKeys.Insert(key);
+			}
+
 			if (!key.IsEmpty())
 			{
 				string scopedKey = definition.GetOwnerFactionKey() + ":" + key;

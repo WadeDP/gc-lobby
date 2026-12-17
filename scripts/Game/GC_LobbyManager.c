@@ -2547,6 +2547,13 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			{
 				GetAdminSelectedPlayer();
 				m_OnAdminSelectionChanged.Invoke();
+				// Replace private choices on logout even when no parameter panel is open.
+				if (Replication.IsServer() && !SCR_Global.IsAdmin(playerId))
+				{
+					GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
+					if (controller)
+						controller.SendParameterView();
+				}
 				m_OnPlayerRoleChanged.Invoke(playerId);
 				completed.Insert(playerId);
 				continue;
@@ -4586,6 +4593,22 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		return remaining == 0 || remaining == -2;
 	}
 
+	//! Shared by the pre-match UI and the authoritative commit path.
+	bool CanManageMissionParameters(int playerId)
+	{
+		if (GetManager() != this || m_bShutdown || playerId <= 0)
+			return false;
+		SCR_EGameModeState phase = GetLobbyPhase();
+		if (phase != SCR_EGameModeState.PREGAME && phase != SCR_EGameModeState.SLOTTING && phase != SCR_EGameModeState.BRIEFING)
+			return false;
+
+		PlayerController controller = GetGame().GetPlayerController();
+		if (Replication.IsServer())
+			controller = GetGame().GetPlayerManager().GetPlayerController(playerId);
+		return controller && controller.GetPlayerId() == playerId && GC_AdminSession.HasAccess(controller);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	//! Authentication and current command ownership are checked on every execution.
 	bool CanModifyScenarioParameter(int playerId, int definitionIndex)
 	{
@@ -4596,6 +4619,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		GC_LobbyParameterDefinition definition = m_ParameterCatalog.FindDefinition(definitionIndex);
 		if (!definition)
 			return false;
+
+		if (definition.IsAdminOnly())
+			return CanManageMissionParameters(playerId);
 
 		if (SCR_Global.IsAdmin(playerId))
 			return true;
@@ -4642,6 +4668,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			return false;
 		}
 
+		bool adminScope;
 		array<int> changed = {};
 		foreach (GC_LobbyParameterValue value : values)
 		{
@@ -4652,6 +4679,13 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			}
 
 			int index = value.GetDefinitionIndex();
+			bool adminOnly = m_ParameterCatalog.FindDefinition(index).IsAdminOnly();
+			if (!changed.IsEmpty() && adminScope != adminOnly)
+			{
+				GC_AdminActionLogger.Log(playerId, "apply-parameters", "scenario-parameters", "rejected-mixed-scope");
+				return false;
+			}
+			adminScope = adminOnly;
 			if (GC_LobbyParameterCatalog.AreValuesEqual(merged[index], value))
 			{
 				GC_AdminActionLogger.Log(playerId, "apply-parameters", "scenario-parameters", "rejected-no-change");
@@ -4678,7 +4712,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			if (controller)
 				controller.SendParameterView();
 		}
-		GC_AdminActionLogger.Log(playerId, "apply-parameters", string.Format("revision=%1 changes=%2", revision, changed.Count()), "succeeded");
+		GC_AdminActionLogger.Log(playerId, "apply-parameters", string.Format("revision=%1 changes=%2 adminOnly=%3", revision, changed.Count(), adminScope), "succeeded");
 		return true;
 	}
 
