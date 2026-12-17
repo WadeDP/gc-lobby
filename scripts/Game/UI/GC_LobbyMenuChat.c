@@ -10,7 +10,7 @@ class GC_LobbyMenuChat
 	{
 		return GC_Lobby_PreviewMenu.Cast(menu) || GC_Lobby_SlottingMenu.Cast(menu)
 			|| GC_Lobby_SpectatorMenu.Cast(menu) || GC_Lobby_DebriefMenu.Cast(menu)
-			|| GC_Lobby_VotingMenu.Cast(menu);
+			|| GC_Lobby_VotingMenu.Cast(menu) || GC_AdminToolsMenu.Cast(menu);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -60,10 +60,16 @@ class GC_LobbyMenuChat
 	}
 
 	//------------------------------------------------------------------------------------------------
+	bool IsOpen()
+	{
+		return m_Panel && m_Panel.IsOpen();
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void Close()
 	{
 		GetGame().GetCallqueue().Remove(Toggle);
-		if (m_Panel && m_Panel.IsOpen())
+		if (IsOpen())
 			SCR_ChatPanelManager.GetInstance().CloseChatPanel(m_Panel);
 	}
 

@@ -662,5 +662,45 @@ TextWidgetClass { Name "ReservationStatus" Slot FrameWidgetSlot { Anchor 0 0.75 
    "Ignore Cursor" 1
    Wrap 1
   }
+  FrameWidgetClass : "{D89BBA18F99053D6}UI/layouts/HUD/Chat/ChatHud.layout" {
+   Name "Chat"
+   "Z Order" 30
+   Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 8 OffsetTop 70 OffsetRight 8 OffsetBottom 0 }
+   {
+    OverlayWidgetClass "{585F053862A9FD1C}" {
+     Prefab "{585F053862A9FD1C}"
+     {
+      OverlayWidgetClass "{56150B2288F76A08}" {
+       Prefab "{56150B2288F76A08}"
+       {
+        VerticalLayoutWidgetClass "{00000000BC2C2020}" {
+         Prefab "{00000000BC2C2020}"
+         {
+          OverlayWidgetClass "{563296652233D952}" {
+           Prefab "{563296652233D952}"
+           {
+            OverlayWidgetClass "{0000000076CB44EF}" {
+             Prefab "{0000000076CB44EF}"
+             {
+              PanelWidgetClass {
+               Name "ChatInputBackground"
+               Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 }
+               "Z Order" -1
+               "Ignore Cursor" 1
+               Color 0.015 0.022 0.032 1
+               style full
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
  }
 }
