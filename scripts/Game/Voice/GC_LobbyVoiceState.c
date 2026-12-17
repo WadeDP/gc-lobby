@@ -102,8 +102,7 @@ class GC_LobbyVoiceState
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Faction priority competes with both routes heard by that faction's listeners.
-	//! Chat priority stays local to the selected room.
+	//! Match the incoming radio slot, even when the listener monitors both routes.
 	bool ShouldLowerVoice(int playerId, int listenerId, int slot, GC_LobbyRoster roster)
 	{
 		if (m_mPriorityRooms.IsEmpty() || m_mPriorityRooms.Contains(playerId))
@@ -112,20 +111,19 @@ class GC_LobbyVoiceState
 		if (!listener)
 			return false;
 
-		string chat = listener.GetRoomKey();
 		Faction listenerFaction = roster.GetPlayerFaction(listenerId);
-		string factionRoom;
-		if (listenerFaction)
-			factionRoom = "faction:" + listenerFaction.GetFactionKey();
+		string room;
 		if (slot == GC_LobbyRadio.FACTION)
 		{
 			if (!listenerFaction || roster.GetPlayerFaction(playerId) != listenerFaction)
 				return false;
+			room = "faction:" + listenerFaction.GetFactionKey();
 		}
 		else if (slot == GC_LobbyRadio.CHAT)
 		{
+			room = listener.GetRoomKey();
 			GC_VoiceChannelAssignment sender = Get(playerId);
-			if (!sender || sender.GetRoomKey() != chat)
+			if (!sender || sender.GetRoomKey() != room)
 				return false;
 		}
 		else
@@ -133,10 +131,10 @@ class GC_LobbyVoiceState
 
 		foreach (int speakerId, string activeRoom : m_mPriorityRooms)
 		{
-			if (listenerFaction && activeRoom == factionRoom)
-				return true;
-			if (activeRoom != chat || (slot == GC_LobbyRadio.FACTION && roster.GetPlayerFaction(speakerId) != listenerFaction))
+			if (activeRoom != room)
 				continue;
+			if (slot == GC_LobbyRadio.FACTION)
+				return true;
 
 			// Global and admin-assigned rooms can mix factions. Only admin and
 			// manually granted priority can lower voices across faction lines.
