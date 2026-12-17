@@ -14,6 +14,9 @@ INPUTS = ("addon.gproj", "thumbnail.png", "Configs", "Language", "Prefabs",
           "scripts/Game", "scripts/GameCode", "Sounds", "UI", "worlds")
 CONNECTION = "scripts/game/lobby/gc_missionserverconnection.c"
 PAYLOAD = "scripts/game/lobby/gc_missionclientpayload.c"
+WELCOME = "scripts/game/player/gc_firstvisitcontroller.c"
+INVITE_HOST = b'protected static const string GC_DISCORD_HOST = "discord.globalconflicts.net";'
+INVITE_CALL = b'platform.OpenBrowser("https://" + GC_DISCORD_HOST + "/");'
 SECRET = re.compile(rb"""(?ix)
     bearer\s+[a-z0-9._~-]{16,}
     | (?:api[_-]?key|clientsecret|access_token)["']?\s*[:=]\s*["']?[^\s"']{8,}
@@ -35,7 +38,11 @@ def check(entries):
         if SECRET.search(data):
             raise ValueError(f"Possible credential in {name}")
         if path.suffix in {".c", ".layout", ".conf", ".et"}:
-            if re.search(rb"OpenBrowser|SCR_BrowserLinkComponent|allowLocalTest", data, re.I):
+            # Only the constant, displayed address and single invite call may reference the host.
+            web_data = data
+            if key == WELCOME and INVITE_HOST in data and data.lower().count(b"gc_discord_host") == 3:
+                web_data = data.replace(INVITE_CALL, b"", 1)
+            if re.search(rb"OpenBrowser|SCR_BrowserLinkComponent|allowLocalTest", web_data, re.I):
                 raise ValueError(f"Forbidden web access in {name}")
             if key != CONNECTION and re.search(rb"GetRestApi|SetHeaders\s*\(", data, re.I):
                 raise ValueError(f"Unexpected HTTP entry point in {name}")
