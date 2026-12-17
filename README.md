@@ -26,11 +26,20 @@ countdown. Double-tap **J** by default (rebind under **Global Conflicts**).
 **Automatic** tries once as soon as eligible. **Off** disables teleporting
 without blocking joins. The mission's faction list and cutoff still apply.
 
-JIP checks the squad leader first, then the other members in squad order.
+Manual and automatic JIP send only the offer number to the server. The
+joining client can request JIP even when no squadmates are in replication
+range. The server checks the squad leader first, then the other members in squad order.
 It skips anyone within 30 meters, dead or unconscious, and anyone without
 a safe landing spot or an accessible vehicle seat. A failed attempt gives
 the player a reason and a fresh 60 seconds to retry manually. A move whose
 outcome cannot be verified is closed to prevent duplicate teleports.
+
+On foot, the server sends a landing position and stance. For vehicle JIP,
+the server reserves a seat and requests streaming for the vehicle and seat
+owner. The client waits up to eight seconds to resolve the seat on that
+vehicle. The server then rechecks the squadmate, vehicle and reservation
+before authorizing entry. The owning client performs the move in both
+cases, and the server verifies arrival.
 
 The server tracks each account and slot together for the mission. Returning
 to a slot preserves its original deadline or used status. A different player

@@ -4,6 +4,7 @@ modded class GC_LobbyPlayerController
 	protected int m_iGC_JipVehicleSequence;
 	protected int m_iGC_JipSeatSequence;
 	protected RplId m_GC_JipSeatCharacter;
+	protected RplId m_GC_JipSeatVehicle;
 	protected RplId m_GC_JipSeatOwner;
 	protected int m_iGC_JipSeatId;
 	protected int m_iGC_JipSeatChecks;
@@ -25,24 +26,25 @@ modded class GC_LobbyPlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void GC_PrepareJipSeat(int sequence, RplId character, RplId owner, int seatId)
+	void GC_PrepareJipSeat(int sequence, RplId character, RplId vehicle, RplId owner, int seatId)
 	{
 		if (!Replication.IsServer())
 			return;
 		if (GetGame().GetPlayerController() == this)
-			GC_RpcPrepareJipSeat(sequence, character, owner, seatId);
+			GC_RpcPrepareJipSeat(sequence, character, vehicle, owner, seatId);
 		else
-			Rpc(GC_RpcPrepareJipSeat, sequence, character, owner, seatId);
+			Rpc(GC_RpcPrepareJipSeat, sequence, character, vehicle, owner, seatId);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
-	protected void GC_RpcPrepareJipSeat(int sequence, RplId character, RplId owner, int seatId)
+	protected void GC_RpcPrepareJipSeat(int sequence, RplId character, RplId vehicle, RplId owner, int seatId)
 	{
 		if (GetGame().GetPlayerController() != this || !GC_LobbyGameMode.GetGameMode())
 			return;
 		m_iGC_JipSeatSequence = sequence;
 		m_GC_JipSeatCharacter = character;
+		m_GC_JipSeatVehicle = vehicle;
 		m_GC_JipSeatOwner = owner;
 		m_iGC_JipSeatId = seatId;
 		m_iGC_JipSeatChecks = 0;
@@ -52,14 +54,30 @@ modded class GC_LobbyPlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
+	protected BaseCompartmentSlot GC_ResolveJipSeat()
+	{
+		RplComponent vehicle = RplComponent.Cast(Replication.FindItem(m_GC_JipSeatVehicle));
+		RplComponent owner = RplComponent.Cast(Replication.FindItem(m_GC_JipSeatOwner));
+		if (!vehicle || !vehicle.GetEntity() || !owner || !owner.GetEntity())
+			return null;
+
+		BaseCompartmentManagerComponent manager = BaseCompartmentManagerComponent.Cast(owner.GetEntity().FindComponent(BaseCompartmentManagerComponent));
+		if (!manager)
+			return null;
+		BaseCompartmentSlot seat = manager.FindCompartment(m_iGC_JipSeatId);
+		if (!seat || seat.GetOwner() != owner.GetEntity() || !GC_JipVehicleMove.SeatBelongsToVehicle(seat, vehicle.GetEntity()))
+			return null;
+		return seat;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void GC_WaitForJipSeat()
 	{
 		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
 		if (m_iGC_JipSeatSequence == 0 || !mode || mode.GetState() != SCR_EGameModeState.GAME
 			|| GetGame().GetPlayerController() != this)
 			return;
-		RplComponent owner = RplComponent.Cast(Replication.FindItem(m_GC_JipSeatOwner));
-		if (owner && owner.GetEntity())
+		if (GC_ResolveJipSeat())
 		{
 			if (Replication.IsServer())
 				GC_RpcJipSeatReady(m_iGC_JipSeatSequence);
@@ -109,13 +127,7 @@ modded class GC_LobbyPlayerController
 		m_bGC_JipSeatExecuted = true;
 		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
 		ChimeraCharacter character = ChimeraCharacter.Cast(GetControlledEntity());
-		RplComponent owner = RplComponent.Cast(Replication.FindItem(m_GC_JipSeatOwner));
-		BaseCompartmentManagerComponent manager;
-		if (owner && owner.GetEntity())
-			manager = BaseCompartmentManagerComponent.Cast(owner.GetEntity().FindComponent(BaseCompartmentManagerComponent));
-		BaseCompartmentSlot seat;
-		if (manager)
-			seat = manager.FindCompartment(m_iGC_JipSeatId);
+		BaseCompartmentSlot seat = GC_ResolveJipSeat();
 		if (!mode || mode.GetState() != SCR_EGameModeState.GAME || !character
 			|| Replication.FindItemId(character) != m_GC_JipSeatCharacter || !seat
 			|| seat.IsOccupied() || !seat.IsCompartmentAccessible() || seat.IsGetInLockedFor(character)
@@ -125,7 +137,7 @@ modded class GC_LobbyPlayerController
 			Rpc(GC_RpcJipSeatRejected, sequence);
 			return;
 		}
-		if (!character.GetCompartmentAccessComponent().GetInVehicle(owner.GetEntity(), seat, true, -1, ECloseDoorAfterActions.INVALID, false))
+		if (!character.GetCompartmentAccessComponent().GetInVehicle(seat.GetOwner(), seat, true, -1, ECloseDoorAfterActions.INVALID, false))
 			Rpc(GC_RpcJipSeatRejected, sequence);
 	}
 

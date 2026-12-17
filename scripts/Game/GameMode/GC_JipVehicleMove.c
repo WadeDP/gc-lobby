@@ -86,8 +86,20 @@ class GC_JipVehicleMove
 			m_bPinned = true;
 		}
 		GetGame().GetCallqueue().CallLater(Poll, 250, true);
-		controller.GC_PrepareJipSeat(sequence, m_CharacterId, m_SeatReplication.Id(), m_Seat.GetCompartmentSlotID());
+		controller.GC_PrepareJipSeat(sequence, m_CharacterId, m_VehicleReplication.Id(), m_SeatReplication.Id(), m_Seat.GetCompartmentSlotID());
 		return string.Empty;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! A child compartment can stream separately or detach while the request is pending.
+	static bool SeatBelongsToVehicle(BaseCompartmentSlot seat, IEntity vehicle)
+	{
+		if (!seat || !vehicle)
+			return false;
+		IEntity owner = seat.GetOwner();
+		while (owner && owner != vehicle)
+			owner = owner.GetParent();
+		return owner == vehicle;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -95,7 +107,7 @@ class GC_JipVehicleMove
 	{
 		if (!m_bActive || m_bSubmitted || sequence != m_iSequence)
 			return;
-		if (!Validate() || !m_Seat || !m_Seat.IsReservedBy(m_Character)
+		if (!Validate() || !SeatBelongsToVehicle(m_Seat, m_Vehicle) || !m_Seat.IsReservedBy(m_Character)
 			|| m_Seat.IsOccupied() || !m_Seat.IsCompartmentAccessible() || m_Seat.IsGetInLockedFor(m_Character))
 		{
 			Finish("#GC-Jip_Retry");
