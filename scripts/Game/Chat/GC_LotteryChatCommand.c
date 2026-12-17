@@ -7,6 +7,7 @@ class GC_LobbyNoticeChatMessage : SCR_ChatMessage
 }
 
 //! Use native slash-command parsing. Unrelated modes retain their command handler.
+[BaseContainerProps(configRoot: true)]
 modded class SCR_ChatPanelManager
 {
 	protected static const string GC_LOTTERY_COMMAND = "join";

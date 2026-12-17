@@ -10,6 +10,7 @@ class GC_DiscordAdminChatMessage : SCR_ChatMessageGeneral
 }
 
 //! Server-originated rows use native history without resubmitting text to a channel.
+[BaseContainerProps(configRoot: true)]
 modded class SCR_ChatPanelManager
 {
 	//------------------------------------------------------------------------------------------------

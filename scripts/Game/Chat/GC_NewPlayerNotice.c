@@ -4,6 +4,7 @@ class GC_NewPlayerNotice : SCR_ChatMessageGeneral
 	void GC_NewPlayerNotice(string message, BaseChatChannel channel, int senderId, string senderName) {}
 }
 
+[BaseContainerProps(configRoot: true)]
 modded class SCR_ChatPanelManager
 {
 	void GC_ShowNewPlayerNotice(string playerName)

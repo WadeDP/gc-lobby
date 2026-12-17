@@ -1,5 +1,6 @@
 //! Render owner-only PMs with the native Admin row. Never publish them to the shared
 //! channel, open a receive window, or submit them to the chat relay.
+[BaseContainerProps(configRoot: true)]
 modded class SCR_ChatPanelManager
 {
 	BaseChatChannel GC_AdminChannel()
