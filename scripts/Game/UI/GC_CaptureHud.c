@@ -48,12 +48,15 @@ modded class GC_LobbyPlayerController
 	protected void GC_DrawCapture(Widget card, string title, string key, string state, float position, int direction)
 	{
 		TextWidget.Cast(card.FindAnyWidget("Objective")).SetText(title);
+		bool paused = state == "PAUSED";
+		if (paused)
+			state = "CONTESTED";
 		TextWidget.Cast(card.FindAnyWidget("Status")).SetText(state);
 		ImageWidget arrow = ImageWidget.Cast(card.FindAnyWidget("Arrow"));
 		arrow.SetVisible(direction != 0);
 		arrow.SetRotation(-90 * direction);
-		card.FindAnyWidget("PauseLeft").SetVisible(state == "PAUSED");
-		card.FindAnyWidget("PauseRight").SetVisible(state == "PAUSED");
+		card.FindAnyWidget("PauseLeft").SetVisible(paused);
+		card.FindAnyWidget("PauseRight").SetVisible(paused);
 
 		Faction faction;
 		if (!key.IsEmpty())
