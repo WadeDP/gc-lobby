@@ -97,7 +97,7 @@ FrameWidgetClass {
   PanelWidgetClass {
    Name "LeftFill"
    "Ignore Cursor" 1
-   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 204 OffsetTop 39 OffsetRight -204 OffsetBottom -45 }
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 204 OffsetTop 39 OffsetRight -204 OffsetBottom -45 Alignment 1 0 }
    Color 1 1 1 1
    style full
   }
@@ -118,14 +118,14 @@ FrameWidgetClass {
   PanelWidgetClass {
    Name "LeftHead"
    "Ignore Cursor" 1
-   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 202 OffsetTop 37 OffsetRight -206 OffsetBottom -47 }
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 204 OffsetTop 37 OffsetRight -208 OffsetBottom -47 Alignment 0.5 0 }
    Color 1 1 1 1
    style full
   }
   PanelWidgetClass {
    Name "Head"
    "Ignore Cursor" 1
-   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 202 OffsetTop 37 OffsetRight -206 OffsetBottom -47 }
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 204 OffsetTop 37 OffsetRight -208 OffsetBottom -47 Alignment 0.5 0 }
    Color 1 1 1 1
    style full
   }

@@ -1,3 +1,25 @@
+//! Snap the moving tick in screen space so its two edges never round independently.
+class GC_CaptureTickAnimation : WidgetAnimationPosition
+{
+	//------------------------------------------------------------------------------------------------
+	static void Place(Widget tick, float x)
+	{
+		WorkspaceWidget workspace = GetGame().GetWorkspace();
+		float parentX, parentY;
+		tick.GetParent().GetScreenPos(parentX, parentY);
+		// Stay clear of both integer and half-pixel boundaries after the DPI round trip.
+		float center = Math.Round(parentX + workspace.DPIScale(x)) + 0.25;
+		FrameSlot.SetPosX(tick, workspace.DPIUnscale(center - parentX));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected override void Animate(bool finished)
+	{
+		if (m_wWidget && m_wWidget.GetParent())
+			Place(m_wWidget, Math.Lerp(m_fValueDefault[0], m_fValueTarget[0], m_fValue));
+	}
+}
+
 //! Short-lived owner snapshots keep late joiners current without adding entries to message history.
 modded class GC_LobbyPlayerController
 {
@@ -30,7 +52,7 @@ modded class GC_LobbyPlayerController
 		while (m_aGC_CaptureCards.Count() > titles.Count())
 		{
 			int last = m_aGC_CaptureCards.Count() - 1;
-			m_aGC_CaptureCards[last].RemoveFromHierarchy();
+			GC_RemoveCaptureCard(m_aGC_CaptureCards[last]);
 			m_aGC_CaptureCards.Remove(last);
 		}
 		foreach (int i, string title : titles)
@@ -55,9 +77,11 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	protected void GC_DrawCapture(Widget card, string title, string leftKey, string rightKey, string state, vector bar, bool dual)
 	{
-		TextWidget.Cast(card.FindAnyWidget("Objective")).SetText(title);
+		TextWidget objective = TextWidget.Cast(card.FindAnyWidget("Objective"));
+		bool sameObjective = objective.GetText() == title;
+		objective.SetText(title);
 		bool paused = state == "PAUSED";
-		if (paused)
+		if (paused && dual)
 			state = "CONTESTED";
 		TextWidget.Cast(card.FindAnyWidget("Status")).SetText(state);
 		int direction = bar[2];
@@ -69,39 +93,59 @@ modded class GC_LobbyPlayerController
 
 		TextWidget left = TextWidget.Cast(card.FindAnyWidget("LeftKey"));
 		TextWidget right = TextWidget.Cast(card.FindAnyWidget("RightKey"));
-		left.SetVisible(dual);
-		right.SetVisible(dual);
-		card.FindAnyWidget("Center").SetVisible(dual);
+		Widget center = card.FindAnyWidget("Center");
+		bool labeled = !rightKey.IsEmpty();
+		string leftLabel = leftKey;
+		string rightLabel = rightKey;
+		if (!dual && labeled)
+		{
+			leftLabel = rightKey;
+			int percent = Math.Floor(bar[1] * 100);
+			rightLabel = percent.ToString() + "%";
+		}
+
+		// Reused cards and changes of scale must start at the authoritative position.
+		bool animate = sameObjective && !paused && center.IsVisible() == dual
+			&& left.GetText() == leftLabel && (!dual || right.GetText() == rightLabel);
+		left.SetVisible(labeled);
+		right.SetVisible(labeled);
+		center.SetVisible(dual);
+		left.SetText(leftLabel);
+		right.SetText(rightLabel);
+
+		float start = 14;
+		if (labeled)
+			start = 68;
+		float span = 204 - start;
 		Widget track = card.FindAnyWidget("Track");
-		float origin = 14;
-		float span = 380;
+		FrameSlot.SetPosX(track, start);
+		FrameSlot.SetSizeX(track, 2 * span);
 		if (dual)
-		{
-			left.SetText(leftKey);
-			right.SetText(rightKey);
-			origin = 204;
-			span = 136;
-			FrameSlot.SetPosX(track, origin - span);
-			FrameSlot.SetSizeX(track, span * 2);
-		}
+			start = 204;
 		else
-		{
-			FrameSlot.SetPosX(track, origin);
-			FrameSlot.SetSizeX(track, span);
-		}
-		GC_DrawCaptureFill(card, "Left", leftKey, origin, -span * bar[0], dual && bar[0] > 0);
-		GC_DrawCaptureFill(card, "", rightKey, origin, span * bar[1], !dual || bar[1] > 0);
+			span *= 2;
+		GC_DrawCaptureFill(card, "Left", leftKey, 204, span * bar[0], false, animate);
+		GC_DrawCaptureFill(card, "", rightKey, start, span * bar[1], !dual, animate);
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void GC_DrawCaptureFill(Widget card, string prefix, string key, float origin, float offset, bool visible)
+	protected void GC_DrawCaptureFill(Widget card, string prefix, string key, float origin, float width, bool solo, bool animate)
 	{
 		Widget fill = card.FindAnyWidget(prefix + "Fill");
 		Widget head = card.FindAnyWidget(prefix + "Head");
+		AnimateWidget.StopAllAnimations(fill);
+		AnimateWidget.StopAllAnimations(head);
+		// Finish the last step back to neutral before hiding the outgoing tick.
+		bool moving = animate && FrameSlot.GetSizeX(fill) != width;
+		bool visible = solo || width > 0 || moving;
 		fill.SetVisible(visible);
 		head.SetVisible(visible);
 		if (!visible)
+		{
+			FrameSlot.SetSizeX(fill, 0);
+			FrameSlot.SetPosX(head, origin);
 			return;
+		}
 		Faction faction;
 		if (!key.IsEmpty())
 			faction = GetGame().GetFactionManager().GetFactionByKey(key);
@@ -109,9 +153,37 @@ modded class GC_LobbyPlayerController
 			fill.SetColor(faction.GetFactionColor());
 		else
 			fill.SetColor(Color.White);
-		FrameSlot.SetPosX(fill, origin + Math.Min(0, offset));
-		FrameSlot.SetSizeX(fill, Math.AbsFloat(offset));
-		FrameSlot.SetPosX(head, origin - 2 + offset);
+
+		// Keep an even pixel width around the tick's centered anchor.
+		WorkspaceWidget workspace = GetGame().GetWorkspace();
+		FrameSlot.SetSizeX(head, workspace.DPIUnscale(2 * Math.Max(1, Math.Round(workspace.DPIScale(2)))));
+		FrameSlot.SetPosX(fill, origin);
+		float edge = origin + width;
+		if (prefix == "Left")
+			edge = origin - width;
+
+		// Linear, one-second tweens between confirmed samples. Only the fill resizes.
+		if (moving)
+		{
+			float size[2] = {width, FrameSlot.GetSizeY(fill)};
+			float position[2] = {edge, FrameSlot.GetPosY(head)};
+			if (AnimateWidget.Size(fill, size, 1) && AnimateWidget.AddAnimation(new GC_CaptureTickAnimation(head, 1, position)))
+				return;
+		}
+		FrameSlot.SetSizeX(fill, width);
+		GC_CaptureTickAnimation.Place(head, edge);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_RemoveCaptureCard(Widget card)
+	{
+		if (!card)
+			return;
+		AnimateWidget.StopAllAnimations(card.FindAnyWidget("LeftFill"));
+		AnimateWidget.StopAllAnimations(card.FindAnyWidget("LeftHead"));
+		AnimateWidget.StopAllAnimations(card.FindAnyWidget("Fill"));
+		AnimateWidget.StopAllAnimations(card.FindAnyWidget("Head"));
+		card.RemoveFromHierarchy();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -144,10 +216,7 @@ modded class GC_LobbyPlayerController
 	{
 		GetGame().GetCallqueue().Remove(GC_PositionCaptures);
 		foreach (Widget card : m_aGC_CaptureCards)
-		{
-			if (card)
-				card.RemoveFromHierarchy();
-		}
+			GC_RemoveCaptureCard(card);
 		m_aGC_CaptureCards.Clear();
 	}
 }

@@ -27,8 +27,10 @@ class GC_CaptureCard
 			else if (row.m_iDirection > 0)
 				rank = 6;
 		}
-		else if (row.m_bChallenger)
+		else if (row.m_bPresent)
 			rank = 1;
+		if (!row.m_bPresent && row.m_fPosition == 0 && row.m_sStatus == "PAUSED")
+			rank = 0;
 
 		if (!m_Primary || rank > m_iPrimaryRank)
 		{
@@ -56,11 +58,10 @@ class GC_CaptureCard
 		float left;
 		float right = m_Primary.m_fPosition;
 		int direction = m_Primary.m_iDirection;
-		bool dual = m_Other && !rightKey.IsEmpty() && !m_Other.m_sFaction.IsEmpty();
+		bool dual = m_Other && m_Primary.m_bPresent && m_Other.m_bPresent && !rightKey.IsEmpty() && !m_Other.m_sFaction.IsEmpty();
 		if (dual)
 		{
-			if (!m_bMultiple || m_iOtherRank > 0)
-				leftKey = m_Other.m_sFaction;
+			leftKey = m_Other.m_sFaction;
 			if (m_Other.IsActive(now))
 				left = m_Other.m_fPosition;
 			// Stable endpoints even when the primary changes or the sampler iterates in reverse.
@@ -73,7 +74,7 @@ class GC_CaptureCard
 				direction = -direction;
 			}
 		}
-		else if (!m_Primary.m_sForce.IsEmpty())
+		else if (rightKey.IsEmpty() && !m_Primary.m_sForce.IsEmpty())
 			title += "   /   " + m_Primary.m_sForce;
 
 		snapshot.m_aDual.Insert(dual);

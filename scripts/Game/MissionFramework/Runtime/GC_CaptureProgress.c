@@ -3,7 +3,7 @@ class GC_CaptureProgress
 {
 	static const int MAX_ROWS = 3;
 	string m_sForce;
-	bool m_bChallenger;
+	bool m_bPresent;
 	bool m_bLeftEnd;
 	protected GC_AreaCaptureOptions m_Options;
 	protected GC_MissionAreaGeometry m_Area;
@@ -58,20 +58,18 @@ class GC_CaptureProgress
 		m_fUntil = -1;
 		m_sStatus = "";
 		m_iDirection = 0;
-		m_bChallenger = false;
+		m_bPresent = false;
 		m_fPosition = 0;
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void Update(GC_AreaCaptureState capture, float previous, int status, bool tied, float now, bool advancing, bool occupied, bool waiting)
+	void Update(GC_AreaCaptureState capture, float previous, int status, bool tied, float now, bool occupied, bool waiting)
 	{
 		if (waiting)
 		{
 			Hide();
-			m_bChallenger = advancing;
 			return;
 		}
-		m_bChallenger = false;
 		float progress = capture.GetProgress();
 		bool controlled = capture.IsCaptured() != m_bReverse;
 		m_fPosition = 0;
@@ -148,7 +146,7 @@ class GC_CaptureProgress
 	{
 		if (!Replication.IsServer() || manager != GC_LobbyManager.GetManager() || manager.GetLobbyPhase() != SCR_EGameModeState.GAME)
 			return;
-		// Only active objectives need membership checks. Include their idle opponents for stable labels.
+		// A challenger can be inside an active objective while its own timer is waiting.
 		set<string> active = new set<string>();
 		foreach (GC_RuleCondition check, GC_CaptureProgress row : rows)
 		{
