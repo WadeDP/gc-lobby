@@ -16,6 +16,15 @@ modded class SCR_InventoryStorageBaseUI
 //! Read the same configuration used to build occupied AND empty native equipment slots.
 modded class SCR_InventoryStoragesListUI
 {
+	// Stock HandlerAttached sets LayoutSlot sizing immediately. InventoryMain
+	// supplies a grid instead, so the parent must be ready before super runs.
+	override void HandlerAttached(Widget w)
+	{
+		if (m_MenuHandler && w && GridLayoutWidget.Cast(w.GetParent()))
+			m_MenuHandler.GC_PrepareGearListParent(w);
+		super.HandlerAttached(w);
+	}
+
 	string GC_GetCatalogueArea(SCR_InventorySlotUI slot)
 	{
 		if (!slot || slot.GetStorageUI() != this || !m_pInventoryUIConfig)
@@ -56,6 +65,24 @@ modded class SCR_InventoryMenuUI
 	protected ChimeraCharacter m_GCGearCharacter;
 	protected bool m_bGCGearBound;
 	protected bool m_bGCGearRebuild;
+	protected Widget m_GCGearListParent;
+
+	// Keep the original grid and its gamepad navigation. Reuse one layout
+	// inside it across the stock rebuilds that follow equipment changes.
+	void GC_PrepareGearListParent(Widget list)
+	{
+		GC_LobbyManager lobby = GC_LobbyManager.GetManager();
+		GC_LobbyPlayerController pc = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		if (!lobby || !pc || !m_Player || pc.GetControlledEntity() != m_Player || lobby.GC_RoleGearSeconds(pc) <= 0)
+			return;
+		Widget grid = list.GetParent();
+		if (grid.GetName() != "StoragesListSlot")
+			return;
+		if (!m_GCGearListParent || m_GCGearListParent.GetParent() != grid)
+			m_GCGearListParent = GetGame().GetWorkspace().CreateWidget(WidgetType.VerticalLayoutWidgetTypeID, grid.GetFlags(), Color.White, 0, grid);
+		if (m_GCGearListParent)
+			m_GCGearListParent.AddChild(list);
+	}
 
 	//------------------------------------------------------------------------------------------------
 	bool GC_IsViewingPlayerGear()

@@ -67,7 +67,7 @@ SizeLayoutWidgetClass {
  Slot OverlayWidgetSlot { HorizontalAlign 2 VerticalAlign 3 } AllowWidthOverride 1 WidthOverride 36
  {
 ButtonWidgetClass {
- Name "ClearSearch" Visible 0
+ Name "ClearSearch" "Is Visible" 0
  Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 3 } Color 1 1 1 0 components { SCR_ButtonBaseComponent { m_bCanBeToggled 0 m_BackgroundDefault 1 1 1 0 m_BackgroundHovered 1 1 1 0.12 m_bShowBorderOnHover 1 m_bShowBorderOnFocus 1 } }
  {
 OverlayWidgetClass { Name "Content" Slot ButtonWidgetSlot { HorizontalAlign 3 VerticalAlign 3 } {

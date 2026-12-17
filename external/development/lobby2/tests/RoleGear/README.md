@@ -82,3 +82,19 @@ Also exercise a second client, rejoin, slot changes, Setup Zone expiry and
 unrelated modes on a multiplayer test server when available. For dependency
 coverage run `test_conditional_role_gear_includes_unplaced_item_and_provider`
 in the mission launcher suite.
+
+## Dedicated locker replication
+
+Run on a dedicated test server with matching Lobby scripts and prefabs on
+both clients. Confirm the locker prefab has a persistent root entity ID
+in addition to its component IDs. Offline Play alone cannot catch this failure.
+
+1. Claim FIA Sniper in Wookiee School. During setup, open inventory and take
+   the green MICH 2000 helmet. Its allowance should change from one to zero.
+2. Return the helmet to Loadouts. Leave it there while a second client joins
+   the running match. Verify that both clients remain connected.
+3. Take the returned helmet again. Confirm one helmet and zero remaining.
+   Reconnect the second client while the locker still exists.
+4. Check both client logs for a missing target storage, locker replication
+   errors, failed node creation and invalid Frame0 slots. Verify that the
+   equipment column remains visible after closing and reopening inventory.

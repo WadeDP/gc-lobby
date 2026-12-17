@@ -65,7 +65,12 @@ modded class GC_LobbyPlayerController
 		if (!lobby)
 			return;
 		GC_RoleGearOffer offer = lobby.GC_ResolveRoleGear(this, body);
-		if (!offer)
+		// Spawn before advertising returns. A move in the same frame as spawning
+		// the locker can reach the client before the destination storage exists.
+		if (!offer || !offer.m_Locker.Open())
+			return;
+		RplId lockerId = GC_GearEntityId(offer.m_Locker.m_Storage.GetOwner());
+		if (!lockerId.IsValid())
 			return;
 		array<ResourceName> items = {};
 		array<int> remaining = {};
@@ -79,7 +84,7 @@ modded class GC_LobbyPlayerController
 			remaining.Insert(lobby.GC_GearRemaining(offer, prefab));
 		}
 		GC_SendMagazineStock(request, offer);
-		Rpc(GC_RpcDoRoleGear, request, body, offer.m_iSlot, lobby.GetScenarioParameterRevision(), items, remaining, personal);
+		Rpc(GC_RpcDoRoleGear, request, body, lockerId, offer.m_iSlot, lobby.GetScenarioParameterRevision(), items, remaining, personal);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -111,13 +116,14 @@ modded class GC_LobbyPlayerController
 
 	//------------------------------------------------------------------------------------------------
 	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
-	protected void GC_RpcDoRoleGear(int request, RplId body, int slot, int revision, array<ResourceName> items, array<int> remaining, array<int> personal)
+	protected void GC_RpcDoRoleGear(int request, RplId body, RplId lockerId, int slot, int revision, array<ResourceName> items, array<int> remaining, array<int> personal)
 	{
 		GC_RoleGearView view = m_GC_RoleGearView;
 		if (request != m_iGC_RoleGearRequest || GetGame().GetPlayerController() != this || !view || !view.IsCurrent(this)
 			|| GC_GearEntityId(view.m_Body) != body || !items || !remaining
 			|| items.Count() != remaining.Count())
 			return;
+		view.m_LockerId = lockerId;
 		view.m_iSlot = slot;
 		view.m_iRevision = revision;
 		view.m_bOpen = true;
@@ -229,6 +235,10 @@ modded class GC_LobbyPlayerController
 		if (!view || view.m_bPending || !id.IsValid())
 			return false;
 		RplId destination = RplId.Invalid();
+		// The offer can arrive before the replicated storage. Leave the item
+		// in place and allow a retry without setting the pending flag.
+		if (!target && !GC_GearEntity(view.m_LockerId))
+			return false;
 		if (target)
 		{
 			destination = Replication.FindItemId(target);
@@ -262,7 +272,7 @@ modded class GC_LobbyPlayerController
 		bool returning = !destination.IsValid();
 		if (returning)
 		{
-			if (slot == -1 && offer.m_mLimits.Contains(prefab) && locker.Open())
+			if (slot == -1 && offer.m_mLimits.Contains(prefab))
 				target = locker.m_Storage;
 		}
 		else

@@ -2,6 +2,7 @@
 class GC_RoleGearView
 {
 	IEntity m_Body;
+	RplId m_LockerId = RplId.Invalid();
 	GC_LobbyManager m_Lobby;
 	int m_iSlot = -1;
 	int m_iRevision = -1;

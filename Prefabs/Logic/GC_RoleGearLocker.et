@@ -1,4 +1,5 @@
 GenericEntity {
+ ID "6BF452EB00002E00"
  components {
   GC_RoleGearStorageComponent "{6BF452EB00002E01}" {
    Attributes SCR_ItemAttributeCollection "{6BF452EB00002E02}" {

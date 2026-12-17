@@ -79,7 +79,7 @@ VerticalLayoutWidgetClass {
             }
             TextWidgetClass "{6A2500010000000D}" {
              Name "SquadDescription"
-             Visible 0
+             "Is Visible" 0
              "Ignore Cursor" 1
              Slot LayoutSlot "{6A2500010000000E}" {
               HorizontalAlign 3
