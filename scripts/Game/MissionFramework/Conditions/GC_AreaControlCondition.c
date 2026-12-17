@@ -43,7 +43,7 @@ class GC_AreaControlCondition : GC_ConditionBase
 	[Attribute("0", UIWidgets.CheckBox, "Count living AI alongside living players. Spectators and vacant playable slots never count.", category: "Advanced")]
 	bool m_bIncludeAI;
 
-	[Attribute("3", UIWidgets.ComboBox, "Participating factions can see progress anywhere, including defenders. Messages use their own recipients.", enums: {ParamEnum("No one", "0"), ParamEnum("Inside capture area", "1"), ParamEnum("Participating factions", "3"), ParamEnum("Selected factions", "4"), ParamEnum("Everyone", "2")}, category: "Advanced")]
+	[Attribute("1", UIWidgets.ComboBox, "Participating factions can see progress anywhere, including defenders. Messages use their own recipients.", enums: {ParamEnum("No one", "0"), ParamEnum("Inside capture area", "1"), ParamEnum("Participating factions", "3"), ParamEnum("Selected factions", "4"), ParamEnum("Everyone", "2")}, category: "Advanced")]
 	GC_ECaptureAudience m_bShowProgress;
 
 	[Attribute("", UIWidgets.Auto, "Only used for Selected factions. Include every faction that should see the bar, including any observers.", category: "Advanced")]

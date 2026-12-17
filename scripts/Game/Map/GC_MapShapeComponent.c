@@ -15,7 +15,7 @@ class GC_MapShapeComponent : ScriptComponent
 	protected bool m_bVisibleWithoutFaction;
 	[Attribute("0", UIWidgets.CheckBox, "Require faction assignment even when the faction list is empty.", category: "Map shape")]
 	protected bool m_bRequireFaction;
-	[Attribute("0.2 0.5 1 1", UIWidgets.ColorPicker, "Outline color and opacity. Set opacity to zero to hide the outline.", category: "Outline")]
+	[Attribute("0 0 0 1", UIWidgets.ColorPicker, "Outline color and opacity. Set opacity to zero to hide the outline.", category: "Outline")]
 	protected ref Color m_LineColor;
 	[Attribute("3", UIWidgets.EditBox, "Line width in UI pixels or world metres when World Line Width is enabled.", category: "Outline")]
 	protected float m_fLineWidth;
@@ -33,7 +33,7 @@ class GC_MapShapeComponent : ScriptComponent
 	protected bool m_bInvertFill;
 	[Attribute("0", UIWidgets.Hidden)]
 	protected bool m_bAllowAuthoredCrossings;
-	[Attribute("0.2 0.5 1 0.2", UIWidgets.ColorPicker, "Solid fill color and opacity. Low opacity keeps terrain and grid readable.", category: "Fill")]
+	[Attribute("0 0 0 0.9", UIWidgets.ColorPicker, "Solid fill color and opacity. Low opacity keeps terrain and grid readable.", category: "Fill")]
 	protected ref Color m_FillColor;
 	protected ShapeEntity m_Shape;
 	protected GC_AOLimitEntity m_AO;
