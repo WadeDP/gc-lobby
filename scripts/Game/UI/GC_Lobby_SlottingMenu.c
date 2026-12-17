@@ -58,9 +58,34 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 	}
 
 	//------------------------------------------------------------------------------------------------
+	// A joining client can open the roster before its local controller exists.
+	// Keep the role request endpoint and its UI listeners on the same controller.
+	protected void BindLocalController(GC_LobbyPlayerController controller)
+	{
+		if (m_VoiceController == controller)
+			return;
+		if (m_VoiceController)
+		{
+			m_VoiceController.m_OnLobbyRadioChanged.Remove(RefreshVoiceHints);
+			m_VoiceController.m_OnGC_FirstVisit.Remove(RefreshGuide);
+		}
+		m_VoiceController = controller;
+		if (!controller)
+			return;
+
+		controller.m_OnLobbyRadioChanged.Insert(RefreshVoiceHints);
+		controller.m_OnGC_FirstVisit.Insert(RefreshGuide);
+		RefreshVoiceHints();
+		RefreshGuide();
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void SelectRole(GC_Slot slot)
 	{
-		if (!slot || !m_VoiceController || !m_LobbyManager || m_LobbyManager != GC_LobbyManager.GetManager())
+		if (!slot || !m_LobbyManager || m_LobbyManager != GC_LobbyManager.GetManager())
+			return;
+		BindLocalController(GC_LobbyPlayerController.Cast(GetGame().GetPlayerController()));
+		if (!m_VoiceController)
 			return;
 
 		// On arrival, clicking the restored role enters it instead of releasing it.
@@ -105,9 +130,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 		Widget hints = m_wRoot.FindAnyWidget("VoiceHints");
 		if (hints)
 			m_wVoiceBindings = RichTextWidget.Cast(hints.FindAnyWidget("Bindings"));
-		m_VoiceController = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
-		if (m_VoiceController)
-			m_VoiceController.m_OnLobbyRadioChanged.Insert(RefreshVoiceHints);
+		BindLocalController(GC_LobbyPlayerController.Cast(GetGame().GetPlayerController()));
 		m_SlotViewToggle = SCR_ButtonTextComponent.GetButtonText("ToggleAllSlotsButton", m_wRoot);
 		m_wSlotViewToggleImage = ImageWidget.Cast(m_wRoot.FindAnyWidget("SlotViewToggleImage"));
 		if (m_SlotViewToggle)
@@ -151,8 +174,6 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 			m_GuideSkip.m_OnClicked.Insert(SkipRosterGuide);
 		m_wFirstVisitGuide = m_wRoot.FindAnyWidget("FirstVisitGuide");
 		ImageWidget.Cast(m_wFirstVisitGuide.FindAnyWidget("GuidePointer")).SetRotation(45);
-		if (m_VoiceController)
-			m_VoiceController.m_OnGC_FirstVisit.Insert(RefreshGuide);
 		RefreshGuide();
     }
 
@@ -439,6 +460,8 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
     override void OnMenuUpdate(float tDelta)
     {
         super.OnMenuUpdate(tDelta);
+		if (!m_VoiceController && m_LobbyManager && m_LobbyManager == GC_LobbyManager.GetManager())
+			BindLocalController(GC_LobbyPlayerController.Cast(GetGame().GetPlayerController()));
 		if (m_bTrackingGuide)
 			TrackGuide(tDelta);
 		if (m_MenuChat)
@@ -512,8 +535,7 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
 		if (m_GuideSkip)
 			m_GuideSkip.m_OnClicked.Remove(SkipRosterGuide);
 		m_GuideSkip = null;
-		if (m_VoiceController)
-			m_VoiceController.m_OnGC_FirstVisit.Remove(RefreshGuide);
+		BindLocalController(null);
 		m_bTrackingGuide = false;
 		m_wFirstVisitGuide = null;
 		m_wGuideShade = null;
@@ -544,9 +566,6 @@ class GC_Lobby_SlottingMenu : GC_LobbyPhaseMenu
         if (m_FactionList)
             m_FactionList.m_OnFactionSelected.Remove(OnFactionSelected);
 
-		if (m_VoiceController)
-			m_VoiceController.m_OnLobbyRadioChanged.Remove(RefreshVoiceHints);
-		m_VoiceController = null;
 		m_wVoiceBindings = null;
 
 		if (m_LobbyManager)
