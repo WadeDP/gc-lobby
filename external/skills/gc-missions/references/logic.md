@@ -28,6 +28,8 @@ For each outcome identify phase, conditions, persistent state, result, priority 
 
 ### Area control
 
+Leave Capture Factions empty to let every registered faction compete except those listed in Contest Only Factions. An empty Contest Only Factions list means no defenders. With both lists empty, every faction competes separately. At least one faction must be able to capture. When you specify Capture Factions, factions outside both lists have no influence.
+
 For attack and defend, select Standard, put US in Capture Factions and USSR in Contest Only Factions. The bar shows US capture progress. Defenders count together and can roll it back to zero without earning control. Unlisted factions have no influence. Enable Lock After Capture for a permanent first capture. Define a separate mission deadline if holding out earns a defensive victory.
 
 For a three-way race, list US, USSR and FIA under Capture Factions in one condition. Each must outnumber all other participants combined. Without a strict majority, including an empty area, progress freezes. Standard lets one faction advance while another loses progress. Tug of War clears the previous side’s progress first. Keep the same roles, mode, population and lock settings across checks for the same objective. Blank, duplicate or overlapping role entries are invalid.

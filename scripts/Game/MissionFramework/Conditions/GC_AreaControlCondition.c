@@ -25,10 +25,10 @@ class GC_AreaControlCondition : GC_ConditionBase
 	[Attribute("", UIWidgets.Auto, "Radius Area or closed polygon to control.")]
 	GC_AreaName m_sArea;
 
-	[Attribute("", UIWidgets.Auto, "Each faction competes separately. This condition passes when any listed faction controls the area. A faction needs more occupants than all other participants combined.")]
+	[Attribute("", UIWidgets.Auto, "Leave empty to let every faction except those in Contest Only Factions capture. Each faction must outnumber all other participants combined. The condition passes when any eligible faction controls the area.")]
 	ref array<FactionKey> m_aCaptureFactions;
 
-	[Attribute("", UIWidgets.Auto, "Defenders count together. They can stall or reverse capture but cannot capture. Unlisted factions have no influence.")]
+	[Attribute("", UIWidgets.Auto, "Leave empty for no defenders. Listed factions count together and can stall or reverse capture but cannot capture. Do not also list them in Capture Factions.")]
 	ref array<FactionKey> m_aContestOnlyFactions;
 
 	[Attribute("0", UIWidgets.ComboBox, "Standard allows a takeover while the previous side loses progress. Tug of War requires clearing that progress first. Ties and empty areas freeze progress.", enums: {ParamEnum("Standard", "0"), ParamEnum("Tug of War", "1")})]
@@ -76,19 +76,36 @@ class GC_AreaControlCondition : GC_ConditionBase
 	//------------------------------------------------------------------------------------------------
 	override GC_RuleCondition BuildCheck(int depth = 0)
 	{
-		if (!m_aCaptureFactions || m_aCaptureFactions.IsEmpty())
-		{
-			if (m_sFaction.IsEmpty())
-				return null;
+		array<string> capturers = GC_FactionKeys.ToStrings(m_aCaptureFactions);
+		if (capturers.IsEmpty() && !m_sFaction.IsEmpty())
 			return BuildSide(m_sFaction, null, depth);
-		}
+
 		if (m_eCaptureMode < GC_EAreaControlMode.STANDARD || m_eCaptureMode > GC_EAreaControlMode.TUG_OF_WAR
 			|| m_bShowProgress < GC_ECaptureAudience.NONE || m_bShowProgress > GC_ECaptureAudience.SELECTED)
 			return null;
 
 		GC_ControlTeams teams = new GC_ControlTeams();
 		teams.m_aDefenders = GC_FactionKeys.ToStrings(m_aContestOnlyFactions);
-		if (!AppendKeys(teams.m_aParticipants, GC_FactionKeys.ToStrings(m_aCaptureFactions))
+		if (capturers.IsEmpty())
+		{
+			FactionManager manager = GetGame().GetFactionManager();
+			if (!manager)
+				return null;
+
+			array<Faction> registered = {};
+			manager.GetFactionsList(registered);
+			foreach (Faction faction : registered)
+			{
+				if (!faction)
+					continue;
+
+				string factionKey = faction.GetFactionKey();
+				if (!factionKey.IsEmpty() && !teams.m_aDefenders.Contains(factionKey))
+					capturers.Insert(factionKey);
+			}
+		}
+
+		if (capturers.IsEmpty() || !AppendKeys(teams.m_aParticipants, capturers)
 			|| !AppendKeys(teams.m_aParticipants, teams.m_aDefenders))
 			return null;
 		if (m_bShowProgress == GC_ECaptureAudience.SELECTED
@@ -98,13 +115,13 @@ class GC_AreaControlCondition : GC_ConditionBase
 		int who;
 		if (m_bIncludeAI)
 			who = 2;
-		if (m_aCaptureFactions.Count() == 1)
-			return BuildSide(m_aCaptureFactions[0], teams, depth, who);
+		if (capturers.Count() == 1)
+			return BuildSide(capturers[0], teams, depth, who);
 
 		GC_RuleCondition group = new GC_RuleCondition();
 		group.m_eGroupNeeds = GC_ERuleCheck.ANY;
 		group.m_aChecks = {};
-		foreach (FactionKey key : m_aCaptureFactions)
+		foreach (string key : capturers)
 		{
 			GC_RuleCondition side = BuildSide(key, teams, depth + 1, who);
 			if (!side)
