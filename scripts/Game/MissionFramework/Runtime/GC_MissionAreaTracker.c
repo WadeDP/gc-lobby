@@ -388,6 +388,7 @@ class GC_MissionAreaTracker
 	}
 
 	protected ref map<GC_RuleCondition, ref GC_AreaCaptureState> m_mCaptures = new map<GC_RuleCondition, ref GC_AreaCaptureState>();
+	protected ref map<GC_RuleCondition, ref GC_CaptureProgress> m_mProgress = new map<GC_RuleCondition, ref GC_CaptureProgress>();
 	protected bool m_bCaptureActive;
 	protected float m_fSampleTime;
 	protected BaseWorld m_World;
@@ -434,8 +435,7 @@ class GC_MissionAreaTracker
 			{
 				if (!pair.m_bBoundToEntity && pair.Matches(check))
 				{
-					if (check.m_Capture && !m_mCaptures.Contains(check))
-						m_mCaptures.Set(check, new GC_AreaCaptureState());
+					RegisterCapture(check);
 					m_mChecks.Set(check, pair);
 					return true;
 				}
@@ -486,9 +486,29 @@ class GC_MissionAreaTracker
 		observation.m_bBoundToEntity = boundArea != null;
 		m_aPairs.Insert(observation);
 		m_mChecks.Set(check, observation);
-		if (check.m_Capture && !m_mCaptures.Contains(check))
-			m_mCaptures.Set(check, new GC_AreaCaptureState());
+		RegisterCapture(check);
 		return true;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void RegisterCapture(GC_RuleCondition check)
+	{
+		if (!check.m_Capture || m_mCaptures.Contains(check))
+			return;
+		m_mCaptures.Set(check, new GC_AreaCaptureState());
+		if (!check.m_Capture.m_bShowProgress)
+			return;
+
+		GC_CaptureProgress row = new GC_CaptureProgress(check);
+		foreach (GC_RuleCondition other, GC_CaptureProgress existing : m_mProgress)
+		{
+			if (other.m_sAreaName == check.m_sAreaName && existing.m_sForce != row.m_sForce)
+			{
+				row.m_iSide = -existing.m_iSide;
+				break;
+			}
+		}
+		m_mProgress.Set(check, row);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -501,6 +521,7 @@ class GC_MissionAreaTracker
 		m_mAnswers.Remove(check);
 		m_mAvailability.Remove(check);
 		m_mCaptures.Remove(check);
+		m_mProgress.Remove(check);
 		// Multiple authored checks can share the same population and geometry observation.
 		foreach (GC_RuleCondition other, GC_MissionAreaObservation pair : m_mChecks)
 		{
@@ -584,15 +605,24 @@ class GC_MissionAreaTracker
 			{
 				GC_AreaCaptureState capture = m_mCaptures.Get(check);
 				available = available && captureActive;
+				GC_CaptureProgress row = m_mProgress.Get(check);
 				if (!available)
+				{
 					capture.Suspend(m_fSampleTime);
+					if (row)
+						row.Hide();
+				}
 				else
 				{
 					int status = -1;
-					if (check.m_bAreaMajority && observation.IsTied())
+					float previous = capture.GetProgress();
+					bool tied = check.m_bAreaMajority && observation.IsTied();
+					if (tied)
 						capture.Pause(m_fSampleTime);
 					else
 						status = capture.Sample(check.m_Capture, answer, m_fSampleTime);
+					if (row)
+						row.Update(capture, previous, status, tied, m_fSampleTime);
 					if (status >= 0 && messages && check.m_Capture.m_Messages)
 					{
 						bool reversed = (check.m_bLocalFactionShare && check.m_bShareAtMost) || check.m_bAreaProportionAtMost;
@@ -608,5 +638,7 @@ class GC_MissionAreaTracker
 			m_mAvailability.Set(check, available);
 			m_mAnswers.Set(check, answer);
 		}
+		if (captureActive && m_Manager && !m_mProgress.IsEmpty())
+			GC_CaptureProgress.Publish(m_Manager, m_mProgress, m_fSampleTime);
 	}
 }

@@ -129,6 +129,7 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	//! Release owned local state before the world changes, not only on destruction.
 	void ShutdownLobbyPresentation()
 	{
+		GC_LobbyPlayerController.Cast(this).GC_CloseCaptureHud();
 		GC_StopPlayerTools();
 		GC_StopControlFreeze();
 		GC_BindEligibilityLife(null);

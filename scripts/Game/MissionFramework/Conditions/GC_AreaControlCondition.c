@@ -16,7 +16,10 @@ class GC_AreaControlCondition : GC_ConditionBase
 	[Attribute("", UIWidgets.Auto, "Optional factions that cannot capture or contest this area, for example civilians. All other factions compete with the selected faction.", category: "Advanced")]
 	ref array<FactionKey> m_aIgnoredFactions;
 
-	[Attribute("", UIWidgets.Object, "Optional capture and loss messages. Leave empty for no messages.", category: "Advanced")]
+	[Attribute("1", UIWidgets.CheckBox, "Show capture progress during Match. Uses the message recipient factions when configured. Disable to hide the bar without changing text notifications.", category: "Advanced")]
+	bool m_bShowProgress = true;
+
+	[Attribute("", UIWidgets.Object, "Optional capture and loss messages. Leave empty for no text notifications.", category: "Advanced")]
 	ref GC_CaptureMessages m_Messages;
 
 	//------------------------------------------------------------------------------------------------
@@ -35,6 +38,7 @@ class GC_AreaControlCondition : GC_ConditionBase
 		check.m_fAreaProportion = 0.5;
 		check.m_aIgnoredFactions = GC_FactionKeys.ToStrings(m_aIgnoredFactions);
 		check.m_Capture = new GC_AreaCaptureOptions();
+		check.m_Capture.m_bShowProgress = m_bShowProgress;
 		check.m_Capture.m_fSeconds = m_fCaptureSeconds;
 		check.m_Capture.m_iCheckInterval = 1;
 		check.m_Capture.m_bSkipDiscovery = true;

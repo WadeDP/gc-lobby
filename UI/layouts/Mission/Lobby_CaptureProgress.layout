@@ -1,0 +1,95 @@
+FrameWidgetClass {
+ Name "CaptureProgress"
+ "Ignore Cursor" 1
+ "Z Order" 10000
+ Slot FrameWidgetSlot {
+  Anchor 0.5 0 0.5 0
+  OffsetLeft 0
+  OffsetTop 86
+  OffsetRight -408
+  OffsetBottom -146
+  Alignment 0.5 0
+ }
+ {
+  PanelWidgetClass {
+   Name "Background"
+   "Ignore Cursor" 1
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 0 OffsetTop 0 OffsetRight -408 OffsetBottom -60 }
+   Color 0.018 0.018 0.018 0.78
+   style full
+  }
+  TextWidgetClass {
+   Name "Objective"
+   "Ignore Cursor" 1
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 14 OffsetTop 4 OffsetRight -254 OffsetBottom -33 }
+   "Font Size" 18
+   "Min Font Size" 14
+   "Horizontal Alignment" Left
+   "Vertical Alignment" Center
+   FontProperties FontProperties {
+    Font "UI/Fonts/Roboto/Roboto_Bold.fnt"
+   }
+  }
+  TextWidgetClass {
+   Name "Status"
+   "Ignore Cursor" 1
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 258 OffsetTop 4 OffsetRight -369 OffsetBottom -33 }
+   "Font Size" 18
+   "Min Font Size" 14
+   "Horizontal Alignment" Right
+   "Vertical Alignment" Center
+   FontProperties FontProperties {
+    Font "UI/Fonts/Roboto/Roboto_Bold.fnt"
+   }
+  }
+  ImageWidgetClass {
+   Name "Arrow"
+   "Ignore Cursor" 1
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 374 OffsetTop 7 OffsetRight -396 OffsetBottom -29 }
+   Texture "{3262679C50EF4F01}UI/Textures/Icons/icons_wrapperUI.imageset"
+   Image "sortArrowDown"
+  }
+  PanelWidgetClass {
+   Name "PauseLeft"
+   "Ignore Cursor" 1
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 380 OffsetTop 11 OffsetRight -384 OffsetBottom -25 }
+   Color 1 1 1 1
+   style full
+  }
+  PanelWidgetClass {
+   Name "PauseRight"
+   "Ignore Cursor" 1
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 387 OffsetTop 11 OffsetRight -391 OffsetBottom -25 }
+   Color 1 1 1 1
+   style full
+  }
+  PanelWidgetClass {
+   Name "Track"
+   "Ignore Cursor" 1
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 14 OffsetTop 39 OffsetRight -394 OffsetBottom -45 }
+   Color 1 1 1 0.28
+   style full
+  }
+  PanelWidgetClass {
+   Name "Fill"
+   "Ignore Cursor" 1
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 204 OffsetTop 39 OffsetRight -204 OffsetBottom -45 }
+   Color 1 1 1 1
+   style full
+  }
+  PanelWidgetClass {
+   Name "Center"
+   "Ignore Cursor" 1
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 203 OffsetTop 35 OffsetRight -205 OffsetBottom -49 }
+   Color 1 1 1 1
+   style full
+  }
+  PanelWidgetClass {
+   Name "Head"
+   "Ignore Cursor" 1
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 OffsetLeft 202 OffsetTop 37 OffsetRight -206 OffsetBottom -47 }
+   Color 1 1 1 1
+   style full
+  }
+ }
+}

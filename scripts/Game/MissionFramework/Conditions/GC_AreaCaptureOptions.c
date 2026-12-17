@@ -13,7 +13,10 @@ class GC_AreaCaptureOptions
 	bool m_bSkipDiscovery;
 	[Attribute("0", UIWidgets.CheckBox, "Keep the result after its first completed timed change, including a loss after initial discovery. Discovery itself does not stop the capture. Missing areas still fail closed.")]
 	bool m_bStopAfterFirstChange;
-	[Attribute("", UIWidgets.Object, "Optional status messages. Leave unset for silent objectives. Empty message fields suppress individual transitions.")]
+	[Attribute("1", UIWidgets.CheckBox, "Show capture progress during Match. Uses the message recipient factions when configured. Disable to hide the bar without changing text notifications.")]
+	bool m_bShowProgress = true;
+
+	[Attribute("", UIWidgets.Object, "Optional status messages. Leave unset for no text notifications. Empty message fields suppress individual transitions.")]
 	ref GC_CaptureMessages m_Messages;
 
 	//------------------------------------------------------------------------------------------------
@@ -27,6 +30,7 @@ class GC_AreaCaptureOptions
 	GC_AreaCaptureOptions Copy()
 	{
 		GC_AreaCaptureOptions result = new GC_AreaCaptureOptions();
+		result.m_bShowProgress = m_bShowProgress;
 		result.m_fSeconds = m_fSeconds;
 		result.m_iCheckInterval = m_iCheckInterval;
 		result.m_bUseElapsedTime = m_bUseElapsedTime;

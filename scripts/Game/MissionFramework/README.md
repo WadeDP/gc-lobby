@@ -63,6 +63,21 @@ This is one event condition's capture memory, not a new faction-ownership system
 Existing Area Condition count, extraction and custom percentage checks remain
 available for their original purposes.
 
+**Show Progress** defaults on under Area Control > Advanced and in Area
+Condition > Capture. During Match the HUD shows each active check from
+neutral at the center to full control at the edge. Arrows follow progress,
+including rollback. A pause symbol marks held progress. Completed changes
+appear briefly, including instant changes. Initial discovery stays silent.
+The HUD never receives player counts.
+
+Single-faction checks use the faction color. Combined selections and
+unfiltered targets use white. Checks for different forces on one area keep
+their own progress. Up to three rows appear together, cycling every five
+seconds when more are active. Configure Messages > Location to replace the
+area name and Messages > Factions to restrict both the HUD and text notices.
+Leaving Messages unset disables text notices only. Turn off Show Progress
+as well for a silent check.
+
 Area-reference fields use the string-compatible `GC_AreaName` type with a normal
 `UIWidgets.Auto` attribute. The Workbench DLL registers that type once with
 `GC_AreaChoices`; components do not configure their own dropdowns or provider
