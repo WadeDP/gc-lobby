@@ -184,13 +184,19 @@ modded class GC_LobbyPlayerController
 		RplId characterId = RplId.Invalid();
 		if (character)
 			characterId = Replication.FindItemId(character);
+		// Only the enrolled owner needs this polygon for movement hints and the proximity wall.
+		array<vector> polygon = {};
+		if (zone)
+			zone.GetBoundaryPolygon(polygon);
+		if (GetGame().GetPlayerController() == this)
+			GC_LobbyPlayerController.Cast(this).GC_SetSetupDetection(polygon);
 		ChimeraWorld world = GetGame().GetWorld();
-		Rpc(GC_RpcDoSetupState, characterId, seconds, outsideSeconds, safeStart, frozen, displayText, world.GetServerTimestamp());
+		Rpc(GC_RpcDoSetupState, characterId, seconds, outsideSeconds, safeStart, frozen, displayText, world.GetServerTimestamp(), polygon);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
-	protected void GC_RpcDoSetupState(RplId characterId, float seconds, float outsideSeconds, bool safeStart, bool frozen, string displayText, WorldTimestamp sentAt)
+	protected void GC_RpcDoSetupState(RplId characterId, float seconds, float outsideSeconds, bool safeStart, bool frozen, string displayText, WorldTimestamp sentAt, array<vector> polygon)
 	{
 		if (GetGame().GetPlayerController() != this || !GC_LobbyGameMode.GetGameMode())
 			return;
@@ -203,6 +209,7 @@ modded class GC_LobbyPlayerController
 		if (outsideSeconds >= 0)
 			outsideSeconds = Math.Max(0, outsideSeconds - elapsed);
 		GC_ApplySetupState(character, seconds, outsideSeconds, safeStart, frozen, displayText);
+		GC_LobbyPlayerController.Cast(this).GC_SetSetupDetection(polygon);
 	}
 
 	//------------------------------------------------------------------------------------------------

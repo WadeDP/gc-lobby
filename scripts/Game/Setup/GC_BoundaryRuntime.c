@@ -12,6 +12,7 @@ class GC_BoundaryRuntime
 	protected float m_fAuditCycleStarted;
 	protected ref array<int> m_aCounts = {};
 	protected ref array<vector> m_aPoints = {};
+	protected bool m_bHasBoundaries;
 	protected bool m_bStopped;
 	protected bool m_bActiveScheduled;
 	protected int m_iRevision;
@@ -102,6 +103,7 @@ class GC_BoundaryRuntime
 		m_iAuditCursor = 0;
 		m_aCounts.Clear();
 		m_aPoints.Clear();
+		m_bHasBoundaries = false;
 		m_iRevision++;
 		m_Mode.GetAOLimits().OnPhaseChanged();
 		array<int> players = {};
@@ -110,24 +112,22 @@ class GC_BoundaryRuntime
 		foreach (GC_SetupZoneEntity zone : m_aSetups)
 		{
 			zone.EvaluatePlayers(players);
-			if (!IsActive() || !zone.IsEvaluating())
-				continue;
-			array<vector> polygon = {};
-			zone.GetBoundaryPolygon(polygon);
-			m_aCounts.Insert(polygon.Count());
-			m_aPoints.InsertAll(polygon);
+			// Keep observing setup on authority. Only AO polygons belong in the shared snapshot.
+			if (IsActive() && zone.IsEvaluating())
+				m_bHasBoundaries = true;
 		}
 		if (IsActive())
 			m_Mode.GetAOLimits().GetDetectionPolygons(m_aCounts, m_aPoints);
+		m_bHasBoundaries = m_bHasBoundaries || !m_aCounts.IsEmpty();
 		foreach (int playerId : players)
 		{
 			SendSnapshot(playerId);
-			if (!m_aCounts.IsEmpty())
+			if (m_bHasBoundaries)
 				Observe(playerId);
 		}
 		foreach (GC_BoundaryWallComponent wall : m_aWalls)
 			wall.RefreshAuthority();
-		if (!m_aCounts.IsEmpty())
+		if (m_bHasBoundaries)
 			GetGame().GetCallqueue().CallLater(Audit, 250);
 	}
 
@@ -144,7 +144,7 @@ class GC_BoundaryRuntime
 	//! This backstop is independent of client reports. It never performs a fast roster sweep.
 	protected void Audit()
 	{
-		if (!IsActive() || m_aCounts.IsEmpty())
+		if (!IsActive() || !m_bHasBoundaries)
 		{
 			GetGame().GetCallqueue().Remove(Audit);
 			return;
@@ -186,7 +186,7 @@ class GC_BoundaryRuntime
 	//------------------------------------------------------------------------------------------------
 	protected void Process(array<int> players)
 	{
-		if (!IsActive() || m_aCounts.IsEmpty())
+		if (!IsActive() || !m_bHasBoundaries)
 		{
 			GetGame().GetCallqueue().Remove(ObserveActive);
 			m_bActiveScheduled = false;

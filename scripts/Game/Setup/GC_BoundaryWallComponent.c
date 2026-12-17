@@ -62,11 +62,10 @@ class GC_BoundaryWallComponent : ScriptComponent
 		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
 		array<RplId> audience = {};
 		array<vector> polygon = {};
-		if (m_Setup)
-			m_Setup.GetBoundaryPolygon(polygon);
-		else if (m_AO)
+		// Only AO geometry is shared. A setup wall uses its viewer's owner-only polygon.
+		if (m_AO)
 			m_AO.GetMapPolygon(polygon);
-		if (m_bEnabled && mode && mode.GetState() == SCR_EGameModeState.GAME && polygon.Count() >= 3)
+		if (m_bEnabled && mode && mode.GetState() == SCR_EGameModeState.GAME && (m_Setup || polygon.Count() >= 3))
 		{
 			array<int> players = {};
 			PlayerManager manager = GetGame().GetPlayerManager();
@@ -115,7 +114,7 @@ class GC_BoundaryWallComponent : ScriptComponent
 		m_mAudiencePlayers.Find(playerId, previous);
 		RplId current = RplId.Invalid();
 		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
-		if (m_bEnabled && mode && mode.GetState() == SCR_EGameModeState.GAME && m_aPolygon.Count() >= 3)
+		if (m_bEnabled && mode && mode.GetState() == SCR_EGameModeState.GAME && (m_Setup || m_aPolygon.Count() >= 3))
 			current = ResolveAudienceBody(playerId);
 		if (current == previous)
 			return;
@@ -176,10 +175,10 @@ class GC_BoundaryWallComponent : ScriptComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected bool CreateWall()
+	protected bool CreateWall(array<vector> polygon)
 	{
 		// Match the supported polygon limit with a bounded geometry buffer.
-		if (m_aPolygon.Count() > 60)
+		if (polygon.Count() > 60)
 		{
 			PrintFormat("GC | Boundary wall | maximum 60 points exceeded: %1", GetOwner().GetName(), level: LogLevel.ERROR);
 			return false;
@@ -202,7 +201,7 @@ class GC_BoundaryWallComponent : ScriptComponent
 		m_Material = Material.Create("GC_BoundaryWall_" + s_iMaterialSerial.ToString(), "MatCommon", parameters);
 		if (!m_Material)
 			return false;
-		vector origin = m_aPolygon[0];
+		vector origin = polygon[0];
 		BaseWorld world = GetOwner().GetWorld();
 		EntitySpawnParams spawn = new EntitySpawnParams();
 		spawn.TransformMode = ETransformMode.WORLD;
@@ -214,17 +213,17 @@ class GC_BoundaryWallComponent : ScriptComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected bool UpdateNearbyMesh(vector position)
+	protected bool UpdateNearbyMesh(vector position, array<vector> polygon)
 	{
 		float uvs[4080];
 		int indices[5760];
 		int vertexCount, indexCount;
 		vector origin = position;
 		float radiusSq = m_fRange * m_fRange;
-		for (int edge; edge < m_aPolygon.Count(); edge++)
+		for (int edge; edge < polygon.Count(); edge++)
 		{
-			vector first = m_aPolygon[edge];
-			vector delta = m_aPolygon[(edge + 1) % m_aPolygon.Count()] - first;
+			vector first = polygon[edge];
+			vector delta = polygon[(edge + 1) % polygon.Count()] - first;
 			vector horizontal = delta;
 			horizontal[1] = 0;
 			vector relative = position - first;
@@ -324,8 +323,11 @@ class GC_BoundaryWallComponent : ScriptComponent
 		IEntity character;
 		if (controller)
 			character = controller.GetControlledEntity();
+		array<vector> polygon = m_aPolygon;
+		if (m_Setup && controller)
+			polygon = controller.GC_GetSetupPolygon();
 		bool visible = m_bEnabled && mode && mode.GetState() == SCR_EGameModeState.GAME
-			&& character && SCR_AIDamageHandling.IsAlive(character) && m_aPolygon.Count() >= 3
+			&& character && SCR_AIDamageHandling.IsAlive(character) && polygon && polygon.Count() >= 3
 			&& m_aAudience.Contains(Replication.FindItemId(character));
 		if (visible && m_Setup)
 			visible = controller.GC_SetupActive();
@@ -338,10 +340,10 @@ class GC_BoundaryWallComponent : ScriptComponent
 		vector position = character.GetOrigin();
 		position[1] = 0;
 		float distanceSq = m_fRange * m_fRange;
-		for (int i; i < m_aPolygon.Count(); i++)
+		for (int i; i < polygon.Count(); i++)
 		{
-			vector first = m_aPolygon[i];
-			vector second = m_aPolygon[(i + 1) % m_aPolygon.Count()];
+			vector first = polygon[i];
+			vector second = polygon[(i + 1) % polygon.Count()];
 			first[1] = 0;
 			second[1] = 0;
 			distanceSq = Math.Min(distanceSq, Math3D.PointLineSegmentDistanceSqr(position, first, second));
@@ -349,7 +351,7 @@ class GC_BoundaryWallComponent : ScriptComponent
 		float fraction = 1 - Math.Sqrt(distanceSq) / m_fRange;
 		if (!m_Wall && fraction > 0 && !m_bFailed)
 		{
-			m_bFailed = !CreateWall();
+			m_bFailed = !CreateWall(polygon);
 			if (m_bFailed)
 				PrintFormat("GC | Boundary wall | mesh unavailable: %1", owner.GetName(), level: LogLevel.ERROR);
 		}
@@ -368,7 +370,7 @@ class GC_BoundaryWallComponent : ScriptComponent
 			horizontalMovement[1] = 0;
 			if (!m_bPositionValid || horizontalMovement.LengthSq() > 0.01)
 			{
-				if (!UpdateNearbyMesh(position))
+				if (!UpdateNearbyMesh(position, polygon))
 				{
 					m_Wall.ClearFlags(EntityFlags.VISIBLE);
 					return;

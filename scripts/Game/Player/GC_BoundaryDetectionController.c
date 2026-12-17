@@ -8,6 +8,7 @@ class GC_BoundaryDetectionPolygon
 modded class GC_LobbyPlayerController
 {
 	protected ref array<ref GC_BoundaryDetectionPolygon> m_aGC_BoundaryPolygons = {};
+	protected ref GC_BoundaryDetectionPolygon m_GC_SetupPolygon;
 	protected IEntity m_GC_BoundaryBody;
 	protected IEntity m_GC_BoundaryMover;
 	protected vector m_vGC_BoundaryCheckpoint;
@@ -104,8 +105,34 @@ modded class GC_LobbyPlayerController
 				polygon.m_aPoints.Insert(points[offset++]);
 			m_aGC_BoundaryPolygons.Insert(polygon);
 		}
+		if (m_GC_SetupPolygon)
+			m_aGC_BoundaryPolygons.Insert(m_GC_SetupPolygon);
 		m_iGC_BoundaryRevision = revision;
 		GC_UpdateBoundaryDetection();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Setup is delivered independently of the shared AO snapshot and can arrive in either order.
+	void GC_SetSetupDetection(array<vector> points)
+	{
+		if (m_GC_SetupPolygon)
+			m_aGC_BoundaryPolygons.RemoveItem(m_GC_SetupPolygon);
+		m_GC_SetupPolygon = null;
+		if (points && points.Count() >= 3 && GC_LobbyPlayerController.Cast(this).GC_SetupActive())
+		{
+			m_GC_SetupPolygon = new GC_BoundaryDetectionPolygon();
+			m_GC_SetupPolygon.m_aPoints.Copy(points);
+			m_aGC_BoundaryPolygons.Insert(m_GC_SetupPolygon);
+		}
+		GC_UpdateBoundaryDetection();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	array<vector> GC_GetSetupPolygon()
+	{
+		if (m_GC_SetupPolygon)
+			return m_GC_SetupPolygon.m_aPoints;
+		return null;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -291,6 +318,7 @@ modded class GC_LobbyPlayerController
 		GetGame().GetCallqueue().Remove(GC_RequestBoundaryDetection);
 		GC_StopBoundaryDetection();
 		m_aGC_BoundaryPolygons.Clear();
+		m_GC_SetupPolygon = null;
 		GC_UnbindBoundaryEligibility();
 		super.ShutdownLobbyPresentation();
 	}
