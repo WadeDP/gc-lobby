@@ -8,6 +8,13 @@ class GC_RoleGearStorageComponent : SCR_UniversalInventoryStorageComponent
 	IEntity m_Transfer;
 
 	//------------------------------------------------------------------------------------------------
+	//! Private return storage. Only the role list can authorize retrieval.
+	override bool ShouldHideInVicinity()
+	{
+		return true;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	override bool CanStoreItem(IEntity item, int slotID)
 	{
 		return item && item == m_Transfer && Replication.IsServer();
