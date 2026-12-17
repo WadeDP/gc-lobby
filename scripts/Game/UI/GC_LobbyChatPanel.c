@@ -208,6 +208,14 @@ modded class SCR_ChatMessageLineComponent
 		CHAT_IMAGESET = style.m_IconImageset;
 		super.SetMessage(msg, style);
 		CHAT_IMAGESET = previousImageset;
+		if (GC_NewPlayerNotice.Cast(general))
+		{
+			m_Widgets.m_wTypeImage.LoadImageFromSet(0, style.m_IconImageset, "exclamationCircle");
+			m_Widgets.m_wMessageText.SetColor(style.m_Color);
+			m_Widgets.m_wMessageText.SetText(general.m_sMessage);
+			return;
+		}
+
 		GC_ShowAdminLine(general, style.m_Color);
 	}
 }

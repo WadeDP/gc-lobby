@@ -84,8 +84,29 @@ class GC_FirstVisit
 		visit.ToLower();
 		string expected = m_sVisit;
 		expected.ToLower();
-		if (visit == expected)
-			m_Owner.GC_OfferFirstVisit();
+		if (visit != expected)
+			return;
+
+		m_Owner.GC_OfferFirstVisit();
+		NotifyAdmins();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void NotifyAdmins()
+	{
+		PlayerManager players = GetGame().GetPlayerManager();
+		string playerName = players.GetPlayerName(m_iPlayerId);
+		if (playerName.IsEmpty())
+			return;
+
+		array<int> ids = {};
+		players.GetPlayers(ids);
+		foreach (int id : ids)
+		{
+			GC_LobbyPlayerController recipient = GC_LobbyPlayerController.Cast(players.GetPlayerController(id));
+			if (recipient)
+				recipient.GC_SendNewPlayerNotice(playerName);
+		}
 	}
 
 	//------------------------------------------------------------------------------------------------

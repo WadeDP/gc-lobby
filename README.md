@@ -270,6 +270,11 @@ At 900 seconds or more the welcome stops. The website needs a completed,
 fully captured mission with players as a baseline. Missing configuration,
 unknown history or an unavailable website leaves slot selection unchanged.
 
+The same verified visit sends a yellow, circled-exclamation chat notice to
+logged-in admins only. The server sends “Name has joined the server.” directly
+to each admin, bypassing temporary Admin chat access and the Discord relay.
+Like the tutorial, this notice stops at 900 seconds of recorded playtime.
+
 The welcome explains one-life play and Admin chat. Its Discord button opens
 the public invite from GC Core's pause menu only when the player selects it.
 The welcome can appear over any screen, including Preview. It waits for
