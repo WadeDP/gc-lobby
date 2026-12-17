@@ -167,6 +167,18 @@ class GC_LobbyVoiceState
 	}
 
 	//------------------------------------------------------------------------------------------------
+	bool ClearPrioritySpeakers()
+	{
+		int previous = m_mPriorityRooms.Count();
+		for (int i = previous - 1; i >= 0; i--)
+		{
+			if (m_mPriorityRooms.GetElement(i) != ADMIN_BROADCAST)
+				m_mPriorityRooms.Remove(m_mPriorityRooms.GetKey(i));
+		}
+		return previous != m_mPriorityRooms.Count();
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void SetPriorityRoom(int playerId, string room)
 	{
 		if (room.IsEmpty())

@@ -18,7 +18,8 @@ class GC_AdminVoiceAction : GC_ContextMenuAction
 	//------------------------------------------------------------------------------------------------
 	override bool IsVisible(GC_ContextMenuContext context)
 	{
-		return GC_LobbyManager.GetManager() && context && context.GetTargetType() == GC_EContextTargetType.PLAYER && SCR_Global.IsAdmin(context.GetRequesterPlayerId());
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		return manager && (!m_bPriorityControl || manager.AllowsPriorityVoice()) && context && context.GetTargetType() == GC_EContextTargetType.PLAYER && SCR_Global.IsAdmin(context.GetRequesterPlayerId());
 	}
 
 	//------------------------------------------------------------------------------------------------

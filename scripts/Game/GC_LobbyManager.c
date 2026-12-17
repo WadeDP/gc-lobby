@@ -503,6 +503,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	//! SCR_BaseGameMode.
 	override void OnGameStateChanged(SCR_EGameModeState state)
 	{
+		if (!IsPriorityVoicePhase(state))
+			EndPriorityVoice();
+
 		// Slotting and briefing have independent approvals, even for the same CO.
 		if (Replication.IsServer() && state != m_ClockPhase)
 		{
@@ -3828,6 +3831,12 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		if (!AuthorizeAdminAction(requesterId, action, target))
 			return false;
 
+		if (priorityControl && !AllowsPriorityVoice())
+		{
+			GC_AdminActionLogger.Log(requesterId, action, target, "rejected-priority-outside-lobby");
+			return false;
+		}
+
 		GC_VoiceChannelAssignment assignment = m_VoiceState.Get(targetId);
 		if (!assignment || expectedIdentity.IsEmpty() || assignment.GetPlayerIdentity() != expectedIdentity || !GetGame().GetPlayerManager().IsPlayerConnected(targetId))
 		{
@@ -3872,6 +3881,40 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! Lobby screens and in-match spectators share the same invisible voice body.
+	//! The replicated phase distinguishes them, including the in-match JIP roster.
+	protected bool IsPriorityVoicePhase(SCR_EGameModeState phase)
+	{
+		return phase == SCR_EGameModeState.PREGAME || phase == SCR_EGameModeState.SLOTTING || phase == SCR_EGameModeState.BRIEFING;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool AllowsPriorityVoice()
+	{
+		return GetManager() == this && IsPriorityVoicePhase(GetLobbyPhase());
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Clear both authority and proxy state immediately, keeping the independent G broadcast.
+	protected void EndPriorityVoice()
+	{
+		for (int i = m_mPriorityVoiceExpiry.Count() - 1; i >= 0; i--)
+		{
+			int playerId = m_mPriorityVoiceExpiry.GetKey(i);
+			if (!IsAdminBroadcasting(playerId))
+				m_mPriorityVoiceExpiry.Remove(playerId);
+		}
+		if (m_mPriorityVoiceExpiry.IsEmpty())
+			GetGame().GetCallqueue().Remove(ExpirePriorityVoice);
+
+		GC_LobbyPlayerController local = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		if (local)
+			local.ResetLobbyVoiceGain();
+		if (m_VoiceState.ClearPrioritySpeakers())
+			m_OnPriorityVoiceChanged.Invoke();
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected bool HasAutomaticVoicePriority(int playerId)
 	{
 		return SCR_Global.IsAdmin(playerId) || IsVoiceCommander(playerId);
@@ -3883,7 +3926,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	{
 		if (slot == GC_LobbyRadio.ADMIN)
 			return SCR_Global.IsAdmin(assignment.GetPlayerId());
-		if (slot != GC_LobbyRadio.FACTION && slot != GC_LobbyRadio.CHAT)
+		if (!AllowsPriorityVoice() || (slot != GC_LobbyRadio.FACTION && slot != GC_LobbyRadio.CHAT))
 			return false;
 		return assignment.HasManualPriority() || (!assignment.IsAutomaticPriorityDisabled() && HasAutomaticVoicePriority(assignment.GetPlayerId()));
 	}
@@ -3917,7 +3960,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	bool ShouldLowerLobbyVoice(int playerId, int listenerId, int slot)
 	{
 		GC_VoiceChannelAssignment assignment = m_VoiceState.Get(playerId);
-		if (m_bShutdown || !assignment || !m_VoiceState.ShouldLowerVoice(playerId, listenerId, slot, m_Roster))
+		if (!AllowsPriorityVoice() || !assignment || !m_VoiceState.ShouldLowerVoice(playerId, listenerId, slot, m_Roster))
 			return false;
 		// The first audio packet may arrive before the speaker's priority RPC.
 		return !HasVoicePriority(assignment, slot);
@@ -3929,7 +3972,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		string room = m_VoiceState.GetPriorityRoom(playerId);
 		if (room.IsEmpty())
 			return false;
-		return room == GC_LobbyVoiceState.ADMIN_BROADCAST || m_VoiceState.CanTransmit(playerId, GC_LobbyRadio.FACTION);
+		return room == GC_LobbyVoiceState.ADMIN_BROADCAST || (AllowsPriorityVoice() && m_VoiceState.CanTransmit(playerId, GC_LobbyRadio.FACTION));
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -3963,6 +4006,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	protected void RpcDo_PriorityRoom(int playerId, string room)
 	{
 		if (Replication.IsServer() || GetManager() != this || m_bShutdown)
+			return;
+		if (!room.IsEmpty() && room != GC_LobbyVoiceState.ADMIN_BROADCAST && !AllowsPriorityVoice())
 			return;
 		m_VoiceState.SetPriorityRoom(playerId, room);
 		m_OnPriorityVoiceChanged.Invoke();

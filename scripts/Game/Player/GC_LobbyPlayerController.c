@@ -307,8 +307,7 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	//! Native capture/receive callbacks describe locally observed speech only.
 	protected void BindLobbyVoiceActivity(IEntity body)
 	{
-		m_mLobbyVoiceGains.Clear();
-		ApplyLobbyVoiceGain(false);
+		ResetLobbyVoiceGain();
 		if (m_LobbyObservedVoice)
 			m_LobbyObservedVoice.m_OnReceivedVON.Remove(OnLobbyVoiceReceived);
 		if (m_LobbyObservedCapture)
@@ -355,9 +354,17 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
+	void ResetLobbyVoiceGain()
+	{
+		m_mLobbyVoiceGains.Clear();
+		ApplyLobbyVoiceGain(false);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void SetLobbyVoiceGain(int playerId, bool lowered)
 	{
-		if (GetGame().GetPlayerController() != this || !GC_LobbyManager.GetManager() || !GC_SpectatorReceiveVoNComponent.Cast(m_LobbyObservedVoice))
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (!manager || !manager.AllowsPriorityVoice() || GetGame().GetPlayerController() != this || !GC_SpectatorReceiveVoNComponent.Cast(m_LobbyObservedVoice))
 			return;
 		if (m_mLobbyVoiceGains.Contains(playerId) && m_mLobbyVoiceGains.Get(playerId) == lowered)
 			return;
@@ -407,7 +414,7 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	protected void UpdateLobbyVoiceGain(int playerId, BaseTransceiver receiver)
 	{
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
-		if (!manager || GetGame().GetPlayerController() != this)
+		if (!manager || !manager.AllowsPriorityVoice() || GetGame().GetPlayerController() != this)
 			return;
 		IEntity sender = GetGame().GetPlayerManager().GetPlayerControlledEntity(playerId);
 		if (!sender)
