@@ -87,8 +87,7 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	protected int m_iLobbyVoiceSlot = -1;
 	protected bool m_bLobbyVoiceHeld;
 	protected SCR_VoNComponent m_LobbyObservedVoice;
-	protected ref map<int, bool> m_mLobbyVoiceGains = new map<int, bool>();
-	protected bool m_bLobbyVoiceLowered;
+	ref ScriptInvoker m_OnLobbyVoiceReset = new ScriptInvoker();
 	protected SCR_VoNComponent m_LobbyObservedCapture;
 	ref ScriptInvoker<int, bool, bool> m_OnVoiceActivity = new ScriptInvoker<int, bool, bool>();
 	ref ScriptInvoker m_OnLobbyRadioChanged = new ScriptInvoker();
@@ -356,58 +355,7 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	//------------------------------------------------------------------------------------------------
 	void ResetLobbyVoiceGain()
 	{
-		m_mLobbyVoiceGains.Clear();
-		ApplyLobbyVoiceGain(false);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	void SetLobbyVoiceGain(int playerId, bool lowered)
-	{
-		GC_LobbyManager manager = GC_LobbyManager.GetManager();
-		if (!manager || !manager.AllowsPriorityVoice() || GetGame().GetPlayerController() != this || !GC_SpectatorReceiveVoNComponent.Cast(m_LobbyObservedVoice))
-			return;
-		if (m_mLobbyVoiceGains.Contains(playerId) && m_mLobbyVoiceGains.Get(playerId) == lowered)
-			return;
-		m_mLobbyVoiceGains.Set(playerId, lowered);
-		RefreshLobbyVoiceMix();
-	}
-
-	//------------------------------------------------------------------------------------------------
-	void ForgetLobbyVoice(int playerId)
-	{
-		if (!m_mLobbyVoiceGains.Contains(playerId))
-			return;
-		m_mLobbyVoiceGains.Remove(playerId);
-		RefreshLobbyVoiceMix();
-	}
-
-	//------------------------------------------------------------------------------------------------
-	//! The radio variable affects the receiver's entire mix. Never alternate gain
-	//! between packets or turn down a priority or unrelated voice sharing that mix.
-	protected void RefreshLobbyVoiceMix()
-	{
-		bool lower = !m_mLobbyVoiceGains.IsEmpty() && GetGame().GetPlayerController() == this && GC_LobbyManager.GetManager() != null;
-		foreach (int playerId, bool lowered : m_mLobbyVoiceGains)
-		{
-			if (!lowered)
-			{
-				lower = false;
-				break;
-			}
-		}
-		ApplyLobbyVoiceGain(lower);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void ApplyLobbyVoiceGain(bool lowered)
-	{
-		if (m_bLobbyVoiceLowered == lowered)
-			return;
-		float gain = 1;
-		if (lowered)
-			gain = 0.3;
-		if (AudioSystem.SetVariableByName("GC_LobbyRadioGain", gain, "{49CE1A7D3B74F5F3}Sounds/VON/GC_VAR_VON.conf"))
-			m_bLobbyVoiceLowered = lowered;
+		m_OnLobbyVoiceReset.Invoke();
 	}
 
 	//------------------------------------------------------------------------------------------------
