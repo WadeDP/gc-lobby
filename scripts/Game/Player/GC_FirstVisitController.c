@@ -1,6 +1,9 @@
 //! Local presentation lasts at most one connection. Never gate a gameplay request on a tip.
 modded class GC_LobbyPlayerController
 {
+	//! Include early offers in the owner's initial replication snapshot.
+	[RplProp(condition: RplCondition.OwnerOnly, onRplName: "GC_TryWelcome")]
+	protected bool m_bGC_WelcomeOffered;
 	protected bool m_bGC_FirstVisit;
 	protected bool m_bGC_ChoseFaction;
 	protected bool m_bGC_RosterDismissed;
@@ -19,20 +22,46 @@ modded class GC_LobbyPlayerController
 	{
 		if (!Replication.IsServer() || !GC_LobbyGameMode.GetGameMode())
 			return;
+		m_bGC_WelcomeOffered = true;
+		Replication.BumpMe();
 		if (GetGame().GetPlayerController() == this)
-			GC_RpcDoFirstVisit();
-		else
-			Rpc(GC_RpcDoFirstVisit);
+			GC_TryWelcome();
 	}
 
 	//------------------------------------------------------------------------------------------------
-	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
-	protected void GC_RpcDoFirstVisit()
+	override protected void OnInit(IEntity owner)
 	{
-		if (!GC_LobbyGameMode.GetGameMode() || GetGame().GetPlayerController() != this || m_bGC_FirstVisit)
+		super.OnInit(owner);
+		if (GetGame().InPlayMode() && !Replication.IsServer())
+			GC_TryWelcome();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_TryWelcome()
+	{
+		if (!m_bGC_WelcomeOffered || m_bGC_FirstVisit)
 			return;
+
+		auto queue = GetGame().GetCallqueue();
+		queue.Remove(GC_TryWelcome);
+		if (!GetGame().GetGameMode() || !GetGame().GetPlayerController() || ArmaReforgerLoadingAnim.IsOpen())
+		{
+			queue.CallLater(GC_TryWelcome, 250);
+			return;
+		}
+		if (!GC_LobbyGameMode.GetGameMode() || GetGame().GetPlayerController() != this)
+			return;
+
+		WorkspaceWidget workspace = GetGame().GetWorkspace();
+		if (workspace)
+			m_wGC_Welcome = workspace.CreateWidgets(GC_WELCOME_LAYOUT, workspace);
+		if (!m_wGC_Welcome)
+		{
+			queue.CallLater(GC_TryWelcome, 1000);
+			return;
+		}
+		GC_BindWelcome();
 		m_bGC_FirstVisit = true;
-		GC_ShowWelcome();
 		m_OnGC_FirstVisit.Invoke();
 	}
 
@@ -56,13 +85,8 @@ modded class GC_LobbyPlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void GC_ShowWelcome()
+	protected void GC_BindWelcome()
 	{
-		WorkspaceWidget workspace = GetGame().GetWorkspace();
-		m_wGC_Welcome = workspace.CreateWidgets(GC_WELCOME_LAYOUT, workspace);
-		if (!m_wGC_Welcome)
-			return;
-
 		m_GC_Continue = SCR_ButtonTextComponent.GetButtonText("WelcomeStart", m_wGC_Welcome);
 		m_GC_Skip = SCR_ButtonTextComponent.GetButtonText("WelcomeSkip", m_wGC_Welcome);
 		m_GC_Discord = SCR_ButtonTextComponent.GetButtonText("WelcomeDiscord", m_wGC_Welcome);
@@ -123,6 +147,7 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	void GC_CloseWelcome()
 	{
+		GetGame().GetCallqueue().Remove(GC_TryWelcome);
 		if (m_GC_WelcomeManager)
 			m_GC_WelcomeManager.m_OnLobbyPhaseChanged.Remove(GC_WelcomePhaseChanged);
 		m_GC_WelcomeManager = null;
