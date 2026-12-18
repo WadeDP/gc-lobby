@@ -34,6 +34,8 @@ class GC_FirstVisit
 	{
 		if (!Replication.IsServer() || !m_Manager || GC_LobbyManager.GetManager() != m_Manager)
 			return;
+		if (m_iAttempts > 0 && !Current())
+			return;
 		if (!m_Owner)
 			m_Owner = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(m_iPlayerId));
 		if (m_sIdentity.IsEmpty())
@@ -72,13 +74,18 @@ class GC_FirstVisit
 	{
 		if (!m_Request || callback != m_Request || !Current())
 			return;
+		if (callback.GetHttpCode() != 200)
+		{
+			Failed(callback);
+			return;
+		}
 		GetGame().GetCallqueue().Remove(Timeout);
 		m_Request = null;
 		string data = callback.GetData();
 		JsonLoadContext json = new JsonLoadContext(false);
 		string visit;
 		bool firstVisit;
-		if (callback.GetHttpCode() != 200 || data.Length() > 512 || !json.LoadFromString(data)
+		if (data.Length() > 512 || !json.LoadFromString(data)
 			|| !json.ReadValue("visitId", visit) || !json.ReadValue("firstVisit", firstVisit) || !firstVisit)
 			return;
 		visit.ToLower();
@@ -130,8 +137,12 @@ class GC_FirstVisit
 	{
 		GetGame().GetCallqueue().Remove(Timeout);
 		m_Request = null;
-		if (m_iAttempts < 2 && Current())
-			GetGame().GetCallqueue().CallLater(Check, 1500);
+		// Allow the host monitor and website to recover without synchronizing joining players.
+		int delays[] = {2000, 4000, 8000, 16000, 20000, 20000, 20000};
+		if (m_iAttempts > 7 || !Current())
+			return;
+		int delay = delays[m_iAttempts - 1];
+		GetGame().GetCallqueue().CallLater(Check, delay + Math.RandomInt(0, 501));
 	}
 
 	//------------------------------------------------------------------------------------------------

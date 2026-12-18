@@ -150,6 +150,8 @@ modded class GC_LobbyManager
 	protected string m_sGC_ChatPayload;
 	protected int m_iGC_ChatStarted;
 	protected int m_iGC_ChatNext;
+	protected int m_iGC_IdleBackoff;
+	protected bool m_bGC_EmptyPoll;
 	protected string m_sGC_ChatStatus;
 	protected bool m_bGC_GlobalQueued;
 	protected bool m_bGC_GlobalConfirmed;
@@ -252,7 +254,16 @@ modded class GC_LobbyManager
 	protected void GC_ExchangeChat()
 	{
 		int now = System.GetUnixTime();
-		if (!Replication.IsServer() || GetManager() != this || !m_GC_ChatContext || m_GC_ChatCallback || now < m_iGC_ChatNext)
+		if (!Replication.IsServer() || GetManager() != this || !m_GC_ChatContext || m_GC_ChatCallback)
+			return;
+
+		// Wake early for new traffic, preserving any failed batch for replay.
+		if (m_iGC_IdleBackoff > 5 && (!m_aGC_GlobalChat.IsEmpty() || !m_aGC_AdminChat.IsEmpty() || !m_aGC_AdminReceipts.IsEmpty()))
+		{
+			m_iGC_ChatNext -= m_iGC_IdleBackoff - 5;
+			m_iGC_IdleBackoff = 5;
+		}
+		if (now < m_iGC_ChatNext)
 			return;
 
 		GC_SessionLogComponent logs = GC_SessionLogComponent.GetInstance();
@@ -267,6 +278,7 @@ modded class GC_LobbyManager
 			array<ref GC_ChatRelayLine> lines = GC_TakeChat(m_aGC_GlobalChat, now);
 			array<ref GC_ChatRelayLine> adminLines = GC_TakeChat(m_aGC_AdminChat, now);
 			m_bGC_BatchHasChat = !lines.IsEmpty();
+			m_bGC_EmptyPoll = lines.IsEmpty() && adminLines.IsEmpty() && m_aGC_AdminReceipts.IsEmpty();
 			m_iGC_ChatStarted = now;
 			m_sGC_ChatBatch = PersistenceIdUtils.Generate();
 			JsonSaveContext body = new JsonSaveContext();
@@ -294,7 +306,16 @@ modded class GC_LobbyManager
 
 		m_GC_ChatCallback = null;
 		GC_ReportChat(GC_MissionServerConnection.DescribeFailure(callback, "request failed"));
-		m_iGC_ChatNext = System.GetUnixTime() + 5;
+		if (m_bGC_EmptyPoll && callback.GetHttpCode() == 503)
+		{
+			m_iGC_IdleBackoff = Math.Clamp(m_iGC_IdleBackoff * 2, 5, 20);
+			m_iGC_ChatNext = System.GetUnixTime() + m_iGC_IdleBackoff;
+		}
+		else
+		{
+			m_iGC_IdleBackoff = 0;
+			m_iGC_ChatNext = System.GetUnixTime() + 5;
+		}
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -321,6 +342,15 @@ modded class GC_LobbyManager
 			|| !json.ReadValue("messages", messages) || !messages || messages.Count() > 4)
 		{
 			GC_ReportChat("invalid reply");
+			return;
+		}
+
+		m_iGC_IdleBackoff = 0;
+		bool relayAvailable;
+		if (json.ReadValue("relayAvailable", relayAvailable) && !relayAvailable)
+		{
+			GC_ReportChat("waiting for Discord");
+			m_iGC_ChatNext = System.GetUnixTime() + 5;
 			return;
 		}
 
