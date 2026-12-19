@@ -12,6 +12,7 @@ class GC_MapShapeOverlay
 	protected float m_fCanvasWidth;
 	protected float m_fCanvasHeight;
 	protected ref array<ref CanvasWidgetCommand> m_aCommands = {};
+	protected ref array<ref CanvasWidgetCommand> m_aDrawCommands = {};
 	protected ref array<int> m_aColors = {}, m_aFills = {};
 	protected ref array<bool> m_aInverted = {};
 	protected ref array<string> m_aNames = {};
@@ -191,7 +192,10 @@ class GC_MapShapeOverlay
 			line.m_fOutlineWidth = 1;
 			if (m_aWorldWidthLines.Contains(index))
 				line.m_fOutlineWidth = 0;
-			if (inverted[index])
+			// Even fully transparent polygons trigger canvas triangulation.
+			if ((fills[index] & 0xFF000000) == 0)
+				m_aCommands[index * 2] = null;
+			else if (inverted[index])
 			{
 				TriMeshDrawCommand outside = TriMeshDrawCommand.Cast(m_aCommands[index * 2]);
 				if (!outside)
@@ -337,6 +341,7 @@ class GC_MapShapeOverlay
 		m_fProjectedZoom = zoom;
 		m_fCanvasWidth = canvasWidth;
 		m_fCanvasHeight = canvasHeight;
+		m_aDrawCommands.Clear();
 		int offset;
 		array<vector> labelPositions = {};
 		array<float> labelWidths = {};
@@ -354,11 +359,16 @@ class GC_MapShapeOverlay
 				line.m_Vertices[i * 2] = (point[0] - originX) * zoom;
 				line.m_Vertices[i * 2 + 1] = (originZ - point[2]) * zoom;
 			}
-			TriMeshDrawCommand outside = TriMeshDrawCommand.Cast(m_aCommands[index * 2]);
-			if (outside)
+			CanvasWidgetCommand fill = m_aCommands[index * 2];
+			if (fill)
 			{
-				GC_MapShapeOutsideFill.Build(line.m_Vertices, canvasWidth, canvasHeight, outside);
+				TriMeshDrawCommand outside = TriMeshDrawCommand.Cast(fill);
+				if (outside)
+					GC_MapShapeOutsideFill.Build(line.m_Vertices, canvasWidth, canvasHeight, outside);
+				if (outside || HasFillArea(line.m_Vertices))
+					m_aDrawCommands.Insert(fill);
 			}
+			m_aDrawCommands.Insert(line);
 			if (m_aLabels.IsIndexValid(index) && m_aLabels[index])
 			{
 				vector center;
@@ -394,7 +404,26 @@ class GC_MapShapeOverlay
 			}
 			offset += count;
 		}
-		m_Canvas.SetDrawCommands(m_aCommands);
+		m_Canvas.SetDrawCommands(m_aDrawCommands);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Skip fills whose triangle fan covers less than one pixel. Use local offsets for precision
+	//! and absolute areas so opposite lobes of authored crossings cannot cancel each other.
+	protected static bool HasFillArea(array<float> vertices)
+	{
+		float twiceArea;
+		for (int i = 4; i < vertices.Count(); i += 2)
+		{
+			float ax = vertices[i - 2] - vertices[0];
+			float ay = vertices[i - 1] - vertices[1];
+			float bx = vertices[i] - vertices[0];
+			float by = vertices[i + 1] - vertices[1];
+			twiceArea += Math.AbsFloat(ax * by - ay * bx);
+			if (twiceArea >= 2)
+				return true;
+		}
+		return false;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -417,6 +446,7 @@ class GC_MapShapeOverlay
 		m_fCanvasWidth = 0;
 		m_fCanvasHeight = 0;
 		m_aCommands.Clear();
+		m_aDrawCommands.Clear();
 		m_bProjectionDirty = false;
 		m_ReadyMapParent = null;
 	}
