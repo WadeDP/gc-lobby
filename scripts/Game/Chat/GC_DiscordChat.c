@@ -482,34 +482,73 @@ modded class GC_LobbyManager
 			return;
 		}
 
+		if (!line.target.IsEmpty())
+		{
+			GC_DeliverDiscordReply(line, players, ids);
+			return;
+		}
+
 		int sent;
 		foreach (int id : ids)
 		{
 			GC_LobbyPlayerController player = GC_LobbyPlayerController.Cast(players.GetPlayerController(id));
-			if (!player || !players.IsPlayerConnected(id))
+			if (!player || !players.IsPlayerConnected(id) || !player.CanReceiveAdminChat())
 				continue;
 
-			if (!line.target.IsEmpty())
-			{
-				if (player.GC_ChatPlayer() != line.target)
-					continue;
+			player.GC_SendDiscordChat(line.text, true, line.name);
+			sent++;
+		}
+		GC_AdminActionLogger.Log(0, "discord-admin-chat", context, string.Format("recipients=%1", sent));
+	}
 
-				GC_SendDiscordPopup(player, line.name, line.text);
-				GC_AdminActionLogger.Log(0, "discord-admin-message", context, "dispatched", id);
-				return;
-			}
-
-			if (player.CanReceiveAdminChat())
+	//------------------------------------------------------------------------------------------------
+	//! The relay maps the referenced webhook post to the original connection, even without Steam.
+	protected void GC_DeliverDiscordReply(GC_DiscordAdminLine line, PlayerManager players, array<int> ids)
+	{
+		string context = "discord=" + line.author;
+		GC_LobbyPlayerController recipient;
+		foreach (int id : ids)
+		{
+			GC_LobbyPlayerController player = GC_LobbyPlayerController.Cast(players.GetPlayerController(id));
+			if (player && players.IsPlayerConnected(id) && player.GC_ChatPlayer() == line.target)
 			{
-				player.GC_SendDiscordChat(line.text, true, line.name);
-				sent++;
+				recipient = player;
+				break;
 			}
 		}
 
-		if (!line.target.IsEmpty())
+		if (!recipient)
+		{
 			GC_AdminActionLogger.Log(0, "discord-admin-message", context, "rejected-stale-recipient");
-		else
-			GC_AdminActionLogger.Log(0, "discord-admin-chat", context, string.Format("recipients=%1", sent));
+			return;
+		}
+
+		int recipientId = recipient.GetPlayerId();
+		GC_SendDiscordPopup(recipient, line.name, line.text);
+		// The popup already plays the notification. Keep the PM in chat without a second sound.
+		recipient.GC_DeliverPrivateMessage(-1, line.name + " (PM)", line.text, false);
+
+		string author = line.name + " to " + players.GetPlayerName(recipientId);
+		int copies = GC_CopyDiscordReply(players, ids, recipientId, author, line.text);
+		context += string.Format(" player=%1 adminCopies=%2", recipientId, copies);
+		GC_AdminActionLogger.Log(0, "discord-admin-message", context, "dispatched", recipientId);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Temporary Admin chat access must never grant access to another player's replies.
+	protected int GC_CopyDiscordReply(PlayerManager players, array<int> ids, int recipientId, string author, string message)
+	{
+		int copies;
+		foreach (int id : ids)
+		{
+			GC_LobbyPlayerController admin = GC_LobbyPlayerController.Cast(players.GetPlayerController(id));
+			if (id == recipientId || !GC_AdminSession.HasAccess(admin))
+				continue;
+
+			admin.GC_SendDiscordChat(message, true, author);
+			copies++;
+		}
+		return copies;
 	}
 
 	//------------------------------------------------------------------------------------------------

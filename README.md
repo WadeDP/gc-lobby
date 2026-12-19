@@ -315,8 +315,12 @@ Dedicated servers use the same authenticated website connection as Global
 chat. In **Admin Pen → #admin-game-chat**, Developers, Admins and Arma GMs
 can respond to players. A normal post goes to logged-in game admins and
 everyone who used Admin chat in the last three minutes. Use **Reply** on
-a relayed player post to send the existing in-game admin popup only to
-that player. The reply remains visible to Discord staff.
+a relayed player post to send that player an in-game popup and a private
+chat message. Other logged-in game admins see who replied, the recipient
+and the message in Admin chat. Temporary Admin chat access does not
+include copies of replies to other players. The reply remains visible to
+Discord staff. Discord identifies the original post by its message ID,
+so the player does not need a linked Discord account.
 
 To send a popup without replying, start a new post with a Discord user
 mention followed by the message. The bot checks the user's linked Steam
