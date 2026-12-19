@@ -184,9 +184,17 @@ class GC_StagingPlayableGroupSpawn : GC_PrefabSpawn
 	{
 		SCR_AIGroup group = SCR_AIGroup.Cast(entity);
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
-		return group && group.IsPlayable() && manager && Replication.FindItemId(group) != RplId.Invalid()
-			&& group.m_aUnitPrefabSlots && !group.m_aUnitPrefabSlots.IsEmpty()
-			&& manager.GetSlotsForGroup(group).Count() == group.m_aUnitPrefabSlots.Count();
+		if (!group || !group.IsPlayable() || !manager || Replication.FindItemId(group) == RplId.Invalid() || !group.m_aUnitPrefabSlots)
+			return false;
+
+		int expectedSlots;
+		foreach (ResourceName prefab : group.m_aUnitPrefabSlots)
+		{
+			if (!prefab.IsEmpty())
+				expectedSlots++;
+		}
+
+		return expectedSlots > 0 && manager.GetSlotsForGroup(group).Count() == expectedSlots;
 	}
 }
 

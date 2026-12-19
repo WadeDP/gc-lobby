@@ -179,8 +179,13 @@ def placements(layers, resources):
                 if row.get('m_bPlayable') == '0':
                     continue
                 row['position'] = (match.start(), ordinal)
-                rows[(name.strip('"') if name else '', row.get('slots', ()))].append((layer, row))
+                rows[(name.strip('"') if name else '', tuple(filter(None, row.get('slots', ()))))].append((layer, row))
     return rows
+
+
+def slot_signature(entries):
+    # Older catalogs include empty placeholders that native exports now omit.
+    return tuple(reference(slot['m_sPrefab'])[0] for _, slot in entries if slot.get('m_sPrefab'))
 
 
 def match_layer_sequences(rows, groups):
@@ -190,8 +195,7 @@ def match_layer_sequences(rows, groups):
         for layer, row in placements:
             by_layer[layer].append((row['position'], name, slots, row))
     identities = list(groups)
-    sequences = [tuple(reference(s['m_sPrefab'])[0] if s.get('m_sPrefab') else ''
-                       for _, s in groups[identity]) for identity in identities]
+    sequences = [slot_signature(groups[identity]) for identity in identities]
     matches = defaultdict(list)
     for layer, entries in by_layer.items():
         ordered = sorted(entries, key=lambda entry: entry[0])
@@ -373,7 +377,7 @@ def refresh(path, repo, resources, factions):
         factions.apply_sides(layer, sides, tables)
     signatures = defaultdict(list)
     for identity, entries in groups.items():
-        signature = tuple(reference(slot['m_sPrefab'])[0] if slot.get('m_sPrefab') else '' for _, slot in entries)
+        signature = slot_signature(entries)
         signatures[signature].append(identity)
     edits, audit = [], []
     for signature, identities in signatures.items():

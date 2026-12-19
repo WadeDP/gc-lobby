@@ -2064,6 +2064,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
         for (int unitIndex = 0; unitIndex < unitSlotCount; unitIndex++)
         {
             ResourceName prefab = group.m_aUnitPrefabSlots[unitIndex];
+            if (prefab.IsEmpty())
+                continue;
+
             ResourceName resolvedPrefab = SCR_EditableEntityComponentClass.GetRandomVariant(prefab);
             if (resolvedPrefab == string.Empty)
                 resolvedPrefab = prefab;

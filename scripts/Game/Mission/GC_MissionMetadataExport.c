@@ -265,6 +265,9 @@ class GC_MissionMetadataExport
 		source.Get("m_aUnitPrefabSlots", prefabs);
 		foreach (int index, ResourceName prefab : prefabs)
 		{
+			if (prefab.IsEmpty())
+				continue;
+
 			if (m_aPlayerSlots.Count() >= 10000 || System.GetTickCount(m_iStarted) > 30000)
 			{
 				m_sError = "Player-slot scan exceeded its slot or time limit.";
