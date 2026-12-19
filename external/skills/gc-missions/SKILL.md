@@ -9,6 +9,14 @@ Use **$reforger** for source research, scripting, Workbench and live verificatio
 
 **Local files.** Keep all non-Reforger mission work (notes, documents, references, drafts, scratch scripts, screenshots, logs and reports) under one local folder, `gc-reforger-missions/external/`. Use per-mission subfolders as useful. Before writing, ensure the Missions root `.gitignore` contains `/external/`, verify with `git check-ignore` and create the folder if absent. Never use Lobby's tracked `external/` for these files. Keep required game assets, metadata and catalogues in their native locations.
 
+## Creator folders
+
+Put all new GC Missions content and all mission-specific GC Units content under the mission creator's name. Use the creator's existing spelling and capitalization as the first folder after the required resource or script module root, before the mission name. Confirm the creator if unclear.
+
+- Use `worlds/<Author>/<Name>/<Name>.ent`, `Missions/<Author>/<Name>.conf` and `Scripts/Game/<Author>/<Name>/*.c`.
+- Apply the same rule to loadouts, gear, prefabs, configs, previews and other assets. Files inside an author-owned world folder already qualify. Keep generated companions with their resources.
+- Check new paths before delivery. Reserve shared Units folders for reusable content. Preserve existing resource paths and identities unless a migration is requested.
+
 ## Task routing
 
 Read all matching sections before acting and revisit the table when scope changes. Keep links current.
