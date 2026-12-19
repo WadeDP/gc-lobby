@@ -69,8 +69,7 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
         {
             m_LobbyManager.m_OnLobbyPhaseChanged.Remove(OnLobbyPhaseChanged);
 			m_LobbyManager.m_OnPlayerRoleChanged.Remove(OnPlayerRoleChanged);
-			m_LobbyManager.m_OnPlayerConnected.Remove(OnPlayerRegistered);
-			m_LobbyManager.m_OnRosterPlayerRemoved.Remove(OnRosterPlayerRemoved);
+			m_LobbyManager.m_OnConnectionCountChanged.Remove(RefreshPlayerCount);
 		}
 
         foreach (GC_HeaderButtonComponent button : m_aButtons)
@@ -122,8 +121,7 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
         m_iManagerCheckAttempts = 0;
         m_LobbyManager.m_OnLobbyPhaseChanged.Insert(OnLobbyPhaseChanged);
 		m_LobbyManager.m_OnPlayerRoleChanged.Insert(OnPlayerRoleChanged);
-		m_LobbyManager.m_OnPlayerConnected.Insert(OnPlayerRegistered);
-		m_LobbyManager.m_OnRosterPlayerRemoved.Insert(OnRosterPlayerRemoved);
+		m_LobbyManager.m_OnConnectionCountChanged.Insert(RefreshPlayerCount);
 		RefreshPlayerCount();
 		UpdatePhaseClockSchedule();
 
@@ -242,35 +240,11 @@ class GC_HeaderComponent : SCR_ScriptedWidgetComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void OnPlayerRegistered(int playerId)
-	{
-		RefreshPlayerCount();
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void OnRosterPlayerRemoved(int playerId)
-	{
-		RefreshPlayerCount(playerId);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected void RefreshPlayerCount(int departingId = -1)
+	protected void RefreshPlayerCount()
 	{
 		TextWidget count = TextWidget.Cast(m_wRoot.FindAnyWidget("PlayerCountText"));
-		PlayerManager players = GetGame().GetPlayerManager();
-		if (!count)
-			return;
-		if (!players)
-		{
-			count.SetText(string.Empty);
-			return;
-		}
-		array<int> connected = {};
-		players.GetPlayers(connected);
-		// The native list may still include the player during disconnect dispatch.
-		if (departingId > 0)
-			connected.RemoveItem(departingId);
-		count.SetTextFormat("%1", connected.Count());
+		if (count && m_LobbyManager)
+			count.SetTextFormat("%1", m_LobbyManager.GetConnectionCount());
 	}
 
     protected void OnPlayerRoleChanged(int playerId)

@@ -129,6 +129,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
     ref ScriptInvoker<int> m_OnRegistryReset = new ScriptInvoker<int>();
     ref ScriptInvoker<int> m_OnPlayerConnected = new ScriptInvoker<int>();
     ref ScriptInvoker<int> m_OnPlayerDisconnected = new ScriptInvoker<int>();
+	[RplProp(onRplName: "OnConnectionCountChanged")]
+	protected int m_iConnectionCount;
+	ref ScriptInvoker m_OnConnectionCountChanged = new ScriptInvoker();
 	//! Idempotent UI removal. Native disconnect and replicated cleanup can arrive in either order.
 	ref ScriptInvoker<int> m_OnRosterPlayerRemoved = new ScriptInvoker<int>();
     ref ScriptInvoker<int> m_OnPlayerAffiliationChanged = new ScriptInvoker<int>();
@@ -421,6 +424,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		if (Replication.IsServer() && !SCR_Global.IsEditMode())
 		{
 			StartPhaseClock(GetLobbyPhase());
+			UpdateConnectionCount();
 			SCR_VoNComponent.GetOnVoNUsed().Insert(ObserveLobbyVoiceTransmission);
 			StartMissionRules();
 		}
@@ -839,6 +843,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	override void OnPlayerConnected(int playerId)
 	{
 		super.OnPlayerConnected(playerId);
+		UpdateConnectionCount(playerId);
 		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
 		if (mode && mode.GetJip())
 			mode.GetJip().Connected(playerId);
@@ -870,6 +875,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
     override void OnPlayerDisconnected(int playerId, KickCauseCode cause, int timeout)
     {
+		UpdateConnectionCount(0, playerId);
 		GC_LobbyManager.Cast(this).GC_EndVisit(playerId);
 		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
 		if (mode && mode.GetJip())
@@ -896,6 +902,44 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		NotifyRosterPlayerRemoved(playerId);
         super.OnPlayerDisconnected(playerId, cause, timeout);
     }
+
+	//------------------------------------------------------------------------------------------------
+	int GetConnectionCount()
+	{
+		return m_iConnectionCount;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! The server can receive an event before the native player list reflects it.
+	protected void UpdateConnectionCount(int joiningId = 0, int departingId = 0)
+	{
+		if (!Replication.IsServer() || m_bShutdown)
+			return;
+
+		PlayerManager players = GetGame().GetPlayerManager();
+		array<int> ids = {};
+		players.GetPlayers(ids);
+		int active;
+		if (joiningId > 0)
+			active = 1;
+		foreach (int id : ids)
+		{
+			if (id != joiningId && id != departingId && players.IsPlayerConnected(id))
+				active++;
+		}
+
+		if (active == m_iConnectionCount)
+			return;
+		m_iConnectionCount = active;
+		Replication.BumpMe();
+		OnConnectionCountChanged();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnConnectionCountChanged()
+	{
+		m_OnConnectionCountChanged.Invoke();
+	}
 
 	//------------------------------------------------------------------------------------------------
 	//! Presentation only. Never replay disconnect side effects when the second notification arrives.
