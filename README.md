@@ -15,10 +15,11 @@ keys and the `LOBBY2` compatibility define retain their existing contracts.
 ## Join in progress
 
 Set **Join in progress** on the GC Lobby game mode. **Manual** is the default.
-By default, JIP opens two minutes into the match. Players who deploy at the
-start or take a role during those first two minutes receive no offer for that
-role, even when the window opens. An earlier mission opening time shortens
-this initial deployment period. Zero opens immediately for late arrivals.
+Only players who connect during the match can receive JIP. By default, JIP
+opens two minutes into the match. Taking a role during those first two
+minutes counts as initial deployment and ends eligibility for that connection.
+An earlier mission opening time shortens this initial deployment period.
+Zero opens immediately for late arrivals.
 A later opening time delays offers for players joining after two minutes.
 
 Every eligible player sees **Join squad** with the bound key and a 60-second
@@ -41,10 +42,11 @@ vehicle. The server then rechecks the squadmate, vehicle and reservation
 before authorizing entry. The owning client performs the move in both
 cases, and the server verifies arrival.
 
-The server tracks each account and slot together for the mission. Returning
-to a slot preserves its original deadline or used status. A different player
-or a different slot gets a separate opportunity. Session logs record JIP under slot
-events with the slot ID, mode and outcome.
+The server limits JIP to the first role and original character on each late
+connection. Releasing a role, switching roles or respawning cancels any
+unused offer, even before the window opens. Returning to the same role
+does not restore it. A new connection starts a new eligibility check.
+Session logs record JIP under slot events with the slot ID, mode and outcome.
 
 ## Mission images
 

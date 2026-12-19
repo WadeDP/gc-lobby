@@ -5,10 +5,10 @@ enum GC_EJipMode
 	DISABLED
 }
 
-//! Mission history belongs to one account and one slot. Connection IDs are delivery-only.
+//! Server-side eligibility for a late connection's first deployment.
 class GC_JipPlayer
 {
-	int m_iSlot;
+	int m_iSlot = -1;
 	WorldTimestamp m_Deadline;
 	bool m_bConsumed;
 	bool m_bPending;
@@ -34,7 +34,7 @@ class GC_JipSystem
 	static const int INITIAL_DEPLOYMENT_SECONDS = 120;
 	static const float MIN_TARGET_DISTANCE_SQ = 30 * 30;
 	protected GC_LobbyGameMode m_Mode;
-	protected ref map<string, ref GC_JipPlayer> m_mHistory = new map<string, ref GC_JipPlayer>();
+	protected ref map<int, ref GC_JipPlayer> m_mArrivals = new map<int, ref GC_JipPlayer>();
 	protected ref map<int, GC_JipPlayer> m_mOffers = new map<int, GC_JipPlayer>();
 	protected int m_iNextOffer;
 
@@ -57,6 +57,7 @@ class GC_JipSystem
 		foreach (int id, GC_JipPlayer offer : m_mOffers)
 			GetGame().GetCallqueue().Remove(offer.Expire);
 		m_mOffers.Clear();
+		m_mArrivals.Clear();
 		m_Mode = null;
 	}
 
@@ -67,60 +68,68 @@ class GC_JipSystem
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected GC_JipPlayer History(string identity, int slotId)
+	//! Only the server connection event can open a new opportunity.
+	void Connected(int playerId)
 	{
-		string key = identity + ":" + slotId.ToString();
-		GC_JipPlayer record = m_mHistory.Get(key);
-		if (!record)
-		{
-			record = new GC_JipPlayer();
-			record.m_iSlot = slotId;
-			m_mHistory.Set(key, record);
-		}
-		return record;
-	}
-
-	//------------------------------------------------------------------------------------------------
-	//! Players deploying with their squad at match start are not late arrivals.
-	void BeginMatch(GC_LobbyManager manager)
-	{
-		if (!IsActive() || manager != GC_LobbyManager.GetManager())
+		if (!IsActive() || m_Mode.GetState() != SCR_EGameModeState.GAME || playerId <= 0 || m_mArrivals.Contains(playerId))
 			return;
-		foreach (GC_Slot slot : manager.GetSlots())
-			MarkInitialDeployment(slot);
-		WindowChanged();
+
+		m_mArrivals.Set(playerId, new GC_JipPlayer());
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Record the claim before catch-up. Opening the window must not prompt early deployments.
+	//! Bind before catch-up, even if the offer window is not open yet.
 	void OnMatchClaim(GC_Slot slot)
 	{
-		if (!IsActive() || m_Mode.GetState() != SCR_EGameModeState.GAME)
+		if (!IsActive() || !slot || m_Mode.GetState() != SCR_EGameModeState.GAME)
 			return;
-		if (m_Mode.GetElapsedTime() < Math.Min(INITIAL_DEPLOYMENT_SECONDS, m_Mode.GetJipOpenSeconds()))
-			MarkInitialDeployment(slot);
+		GC_JipPlayer record = m_mArrivals.Get(slot.GetPlayerId());
+		if (!record || record.m_bConsumed)
+			return;
+
+		if (record.m_iSlot >= 0 || slot.IsKIA() || m_Mode.GetElapsedTime() < Math.Min(INITIAL_DEPLOYMENT_SECONDS, m_Mode.GetJipOpenSeconds()))
+		{
+			EndDeployment(slot.GetPlayerId());
+			return;
+		}
+		record.m_iSlot = slot.GetID();
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void MarkInitialDeployment(GC_Slot slot)
+	void EndDeployment(int playerId)
 	{
-		if (!slot || slot.GetPlayerId() <= 0 || slot.GetUUID().IsEmpty())
+		GC_JipPlayer record = m_mArrivals.Get(playerId);
+		if (!record || record.m_bConsumed)
 			return;
-		GC_JipPlayer record = History(slot.GetUUID(), slot.GetID());
+
 		record.m_bConsumed = true;
+		if (!m_mOffers.Contains(playerId))
+			return;
+		Withdraw(playerId);
+		GC_LobbyPlayerController owner = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
+		if (owner)
+			owner.GC_SendJipMessage(string.Empty);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	void Disconnected(int playerId)
+	{
+		Withdraw(playerId);
+		m_mArrivals.Remove(playerId);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void Withdraw(int playerId)
 	{
 		GC_JipPlayer record = m_mOffers.Get(playerId);
 		if (record)
 			GetGame().GetCallqueue().Remove(record.Expire);
 		if (record && record.m_bPending)
 		{
-			// A submitted move cannot be replayed by disconnecting before confirmation.
-			record.m_bConsumed = record.m_bSubmitted;
-			if (!record.m_bSubmitted)
+			// A submitted move must not be replayed when the window reopens.
+			if (record.m_bSubmitted)
+				record.m_bConsumed = true;
+			else if (!record.m_bConsumed)
 				record.m_Deadline = OfferDeadline();
 			record.m_bPending = false;
 			Audit(playerId, record, "interrupted");
@@ -183,14 +192,17 @@ class GC_JipSystem
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
 		if (!manager || !character || !WindowOpen())
 			return null;
+		GC_JipPlayer record = m_mArrivals.Get(playerId);
+		if (!record || record.m_iSlot < 0 || (record.m_Character.IsValid() && record.m_Character != Replication.FindItemId(character)))
+			return null;
 		GC_Slot slot = manager.GetSlotByPlayerId(playerId);
-		if (!slot || slot.IsKIA() || slot.GetEntity() != character || !slot.GetGroup() || !slot.GetGroup().GetFaction()
+		if (!slot || slot.GetID() != record.m_iSlot || slot.IsKIA() || slot.GetEntity() != character || !slot.GetGroup() || !slot.GetGroup().GetFaction()
 			|| !m_Mode.IsJipFactionAllowed(slot.GetGroup().GetFaction().GetFactionKey()))
 			return null;
 		string identity = SCR_PlayerIdentityUtils.GetPlayerIdentityId(playerId);
 		if (identity.IsEmpty() || identity != slot.GetUUID())
 			return null;
-		return History(identity, slot.GetID());
+		return record;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -230,7 +242,7 @@ class GC_JipSystem
 			{
 				int id = m_mOffers.GetKey(i);
 				GC_LobbyPlayerController owner = GC_LobbyPlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(id));
-				Disconnected(id);
+				Withdraw(id);
 				if (owner)
 					owner.GC_SendJipMessage("");
 			}
@@ -270,9 +282,9 @@ class GC_JipSystem
 		GC_JipPlayer previous = m_mOffers.Get(playerId);
 		ChimeraCharacter character = LivingCharacter(playerId);
 		GC_JipPlayer record = Current(playerId, character);
-		if (previous && (previous != record || previous.m_Character != Replication.FindItemId(character)))
+		if (previous && previous != record)
 		{
-			Disconnected(playerId);
+			Withdraw(playerId);
 			controller.GC_SendJipMessage(string.Empty);
 			previous = null;
 		}

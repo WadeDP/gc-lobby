@@ -570,7 +570,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		{
 			GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
 			if (mode && mode.GetJip())
-				mode.GetJip().BeginMatch(this);
+				mode.GetJip().WindowChanged();
 			QueueCatchUpConnectedPlayers();
 			array<int> roleGearPlayers = {};
 			GetGame().GetPlayerManager().GetPlayers(roleGearPlayers);
@@ -833,6 +833,15 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			GC_LobbyManager.Cast(this).GC_SendMissionMessage(notification);
 		}
 		return true;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override void OnPlayerConnected(int playerId)
+	{
+		super.OnPlayerConnected(playerId);
+		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
+		if (mode && mode.GetJip())
+			mode.GetJip().Connected(playerId);
 	}
 
     override void OnPlayerAuditSuccess(int playerId)
@@ -1152,7 +1161,16 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			}
 		}
 		else
+		{
+			bool restoringClaim = slot.GetPlayerId() <= 0;
 			slot.ReconnectPlayer(playerId);
+			if (restoringClaim && phase == SCR_EGameModeState.GAME)
+			{
+				GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
+				if (mode && mode.GetJip())
+					mode.GetJip().OnMatchClaim(slot);
+			}
+		}
 		SCR_AIGroup group = slot.GetGroup();
 		if (group && !group.GetPlayerIDs().Contains(playerId))
 			group.AddPlayer(playerId);
@@ -1445,6 +1463,18 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		return true;
 	}
 
+	//------------------------------------------------------------------------------------------------
+	//! Only committed releases and replacements end a deployment, never a failed request.
+	protected void EndJipDeployment(int playerId)
+	{
+		if (playerId <= 0 || GetLobbyPhase() != SCR_EGameModeState.GAME)
+			return;
+		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
+		if (mode && mode.GetJip())
+			mode.GetJip().EndDeployment(playerId);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	//! Releases lobby ownership and removes any staged character while the match
 	//! has not started. GAME and POSTGAME entities are match records and must not
 	//! be deleted by lobby slot changes or reservation expiry.
@@ -1460,6 +1490,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			slot.ClearEntityReference(false);
 
 		int previousOwner = slot.GetPlayerId();
+		EndJipDeployment(previousOwner);
 		slot.ReleaseClaim();
 		if (previousOwner > 0)
 			QueueAffiliationPresentation(previousOwner, slot.GetGroup());
@@ -3588,6 +3619,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			SynchronizePlayerNativeMembership(playerId);
 			SetPlayerVoiceChannel(playerId, GC_VoiceChannelType.GLOBAL);
 		}
+		EndJipDeployment(playerId);
 		slot.ReleaseClaim();
 		if (playerId > 0)
 			QueueAffiliationPresentation(playerId, slot.GetGroup());
@@ -3652,6 +3684,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			return "failed-character-possession";
 		}
 
+		EndJipDeployment(playerId);
 		slot.SetResolvedPrefab(prefab);
 		slot.SetEntity(character);
 		if (playerId > 0)
