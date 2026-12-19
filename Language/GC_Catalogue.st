@@ -40,7 +40,7 @@ StringTable {
   CustomStringTableItem "{6BFA000100000013}" { Id "GC-Welcome_Keys" Target_en_us "Press <action name=\"ChatToggle\"/> to open Admin chat during the tutorial." }
   CustomStringTableItem "{6BFA000100000014}" { Id "GC-Welcome_Admins" Target_en_us "Online admins can see your message and help." }
   CustomStringTableItem "{6BFA000100000015}" { Id "GC-Welcome_Discord" Target_en_us "Join our Discord" }
-  CustomStringTableItem "{6BFA000100000016}" { Id "GC-Welcome_Start" Target_en_us "Get started" }
+  CustomStringTableItem "{6BFA000100000016}" { Id "GC-Welcome_Start" Target_en_us "Start tutorial" }
   CustomStringTableItem "{6BFA000100000019}" { Id "GC-Guide_Confirmed" Target_en_us "Role confirmed" }
   CustomStringTableItem "{6BFA00010000001A}" { Id "GC-Guide_Briefing" Target_en_us "Wait for briefing" }
   CustomStringTableItem "{6BFA00010000001B}" { Id "GC-Guide_Done" Target_en_us "Done" }

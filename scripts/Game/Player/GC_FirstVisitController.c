@@ -92,7 +92,6 @@ modded class GC_LobbyPlayerController
 		m_GC_Discord = SCR_ButtonTextComponent.GetButtonText("WelcomeDiscord", m_wGC_Welcome);
 		m_GC_Continue.SetText("#GC-Welcome_Start");
 		m_GC_Continue.m_OnClicked.Insert(GC_ContinueWelcome);
-		m_GC_Skip.m_OnClicked.Insert(GC_SkipWelcome);
 		TextWidget.Cast(m_wGC_Welcome.FindAnyWidget("DiscordAddress")).SetText(GC_DISCORD_HOST);
 		m_GC_Discord.m_OnClicked.Insert(GC_OpenWelcomeDiscord);
 	}
@@ -118,6 +117,8 @@ modded class GC_LobbyPlayerController
 			m_wGC_Welcome.FindAnyWidget("GuideWelcome").SetVisible(false);
 			m_wGC_Welcome.FindAnyWidget("WelcomeShade").SetVisible(false);
 			m_wGC_Welcome.FindAnyWidget("WelcomeWaiting").SetVisible(true);
+			m_GC_Skip.m_OnClicked.Insert(GC_SkipWelcome);
+			m_GC_Skip.GetRootWidget().SetVisible(true);
 		}
 		else
 			GC_CloseWelcome();
@@ -127,7 +128,8 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	protected void GC_SkipWelcome(SCR_ButtonBaseComponent button)
 	{
-		if (!GC_WelcomeCurrent())
+		if (!GC_ShowRosterTips() || !m_wGC_Welcome || GetGame().GetPlayerController() != this
+			|| !m_GC_WelcomeManager || m_GC_WelcomeManager != GC_LobbyManager.GetManager())
 			return;
 		GC_DismissRosterTips();
 		GC_CloseWelcome();

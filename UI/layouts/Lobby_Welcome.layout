@@ -127,39 +127,8 @@ FrameWidgetClass {
      }
     }
     ButtonWidgetClass : "{7C41F8A018B24C10}UI/layouts/Admin/Lobby_AdminToolButton.layout" {
-     Name "WelcomeSkip"
-     Slot FrameWidgetSlot { Anchor 1 0 1 0 OffsetLeft -56 OffsetRight 8 OffsetTop 8 OffsetBottom -56 }
-     "Z Order" 4
-     components {
-      SCR_ButtonTextComponent "{7C41F8A018B24C00}" {
-       m_bCanBeToggled 0
-       m_sText "×"
-       m_TextDefault 0.42 0.47 0.5 1
-       m_BackgroundDefault 0 0 0 0
-      }
-     }
-     {
-      SizeLayoutWidgetClass "{7C41F8A018B24C01}" {
-       Prefab "{7C41F8A018B24C01}"
-       {
-        OverlayWidgetClass "{7C41F8A018B24C02}" {
-         Prefab "{7C41F8A018B24C02}"
-         {
-          TextWidgetClass "{7C41F8A018B24C05}" {
-           Prefab "{7C41F8A018B24C05}"
-           Slot OverlayWidgetSlot { HorizontalAlign 3 VerticalAlign 3 Padding 0 0 0 0 }
-           "Horizontal Alignment" Center
-           "Font Size" 30
-          }
-         }
-        }
-       }
-      }
-     }
-    }
-    ButtonWidgetClass : "{7C41F8A018B24C10}UI/layouts/Admin/Lobby_AdminToolButton.layout" {
      Name "WelcomeStart"
-     Slot FrameWidgetSlot { Anchor 1 0 1 0 OffsetLeft -240 OffsetRight 40 OffsetTop 326 OffsetBottom -374 }
+     Slot FrameWidgetSlot { Anchor 1 0 1 0 OffsetLeft -264 OffsetRight 40 OffsetTop 326 OffsetBottom -374 }
      components {
       SCR_ButtonTextComponent "{7C41F8A018B24C00}" {
        m_bCanBeToggled 0
@@ -183,6 +152,35 @@ FrameWidgetClass {
            FontProperties FontProperties { Font "UI/Fonts/Roboto/Roboto_Bold.fnt" }
           }
          }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+  ButtonWidgetClass : "{7C41F8A018B24C10}UI/layouts/Admin/Lobby_AdminToolButton.layout" {
+   Name "WelcomeSkip"
+   Slot FrameWidgetSlot { Anchor 1 1 1 1 OffsetLeft -252 OffsetTop -80 OffsetRight 28 OffsetBottom 28 }
+   "Z Order" 4
+   "Is Visible" 0
+   components {
+    SCR_ButtonTextComponent "{7C41F8A018B24C00}" {
+     m_bCanBeToggled 0
+     m_sText "#GC-Guide_Dismiss"
+     m_BackgroundDefault 1 1 1 0.08
+    }
+   }
+   {
+    SizeLayoutWidgetClass "{7C41F8A018B24C01}" {
+     Prefab "{7C41F8A018B24C01}"
+     {
+      OverlayWidgetClass "{7C41F8A018B24C02}" {
+       Prefab "{7C41F8A018B24C02}"
+       {
+        TextWidgetClass "{7C41F8A018B24C05}" {
+         Prefab "{7C41F8A018B24C05}"
+         "Horizontal Alignment" Center
         }
        }
       }
