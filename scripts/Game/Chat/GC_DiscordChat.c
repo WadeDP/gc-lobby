@@ -1,6 +1,59 @@
 class GC_DiscordChatMessage : SCR_ChatMessage
 {
 	void GC_DiscordChatMessage(string message) {}
+
+	//------------------------------------------------------------------------------------------------
+	//! An unsupported emoji changes the font of the entire native chat row.
+	//! Replace pictographs once on receipt, keeping ordinary UTF-8 text and native wrapping.
+	static string DisplayText(string text)
+	{
+		int length = text.Length();
+		int start;
+		string result;
+		for (int i = 0; i + 2 < length; i++)
+		{
+			int lead = text.ToAscii(i) & 0xff;
+			if (lead != 0xf0 && lead != 0xe2 && lead != 0xef)
+				continue;
+
+			// Decode only the UTF-8 prefixes used by the symbol ranges below.
+			int size = 3;
+			int code = ((lead & 0x0f) << 12) | ((text.ToAscii(i + 1) & 63) << 6) | (text.ToAscii(i + 2) & 63);
+			if (lead == 0xf0 && i + 3 < length)
+			{
+				code = (code << 6) | (text.ToAscii(i + 3) & 63);
+				size = 4;
+			}
+
+			bool emoji = (code >= 0x1f300 && code <= 0x1faff) || (code >= 0x1f1e6 && code <= 0x1f1ff);
+			// A variation selector marks symbols such as sun and airplane for emoji presentation.
+			if (lead == 0xe2 && i + 5 < length
+				&& (text.ToAscii(i + 3) & 0xff) == 0xef
+				&& (text.ToAscii(i + 4) & 0xff) == 0xb8
+				&& (text.ToAscii(i + 5) & 0xff) == 0x8f)
+				emoji = true;
+			bool heart = code == 0x2764 || code == 0x2665;
+			bool modifier = code == 0xfe0f || (code == 0x200d && i == start && i > 0);
+			if (!emoji && !heart && !modifier)
+				continue;
+
+			if (i > start)
+				result += text.Substring(start, i - start);
+			if (heart)
+				result += "<3";
+			else if (emoji && (i > start || i == 0))
+				result += "[emoji]";
+
+			i += size - 1;
+			start = i + 1;
+		}
+
+		if (!start)
+			return text;
+		if (start < length)
+			result += text.Substring(start, length - start);
+		return result;
+	}
 }
 
 //! Keep authorized relay authors distinct from anonymous system rows.
@@ -21,7 +74,7 @@ modded class SCR_ChatPanelManager
 
 		if (!admin)
 		{
-			OnNewMessage(new GC_DiscordChatMessage(message));
+			OnNewMessage(new GC_DiscordChatMessage(GC_DiscordChatMessage.DisplayText(message)));
 			return;
 		}
 
