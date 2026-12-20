@@ -1199,6 +1199,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 		// Initial pre-assignment uses the same native group/slot transition as
 		// ordinary assignment; reconnects keep their existing lifecycle.
+		bool restoringClaim = false;
 		if (slot.IsAwaitingInitialJoin())
 		{
 			if (!ApplyPlayerSlotAssignment(playerId, slot, false, false))
@@ -1210,7 +1211,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		}
 		else
 		{
-			bool restoringClaim = slot.GetPlayerId() <= 0;
+			restoringClaim = slot.GetPlayerId() <= 0;
 			slot.ReconnectPlayer(playerId);
 			if (restoringClaim && phase == SCR_EGameModeState.GAME)
 			{
@@ -1223,6 +1224,8 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		if (group && !group.GetPlayerIDs().Contains(playerId))
 			group.AddPlayer(playerId);
 		SynchronizePlayerNativeMembership(playerId);
+		if (restoringClaim && (phase == SCR_EGameModeState.SLOTTING || phase == SCR_EGameModeState.BRIEFING))
+			AssignDefaultSquadLeader(slot);
 
 		if (phase == SCR_EGameModeState.POSTGAME)
 		{
@@ -5389,6 +5392,19 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! Native admission favors join order. Apply the slot default once so later promotions stand.
+	protected void AssignDefaultSquadLeader(GC_Slot slot)
+	{
+		if (!Replication.IsServer() || slot.GetGroupSlotIndex() != 0 || slot.IsKIA())
+			return;
+
+		int playerId = slot.GetPlayerId();
+		SCR_AIGroup group = slot.GetGroup();
+		if (playerId > 0 && group && group.GetPlayerIDs().Contains(playerId) && !group.IsPlayerLeader(playerId))
+			group.SetGroupLeader(playerId);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	//! Canonical claim/group/voice transition for both self-service and admin requests.
 	protected bool ApplyPlayerSlotAssignment(int playerId, GC_Slot targetSlot, bool toggleCurrent, bool immediateCatchUp, bool replaceCommander = false)
 	{
@@ -5470,6 +5486,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 				targetSlot.SetState(GC_SlotState.LOCKED);
 			else
 				targetSlot.SetState(GC_SlotState.RESERVED);
+			AssignDefaultSquadLeader(targetSlot);
 		}
         SetPlayerVoiceChannel(playerId, GC_VoiceChannelType.GROUP, targetGroup.GetFaction().GetFactionKey(), Replication.FindItemId(targetGroup));
 		if (phase == SCR_EGameModeState.BRIEFING)
