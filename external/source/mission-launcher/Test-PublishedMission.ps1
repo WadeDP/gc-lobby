@@ -105,6 +105,16 @@ try {
     if (Get-HeaderFailureHint $root 'current' 'another.conf' $owner $root) { throw 'Used a different scenario' }
     $hint = Get-HeaderFailureHint $root 'current' $target $owner $root
     if ($hint -notlike '*version 1.0.15 has no readable Missions/Test.conf*') { throw "Missing Workshop diagnosis: $hint" }
+    $launch = [pscustomobject]@{githubOwner=$owner; scenario=$target}
+    function Get-WorkshopRelease($id) { [pscustomobject]@{version=$latest} }
+    $latest = '1.0.15'
+    try {
+        Assert-WorkshopMissionReady $root $launch
+        throw 'Allowed a known missing mission before server handoff'
+    } catch { if ($_.Exception.Message -notlike '*Stopped before server handoff*') { throw } }
+    $latest = '1.0.16'
+    Assert-WorkshopMissionReady $root $launch
+    Assert-WorkshopMissionReady (Join-Path $root 'cold') $launch
     $config = Join-Path $root 'server.json'
     [IO.File]::WriteAllText($config, '{"game":{"mods":[]}}')
     [IO.File]::WriteAllText((Join-Path $root 'assignment.json'), '{"scenario":"{AAAAAAAAAAAAAAAA}Missions/Test.conf","world":"{CCCCCCCCCCCCCCCC}Worlds/Test.ent"}')

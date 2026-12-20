@@ -10,6 +10,36 @@ Start-GCMission.bat RaceDayKunar.conf -Config "C:\Reforger\server.json"
 
 For a Workshop launch with a GC `Missions/...` ID, the launcher fetches the native header, its resource metadata and the owning project file from one commit of the public `Global-Conflicts-ArmA/gc-reforger-missions` repository on `dev`. It verifies the scenario GUID and prints the commit. This works before any addons are installed. Reforger downloads the selected Workshop content on launch. For GC mission headers resolved from GitHub, readiness uses the running game's launch receipt to verify the scenario, world and exact mounted addon set. This also works when Workshop omits the mission from its scenario index. A newly pushed mission needs a published Workshop build containing its playable content.
 
+For GitHub missions, the launcher checks the cached Workshop archive before
+manual or website server handoff. If the current published version lacks the
+header or points to another world, the running server stays up. An older or
+empty cache can still download a new release. If the version cannot be verified,
+the launcher warns and lets Reforger try. Install the rebuilt
+`external/Start-GCMission.bat` on the server to use this check.
+
+## Before publishing Missions Dev
+
+On the publishing machine, run this from the GC Lobby checkout with Python 3
+and Git available. Save local work first.
+
+```powershell
+python external/source/mission-launcher/check_mission_publish.py --sync
+```
+
+This fast-forwards a clean sibling `gc-reforger-missions` checkout on `dev`.
+Omit `--sync` for a read-only check. Use `--repo PATH` for another checkout.
+The check compares HEAD with GitHub and verifies tracked headers in both
+`Missions` and `Configs/Missions`, their worlds, resource identities, native
+index entries and required catalogue sidecars. The shared base template is skipped.
+
+If resources are unindexed, open the updated Missions Dev project in Workbench,
+allow it to register the files, then close it to flush the database and rerun
+the check. Resolve any reported mismatches before uploading from that same
+checkout. The command exits nonzero on failure. Workbench's manual Publish
+button operates independently. A successful check does not upload anything.
+
+## Runtime requirements
+
 GC Missions supplies the shared world and header. The `m_aRuntimeAddonIds`
 field selects the providers used by that scenario. The launcher adds the server
 baseline, header owner, catalogue requirements. Reforger then

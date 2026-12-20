@@ -416,10 +416,51 @@ function Assert-RuntimeReceipt($receipt, $nonce, $scenario, $world, $knownWorldF
         (Compare-Object @($selected.Keys) $actual)) { throw 'Server receipt differs from the requested scenario, world or addon set' }
 }
 
-# Called after the live receipt has matched the launch, scenario, world and mounted projects.
+function Get-WorkshopMissionIssue($cache, $ownerId, $scenario, $expected) {
+    $reason = $null
+    $bytes = $null
+    # A missing scenario catalogue entry is not proof of a missing resource.
+    $owner = (Get-Projects @() @((Join-Path $cache 'addons')))[$ownerId]
+    if (!$owner) { return }
+    $catalog = Get-Content -LiteralPath (Join-Path $owner.directory 'ServerData.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $path = (Get-Resource $scenario '.conf').path
+    $version = $catalog.revision.version
+    try {
+        $bytes = [GcPackedHeader]::Read((Join-Path $owner.directory 'data.pak'), $path)
+    } catch {
+        if ($_.Exception.GetBaseException().Message -ne "Invalid or missing packed header: $path") { throw }
+        $reason = "has no readable $path in data.pak"
+    }
+    if ($bytes -and $expected) {
+        $text = [Text.Encoding]::UTF8.GetString($bytes).TrimStart([char]0xfeff)
+        $body = [GcNativeBlock]::ParseMissionHeader($text, $scenario)
+        if ($body.Text('World') -ne $expected.world) {
+            $reason = "references a different world for $path than GitHub dev"
+        }
+    }
+    if ($reason) {
+        [pscustomobject]@{version=$version; message="Workshop addon $ownerId version $version $reason. Sync Missions Dev, republish with this mission and update the server."}
+    }
+}
+
+function Assert-WorkshopMissionReady($cache, $metadata) {
+    # Never block Reforger from downloading a newer release or filling a cold cache.
+    if (!$metadata.githubOwner -or ![IO.Directory]::Exists((Join-Path $cache 'addons'))) { return }
+    try {
+        $issue = Get-WorkshopMissionIssue $cache $metadata.githubOwner $metadata.scenario $metadata
+        if (!$issue) { return }
+        $release = Get-WorkshopRelease $metadata.githubOwner
+    } catch {
+        Write-Warning "Could not verify the cached Workshop mission. Reforger will check it during startup. $($_.Exception.Message)"
+        return
+    }
+    if ($release.version -and $release.version -ceq $issue.version) {
+        throw "$($issue.message) Stopped before server handoff."
+    }
+}
+
 function Get-HeaderFailureHint($profilePath, $nonce, $scenario, $ownerId, $cache) {
-    # Check only after the engine has had a chance to update Workshop content.
-    # The scenario catalogue can omit playable missions, so inspect the archive.
+    $hint = ''
     try {
         $logs = Get-ChildItem -LiteralPath (Join-Path $profilePath 'logs') -Directory |
             Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 2
@@ -430,22 +471,14 @@ function Get-HeaderFailureHint($profilePath, $nonce, $scenario, $ownerId, $cache
             if (!$lines.Contains("-gcLaunchId $nonce ") -or
                 !$lines.Contains("Unable to read the mission header '$scenario'")) { continue }
             $hint = " Reforger could not read $scenario."
-            $owner = (Get-Projects @() @((Join-Path $cache 'addons')))[$ownerId]
-            if (!$owner) { return $hint }
-            $catalog = Get-Content -LiteralPath (Join-Path $owner.directory 'ServerData.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-            $path = (Get-Resource $scenario '.conf').path
-            try {
-                $null = [GcPackedHeader]::Read((Join-Path $owner.directory 'data.pak'), $path)
-            } catch {
-                if ($_.Exception.GetBaseException().Message -eq "Invalid or missing packed header: $path") {
-                    return "$hint Workshop addon $ownerId version $($catalog.revision.version) has no readable $path in data.pak. Sync Missions Dev, republish with this mission and update the server."
-                }
-            }
+            $issue = Get-WorkshopMissionIssue $cache $ownerId $scenario $null
+            if ($issue) { return "$hint $($issue.message)" }
             return $hint
         }
     } catch { return $hint }
 }
 
+# Called after the live receipt has matched the launch, scenario, world and mounted projects.
 function Confirm-InstalledMission($metadata, $owner, $resource, $actual) {
     if ($metadata.githubOwner -and $metadata.ownerId -eq $metadata.githubOwner) {
         foreach ($id in @($metadata.ownerId) + @($metadata.requiredAddonIds)) {
@@ -944,6 +977,7 @@ function Enter-LaunchProfile([string]$profilePath, [string]$exe, [bool]$handoff)
 
 $profilePath = [IO.Directory]::CreateDirectory($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ProfileDirectory)).FullName
 $cache = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($AddonDownloadDirectory)
+if (!$Local) { Assert-WorkshopMissionReady $cache $metadata }
 $generatedPath = Join-Path $profilePath 'gc-launch.generated.json'
 if ($generatedPath -eq $configFile) { throw 'Choose a base config distinct from the generated output' }
 $active = Join-Path $profilePath 'gc-launch.active'

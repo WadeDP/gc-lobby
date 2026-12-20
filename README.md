@@ -432,6 +432,8 @@ Companion sources live in `external/development/lobby2` in this repository.
 scenario with the server baseline and that world's addon requirements. See the
 [launcher and authoring commands](external/source/mission-launcher/README.md)
 for Race Day and the saved-resource dependency scan.
+Before uploading Missions Dev, [check the publishing checkout](external/source/mission-launcher/README.md#before-publishing-missions-dev)
+against GitHub and the Workbench resource database.
 The separate GC Workshop collection lives under
 [its own repository](https://github.com/burn0ut7/gc-reforger-workshop) on `dev`,
 installed beside Lobby as `gc-reforger-workshop` by GC Tools. It has
