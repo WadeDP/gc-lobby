@@ -416,6 +416,68 @@ function Assert-RuntimeReceipt($receipt, $nonce, $scenario, $world, $knownWorldF
         (Compare-Object @($selected.Keys) $actual)) { throw 'Server receipt differs from the requested scenario, world or addon set' }
 }
 
+function Get-WorkshopMissionIssue($cache, $ownerId, $scenario, $expected) {
+    $reason = $null
+    $bytes = $null
+    # A missing scenario catalogue entry is not proof of a missing resource.
+    $owner = (Get-Projects @() @((Join-Path $cache 'addons')))[$ownerId]
+    if (!$owner) { return }
+    $catalog = Get-Content -LiteralPath (Join-Path $owner.directory 'ServerData.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $path = (Get-Resource $scenario '.conf').path
+    $version = $catalog.revision.version
+    try {
+        $bytes = [GcPackedHeader]::Read((Join-Path $owner.directory 'data.pak'), $path)
+    } catch {
+        if ($_.Exception.GetBaseException().Message -ne "Invalid or missing packed header: $path") { throw }
+        $reason = "has no readable $path in data.pak"
+    }
+    if ($bytes -and $expected) {
+        $text = [Text.Encoding]::UTF8.GetString($bytes).TrimStart([char]0xfeff)
+        $body = [GcNativeBlock]::ParseMissionHeader($text, $scenario)
+        if ($body.Text('World') -ne $expected.world) {
+            $reason = "references a different world for $path than GitHub dev"
+        }
+    }
+    if ($reason) {
+        [pscustomobject]@{version=$version; message="Workshop addon $ownerId version $version $reason. Sync Missions Dev, republish with this mission and update the server."}
+    }
+}
+
+function Assert-WorkshopMissionReady($cache, $metadata) {
+    # Never block Reforger from downloading a newer release or filling a cold cache.
+    if (!$metadata.githubOwner -or ![IO.Directory]::Exists((Join-Path $cache 'addons'))) { return }
+    try {
+        $issue = Get-WorkshopMissionIssue $cache $metadata.githubOwner $metadata.scenario $metadata
+        if (!$issue) { return }
+        $release = Get-WorkshopRelease $metadata.githubOwner
+    } catch {
+        Write-Warning "Could not verify the cached Workshop mission. Reforger will check it during startup. $($_.Exception.Message)"
+        return
+    }
+    if ($release.version -and $release.version -ceq $issue.version) {
+        throw "$($issue.message) Stopped before server handoff."
+    }
+}
+
+function Get-HeaderFailureHint($profilePath, $nonce, $scenario, $ownerId, $cache) {
+    $hint = ''
+    try {
+        $logs = Get-ChildItem -LiteralPath (Join-Path $profilePath 'logs') -Directory |
+            Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 2
+        foreach ($folder in $logs) {
+            $log = Join-Path $folder.FullName 'console.log'
+            if (![IO.File]::Exists($log)) { continue }
+            $lines = [IO.File]::ReadAllText($log)
+            if (!$lines.Contains("-gcLaunchId $nonce ") -or
+                !$lines.Contains("Unable to read the mission header '$scenario'")) { continue }
+            $hint = " Reforger could not read $scenario."
+            $issue = Get-WorkshopMissionIssue $cache $ownerId $scenario $null
+            if ($issue) { return "$hint $($issue.message)" }
+            return $hint
+        }
+    } catch { return $hint }
+}
+
 # Called after the live receipt has matched the launch, scenario, world and mounted projects.
 function Confirm-InstalledMission($metadata, $owner, $resource, $actual) {
     if ($metadata.githubOwner -and $metadata.ownerId -eq $metadata.githubOwner) {
@@ -710,10 +772,41 @@ foreach ($entry in $template.game.mods) {
     $entry.PSObject.Properties.Remove('version')
     $entries[$id] = $entry
 }
+$selection = if ($WorkerDirectory) { $assignment.modSelection }
+$omitted = @()
+$optionalMods = @()
+if ($selection) {
+    if ($selection.standard -isnot [bool]) { throw 'Invalid server pack selection.' }
+    if (!$selection.standard) { $entries.Clear() }
+    $protected = @($stock) + @($metadata.ownerId) + @($metadata.githubOwnerDependencies)
+    foreach ($id in $selection.protectedIds) { $protected += Get-AddonGuid $id }
+    $omitted = @(foreach ($id in $selection.exclude) { Get-AddonGuid $id })
+    $optionalMods = @(foreach ($id in $selection.optional) { Get-AddonGuid $id })
+    foreach ($id in ($omitted + $optionalMods)) {
+        if ($id -in $protected) { throw "Cannot skip mission infrastructure $id." }
+        if ($versionPins) { $versionPins.Remove($id) }
+    }
+    foreach ($id in $omitted) { $entries.Remove($id) }
+    $required = @($required | Where-Object { $_ -notin $omitted })
+    foreach ($value in $selection.include) {
+        $id = Get-AddonGuid $value
+        if ($id -in $stock -or $id -in $omitted) { throw "Invalid included addon $id." }
+        $required += $id
+    }
+    if ($metadata.githubOwner) {
+        # The exact mounted set is still checked against the native dependency graph.
+        $metadata.requiredAddonIds = @($metadata.requiredAddonIds | Where-Object { $_ -notin $omitted -and $_ -notin $optionalMods })
+    }
+    if ($omitted.Count) { Write-Warning "Excluded launch mods: $($omitted -join ', '). Gear or scripts may be missing." }
+}
 $baseline = @($entries.Keys)
 foreach ($id in $required) {
     if (!$entries.Contains($id)) { $entries[$id] = [pscustomobject]@{modId=$id} }
     Set-Field $entries[$id] required $true
+}
+foreach ($id in $optionalMods) {
+    if (!$entries.Contains($id)) { throw "Optional addon $id is not selected." }
+    Set-Field $entries[$id] required $false
 }
 Set-Field $template.game scenarioId $scenario
 Set-Field $template.game mods @($entries.Values)
@@ -845,7 +938,7 @@ if ($Local) {
     $selected = Get-Dependencies $installed $entries.Keys
     foreach ($id in $versionPins.Keys) { Assert-AddonVersion $selected[$id] $id $versionPins[$id] }
 }
-$plan = [pscustomobject]@{scenario=$scenario; world=$world; worldFile=$knownWorldFile; coverage=$coverage; mods=@($entries.Values); baseline=$baseline}
+$plan = [pscustomobject]@{scenario=$scenario; world=$world; worldFile=$knownWorldFile; coverage=$coverage; mods=@($entries.Values); baseline=$baseline; excluded=$omitted; optional=$optionalMods}
 if ($Local) { Set-Field $plan localAddonIds @($selected.Keys | Sort-Object) }
 if ($PlanOnly -and !$Local -and $coverage -eq 'reviewed mission runtime requirements' -and $metadata.ownerId -eq '62D55563549DA97C') {
     $review = Get-WorkshopReview $entries $template.game.modsRequiredByDefault
@@ -915,6 +1008,7 @@ function Enter-LaunchProfile([string]$profilePath, [string]$exe, [bool]$handoff)
 
 $profilePath = [IO.Directory]::CreateDirectory($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ProfileDirectory)).FullName
 $cache = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($AddonDownloadDirectory)
+if (!$Local) { Assert-WorkshopMissionReady $cache $metadata }
 $generatedPath = Join-Path $profilePath 'gc-launch.generated.json'
 if ($generatedPath -eq $configFile) { throw 'Choose a base config distinct from the generated output' }
 $active = Join-Path $profilePath 'gc-launch.active'
@@ -1009,6 +1103,9 @@ try {
         if ($child.HasExited) {
             $child.WaitForExit()
             $failure = "Reforger PID $($child.Id) exited before mission readiness (code $($child.ExitCode))."
+            if (!$Local -and $metadata.githubOwner) {
+                $failure += Get-HeaderFailureHint $profilePath $nonce $scenario $metadata.githubOwner $cache
+            }
             [IO.File]::AppendAllText($launchLog, "$failure`r`n")
             throw "$failure See $launchLog and the engine logs in $(Join-Path $profilePath 'logs')."
         }
@@ -1064,7 +1161,13 @@ try {
     Write-Output "Ready: $scenario ($($selected.Count) addons), PID $($child.Id)"
     if ($WorkerDirectory) {
         $readyTemp = Join-Path $WorkerDirectory 'ready.tmp'
-        [IO.File]::WriteAllText($readyTemp,(@{processId=$child.Id; scenario=$scenario} | ConvertTo-Json))
+        $skipped = @()
+        $forced = @()
+        if (!$NativeScenario) {
+            $skipped = @($optionalMods | Where-Object { $_ -notin $actual })
+            $forced = @($omitted | Where-Object { $_ -in $actual })
+        }
+        [IO.File]::WriteAllText($readyTemp,(@{processId=$child.Id; scenario=$scenario; skipped=$skipped; forced=$forced} | ConvertTo-Json))
         [IO.File]::Move($readyTemp,(Join-Path $WorkerDirectory 'ready.json'))
     }
     if (!$StopAfterReceipt) {

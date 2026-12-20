@@ -22,6 +22,38 @@ modded class SCR_AIGroup : ChimeraAIGroup
 	[Attribute("", UIWidgets.EditBox, "Squad index (0 or higher). Blank uses faction assignment.", category: "GC Lobby")]
 	protected string m_iGC_CallsignSquad;
 
+	[RplProp(onRplName: "GC_OnDuplicateReady")]
+	protected bool m_bGC_Duplicate;
+
+	[RplProp()]
+	protected string m_sGC_DuplicateDescription;
+	protected ref array<int> m_aGC_SourceCallsign;
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_OnDuplicateReady()
+	{
+		if (!m_bGC_Duplicate || !GC_LobbyManager.GetManager())
+			return;
+
+		m_bPlayable = true;
+		m_bDeleteIfNoPlayer = false;
+		m_bDeleteWhenEmpty = false;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Native callsign initialization runs after SpawnEntityPrefab returns.
+	bool GC_TakeDuplicateCallsign(out int company, out int platoon, out int squad)
+	{
+		if (!m_aGC_SourceCallsign)
+			return false;
+
+		company = m_aGC_SourceCallsign[0];
+		platoon = m_aGC_SourceCallsign[1];
+		squad = m_aGC_SourceCallsign[2];
+		m_aGC_SourceCallsign = null;
+		return true;
+	}
+
 	//------------------------------------------------------------------------------------------------
 	//! Only GC Lobby's roster snapshot carries these fields. Preserve blank indices
 	//! and authored zeroes without copying the faction's generated callsign.
@@ -50,6 +82,9 @@ modded class SCR_AIGroup : ChimeraAIGroup
 		if (!GC_LobbyGameMode.GetGameMode())
 			return string.Empty;
 
+		if (m_bGC_Duplicate)
+			return m_sGC_DuplicateDescription;
+
 		string description = m_sGC_Description;
 		description.TrimInPlace();
 		return description;
@@ -59,6 +94,9 @@ modded class SCR_AIGroup : ChimeraAIGroup
 	string GC_GetManualCallsign()
 	{
 		if (!GC_LobbyGameMode.GetGameMode())
+			return string.Empty;
+
+		if (m_bGC_Duplicate)
 			return string.Empty;
 
 		string name = m_sGC_ManualCallsign;
@@ -86,7 +124,7 @@ modded class SCR_AIGroup : ChimeraAIGroup
 	//! Read the authored hierarchy independently of the manual label and native pool availability.
 	bool GC_ReadCallsignIndices(out int company, out int platoon, out int squad)
 	{
-		return GC_LobbyGameMode.GetGameMode()
+		return GC_LobbyGameMode.GetGameMode() && !m_bGC_Duplicate
 			&& GC_ParseCallsignIndex(m_iGC_CallsignCompany, company)
 			&& GC_ParseCallsignIndex(m_iGC_CallsignPlatoon, platoon)
 			&& GC_ParseCallsignIndex(m_iGC_CallsignSquad, squad);
@@ -163,6 +201,32 @@ modded class SCR_AIGroup : ChimeraAIGroup
 
 	override void EOnInit(IEntity owner)
 	{
+		// Configure the new group before native initialization can queue AI.
+		GC_LobbyManager lobby = GC_LobbyManager.GetManager();
+		SCR_AIGroup source;
+		if (lobby && Replication.IsServer())
+			source = lobby.GetDuplicateSource(this);
+		if (source)
+		{
+			if (GetFaction() != source.GetFaction())
+				SetFaction(source.GetFaction());
+
+			m_bGC_Duplicate = true;
+			m_sGC_DuplicateDescription = source.GC_GetDescription();
+			GC_OnDuplicateReady();
+			SCR_CallsignGroupComponent original = SCR_CallsignGroupComponent.Cast(source.FindComponent(SCR_CallsignGroupComponent));
+			int company, platoon, squad;
+			if (original && original.GetCallsignIndexes(company, platoon, squad))
+				m_aGC_SourceCallsign = {company, platoon, squad};
+
+			m_bSnapToTerrain = source.GC_ShouldSnapMembersToTerrain();
+			m_iMaxMembers = source.m_iMaxMembers;
+			m_eGroupRole = source.GetGroupRole();
+			m_iGroupRadioFrequency = 0;
+			m_bSpawnImmediately = false;
+			Replication.BumpMe();
+		}
+
 		super.EOnInit(owner);
 
 		if (!m_bPlayable)
@@ -184,7 +248,7 @@ modded class SCR_AIGroup : ChimeraAIGroup
 		}
 
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
-		if (manager)
+		if (manager && !source)
 			manager.RegisterGroup(this);
 	}
 

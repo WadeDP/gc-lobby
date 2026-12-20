@@ -191,7 +191,7 @@ class GC_VoicePlayerRowComponent : SCR_ScriptedWidgetComponent
 	{
 		GC_LobbyManager lobbyManager = GC_LobbyManager.GetManager();
 		GC_VoiceChannelAssignment assignment;
-		if (lobbyManager)
+		if (lobbyManager && m_VoiceController && lobbyManager.CanUseLobbyVoiceChannels(m_VoiceController.GetPlayerId()))
 			assignment = lobbyManager.GetPlayerVoiceAssignment(m_iPlayerId);
 		Widget idleIcon = m_wRoot.FindAnyWidget("VoiceIcon");
 		Widget priorityIcon = m_wRoot.FindAnyWidget("VoicePriorityIcon");
@@ -213,7 +213,7 @@ class GC_VoicePlayerRowComponent : SCR_ScriptedWidgetComponent
 		}
 
 		// Local key-up takes precedence over the server's round trip for the broadcast.
-		bool broadcast = transmitting && lobbyManager.IsAdminBroadcasting(m_iPlayerId);
+		bool broadcast = lobbyManager && lobbyManager.IsAdminBroadcasting(m_iPlayerId);
 		bool local = m_VoiceController && m_VoiceController.GetPlayerId() == m_iPlayerId;
 		bool priorityActive = transmitting && !broadcast;
 		bool speaking = m_bSpeaking || priorityActive;
@@ -226,7 +226,7 @@ class GC_VoicePlayerRowComponent : SCR_ScriptedWidgetComponent
 			visibleIcon = priorityIcon;
 		else if (speaking)
 			visibleIcon = speakingIcon;
-		else if (lobbyManager && lobbyManager.IsPlayerVoiceDeafened(m_iPlayerId))
+		else if (assignment && assignment.IsDeafened())
 			visibleIcon = disabledIcon;
 		else if (prioritySpeaker)
 			visibleIcon = priorityIcon;

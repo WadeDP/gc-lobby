@@ -1,6 +1,6 @@
 import unittest
 
-from bulk_roster_metadata import Factions, combine, match_layer_sequences, overlay, properties
+from bulk_roster_metadata import Factions, combine, match_layer_sequences, overlay, placements, properties, slot_signature
 
 
 class BulkRosterTests(unittest.TestCase):
@@ -10,6 +10,19 @@ class BulkRosterTests(unittest.TestCase):
         effective = combine(inherited, placed)
         self.assertEqual(effective['slots'], ('AAAAAAAAAAAAAAAA', 'BBBBBBBBBBBBBBBB'))
         self.assertEqual(effective['m_iGC_CallsignSquad'], '0')
+
+    def test_empty_slots_match_old_and_new_catalogs(self):
+        from unittest.mock import Mock
+        a, b = '{AAAAAAAAAAAAAAAA}Leader.et', '{BBBBBBBBBBBBBBBB}Medic.et'
+        resources = Mock()
+        resources.prefab.return_value = {'slots': ('AAAAAAAAAAAAAAAA', '', 'BBBBBBBBBBBBBBBB', '')}
+        layer = 'SCR_AIGroup HQ : "{CCCCCCCCCCCCCCCC}Group.et" {\n m_bPlayable 1\n}'
+        rows = placements([('west', layer)], resources)
+        for prefabs in ((a, '', b, ''), (a, b)):
+            entries = [(None, {'m_sPrefab': ref}) for ref in prefabs]
+            self.assertIn(('HQ', slot_signature(entries)), rows)
+            matches = match_layer_sequences(rows, {('US', 'HQ'): entries})
+            self.assertEqual(matches['US', 'HQ'][0][0], 'west')
 
     def test_table_patch_and_empty_component(self):
         factions = object.__new__(Factions)

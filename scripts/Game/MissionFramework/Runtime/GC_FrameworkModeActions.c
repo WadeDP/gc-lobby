@@ -29,6 +29,8 @@ modded class GC_LobbyManager
 			case GC_ERuleAction.DELETE_ENTITIES:
 				return GC_DeleteFrameworkEntities(action);
 			case GC_ERuleAction.ASSIGN_WAYPOINTS:
+				if (GC_LobbyManager.Cast(this).GC_DeferCrewOrders(source, action))
+					return true;
 				return GC_WaypointOrders.Apply(AIGroup.Cast(GetGame().GetWorld().FindEntityByName(action.m_sTextOrName)), action.m_aFlagNames, action.m_bFlagAnswer);
 			case GC_ERuleAction.SPAWN:
 				int start = System.GetTickCount();

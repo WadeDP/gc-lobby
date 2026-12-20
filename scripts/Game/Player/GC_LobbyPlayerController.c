@@ -83,6 +83,9 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	protected int m_iLobbyFactionFrequency = GC_LobbyRadio.INACTIVE_FREQUENCY;
 	[RplProp(onRplName: "ApplyLobbyRadio")]
 	protected bool m_bLobbyVoiceDeafened;
+	protected SCR_InventoryStorageManagerComponent m_SpectatorInventory;
+	protected BaseRadioComponent m_SpectatorRadio;
+	protected bool m_bTuningLobbyRadio;
 	protected int m_iLobbyVoiceRequest;
 	protected int m_iLobbyVoiceSlot = -1;
 	protected bool m_bLobbyVoiceHeld;
@@ -133,6 +136,7 @@ class GC_LobbyPlayerController : SCR_PlayerController
 		GC_LobbyPlayerController.Cast(this).GC_CloseCaptureHud();
 		GC_StopPlayerTools();
 		GC_StopControlFreeze();
+		BindSpectatorInventory(null);
 		GC_BindEligibilityLife(null);
 		GetGame().GetCallqueue().Remove(GC_RefreshBodyEligibility);
 		GC_LobbyPlayerController.Cast(this).GC_CloseWelcome();
@@ -258,12 +262,151 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! Native VON registers one entry per transceiver. The first successful
+	//! spectator binding already tuned every receiver on this radio.
+	void OnLobbyRadioRegistered(BaseRadioComponent radio)
+	{
+		if (radio != m_SpectatorRadio)
+			ApplyLobbyRadio();
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void ApplyLobbyRadio()
 	{
 		if (!GC_LobbyGameMode.GetGameMode())
 			return;
+		GetGame().GetCallqueue().Remove(ReconcileSpectatorRadio);
 		IEntity body = GetControlledEntity();
 		bool spectator = body && body.FindComponent(GC_LobbySpectatorBodyComponent);
+		SCR_InventoryStorageManagerComponent inventory;
+		if (spectator && (Replication.IsServer() || GetGame().GetPlayerController() == this))
+			inventory = SCR_InventoryStorageManagerComponent.Cast(body.FindComponent(SCR_InventoryStorageManagerComponent));
+		BindSpectatorInventory(inventory);
+		ApplyLobbyRadioSettings(body, spectator);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Possession and inventory replication may arrive in either order.
+	protected void BindSpectatorInventory(SCR_InventoryStorageManagerComponent inventory)
+	{
+		if (inventory && m_SpectatorInventory == inventory)
+			return;
+
+		GetGame().GetCallqueue().Remove(ReconcileSpectatorRadio);
+		BindSpectatorRadio(null);
+		if (m_SpectatorInventory)
+		{
+			m_SpectatorInventory.m_OnItemAddedInvoker.Remove(OnSpectatorRadioAdded);
+			m_SpectatorInventory.m_OnItemRemovedInvoker.Remove(OnSpectatorRadioRemoved);
+		}
+		m_SpectatorInventory = inventory;
+		if (inventory)
+		{
+			inventory.m_OnItemAddedInvoker.Insert(OnSpectatorRadioAdded);
+			inventory.m_OnItemRemovedInvoker.Insert(OnSpectatorRadioRemoved);
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnSpectatorRadioAdded(IEntity item, BaseInventoryStorageComponent storage)
+	{
+		if (!item || !item.GetPrefabData() || item.GetPrefabData().GetPrefabName() != GC_LobbyRadio.PREFAB)
+			return;
+		if (!m_SpectatorRadio || m_SpectatorRadio.GetOwner() != item)
+			QueueSpectatorRadioUpdate();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnSpectatorRadioRemoved(IEntity item, BaseInventoryStorageComponent storage)
+	{
+		if (!m_SpectatorRadio || m_SpectatorRadio.GetOwner() != item)
+			return;
+		BindSpectatorRadio(null);
+		QueueSpectatorRadioUpdate();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Native invokers cannot be re-entered by a setter. Coalesce changes until
+	//! the current inventory or radio notification has finished dispatching.
+	protected void QueueSpectatorRadioUpdate()
+	{
+		GetGame().GetCallqueue().Remove(ReconcileSpectatorRadio);
+		GetGame().GetCallqueue().Call(ReconcileSpectatorRadio);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void ReconcileSpectatorRadio()
+	{
+		if (!GC_LobbyGameMode.GetGameMode() || !m_SpectatorInventory || m_SpectatorInventory.GetOwner() != GetControlledEntity()
+			|| (!Replication.IsServer() && GetGame().GetPlayerController() != this))
+			return;
+
+		// A tuning change needs no inventory search or capture restart.
+		if (m_SpectatorRadio)
+			TuneLobbyRadio(m_SpectatorRadio, true);
+		else
+			ApplyLobbyRadio();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void BindSpectatorRadio(BaseRadioComponent radio)
+	{
+		if (m_SpectatorRadio == radio)
+			return;
+		if (m_SpectatorRadio)
+		{
+			m_SpectatorRadio.m_OnPowerChanged.Remove(OnSpectatorPowerChanged);
+			m_SpectatorRadio.m_OnTansceiverFrequencyChangedInvoker.Remove(OnSpectatorFrequencyChanged);
+		}
+		m_SpectatorRadio = radio;
+		if (radio)
+		{
+			radio.m_OnPowerChanged.Insert(OnSpectatorPowerChanged);
+			radio.m_OnTansceiverFrequencyChangedInvoker.Insert(OnSpectatorFrequencyChanged);
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnSpectatorPowerChanged(bool powered)
+	{
+		if (!powered && !m_bTuningLobbyRadio)
+			QueueSpectatorRadioUpdate();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnSpectatorFrequencyChanged(BaseTransceiver receiver, int oldFrequency, int newFrequency)
+	{
+		if (!m_bTuningLobbyRadio && receiver && receiver.GetRadio() == m_SpectatorRadio)
+			QueueSpectatorRadioUpdate();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void TuneLobbyRadio(BaseRadioComponent radio, bool spectator)
+	{
+		m_bTuningLobbyRadio = true;
+		if (!radio.IsPowered())
+			radio.SetPower(true);
+
+		bool muted = !spectator || m_bLobbyVoiceDeafened;
+		TuneLobbyReceiver(radio.GetTransceiver(GC_LobbyRadio.ADMIN), 0, false);
+		TuneLobbyReceiver(radio.GetTransceiver(GC_LobbyRadio.CHAT), m_iLobbyChatFrequency, muted);
+		TuneLobbyReceiver(radio.GetTransceiver(GC_LobbyRadio.FACTION), m_iLobbyFactionFrequency, muted);
+		m_bTuningLobbyRadio = false;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void TuneLobbyReceiver(BaseTransceiver receiver, int frequency, bool muted)
+	{
+		if (receiver.GetFrequency() != frequency)
+			receiver.SetFrequency(frequency);
+		muted = muted || frequency == GC_LobbyRadio.INACTIVE_FREQUENCY;
+		if (receiver.IsMuted() != muted)
+			receiver.SetMuteState(muted);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void ApplyLobbyRadioSettings(IEntity body, bool spectator)
+	{
 		if (GetGame().GetPlayerController() == this)
 		{
 			SCR_VONController nativeVoice = SCR_VONController.Cast(FindComponent(SCR_VONController));
@@ -278,7 +421,9 @@ class GC_LobbyPlayerController : SCR_PlayerController
 				}
 			}
 		}
-		BaseRadioComponent radio = GC_LobbyRadio.FindRadio(body);
+		BaseRadioComponent radio = m_SpectatorRadio;
+		if (!radio)
+			radio = GC_LobbyRadio.FindRadio(body);
 		// Channel changes retune the same authorized slot. Only cancel a hold if it loses its route.
 		bool held = m_bLobbyVoiceHeld && GetGame().GetPlayerController() == this;
 		if (held && (!radio || radio.TransceiversCount() < 3 || !IsLobbyVoiceSlotAvailable(m_iLobbyVoiceSlot, spectator)))
@@ -288,13 +433,9 @@ class GC_LobbyPlayerController : SCR_PlayerController
 			m_OnLobbyRadioChanged.Invoke();
 			return;
 		}
-		radio.SetPower(true);
-		radio.GetTransceiver(GC_LobbyRadio.ADMIN).SetFrequency(0);
-		radio.GetTransceiver(GC_LobbyRadio.ADMIN).SetMuteState(false);
-		radio.GetTransceiver(GC_LobbyRadio.CHAT).SetFrequency(m_iLobbyChatFrequency);
-		radio.GetTransceiver(GC_LobbyRadio.CHAT).SetMuteState(!spectator || m_bLobbyVoiceDeafened || m_iLobbyChatFrequency == GC_LobbyRadio.INACTIVE_FREQUENCY);
-		radio.GetTransceiver(GC_LobbyRadio.FACTION).SetFrequency(m_iLobbyFactionFrequency);
-		radio.GetTransceiver(GC_LobbyRadio.FACTION).SetMuteState(!spectator || m_bLobbyVoiceDeafened || m_iLobbyFactionFrequency == GC_LobbyRadio.INACTIVE_FREQUENCY);
+		if (m_SpectatorInventory)
+			BindSpectatorRadio(radio);
+		TuneLobbyRadio(radio, spectator);
 		if (held && m_LobbyCapture)
 		{
 			m_LobbyCapture.SetTransmitRadio(radio.GetTransceiver(m_iLobbyVoiceSlot));
@@ -957,6 +1098,27 @@ class GC_LobbyPlayerController : SCR_PlayerController
 			SendAdminActionResult(manager.ExecuteAdminMakePlayable(GetPlayerId(), entityId, expectedGroup), requestId);
 		else
 			GC_AdminActionLogger.Log(GetPlayerId(), "slot-make-playable", entityId.ToString(), "rejected-inactive-mode");
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void RequestAdminDuplicateGroup(int templateSlotId)
+	{
+		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)
+		{
+			m_iAdminActionRequestId++;
+			Rpc(RpcAsk_AdminDuplicateGroup, templateSlotId, m_iAdminActionRequestId);
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
+	protected void RpcAsk_AdminDuplicateGroup(int templateSlotId, int requestId)
+	{
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (manager)
+			Rpc(RpcDo_AdminActionResult, manager.ExecuteAdminDuplicateGroup(GetPlayerId(), templateSlotId), requestId);
+		else
+			GC_AdminActionLogger.Log(GetPlayerId(), "group-duplicate", templateSlotId.ToString(), "rejected-inactive-mode");
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -2118,6 +2280,7 @@ class GC_LobbyPlayerController : SCR_PlayerController
 
 		SetLobbyPlayerState(GC_ELobbyPlayerState.SPECTATOR);
 		m_bSpectatorPresentationRequested = true;
+		ApplyLobbyRadio();
 		UpdateLocalLifeStateAudio();
 		m_iEditorManagerAttachAttempts = 0;
 		AttachEditorManager();
@@ -2221,6 +2384,7 @@ class GC_LobbyPlayerController : SCR_PlayerController
 
 		GC_LobbyPlayerController.Cast(this).GC_StopRadioListening();
 		StopLobbyVoice();
+		BindSpectatorInventory(null);
 		BaseRadioComponent oldLobbyRadio = GC_LobbyRadio.FindRadio(from);
 		if (oldLobbyRadio)
 			oldLobbyRadio.SetPower(false);

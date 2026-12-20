@@ -40,6 +40,13 @@ class GC_AdminActionResultText
 				return "The player session changed. Select the player again.";
 			case "rejected-spawn-position":
 				return "The position is outside the world. Review all three coordinates.";
+			case "rejected-group-space":
+				return "No room for the group near the original slots.";
+			case "rejected-slot-prefab":
+			case "rejected-group-prefab":
+				return "The group or a slot has no usable template.";
+			case "failed-group-spawn":
+				return "Could not create a playable group for this faction.";
 			case "rejected-slot-limit":
 				return "The mission has reached the 512-slot limit.";
 			case "rejected-stale-template":

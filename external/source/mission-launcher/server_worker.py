@@ -172,6 +172,8 @@ class Worker:
         required = [guid(x) for x in manifest["requiredAddonIds"] + profile.get("requiredAddonIds", [])]
         job = {"scenario": scenario, "requiredAddonIds": required,
                "world": manifest.get("metadata", {}).get("world")}
+        if manifest.get("modSelection") is not None:
+            job["modSelection"] = manifest["modSelection"]
         binding = event_briefing_id(assignment)
         if binding:
             job["briefingLaunchId"] = binding

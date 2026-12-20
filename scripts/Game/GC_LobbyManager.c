@@ -149,6 +149,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	ref ScriptInvoker<SCR_EGameModeState> m_OnLobbyPhaseChanged = new ScriptInvoker<SCR_EGameModeState>();
 	ref ScriptInvoker<int> m_OnScenarioParametersChanged = new ScriptInvoker<int>();
 	protected ref GC_PlayerFormationCatalog m_FormationCatalog = new GC_PlayerFormationCatalog();
+	static const int MAX_ROSTER_SLOTS = 512;
+	protected SCR_AIGroup m_DuplicateSource;
+
 	protected ref array<ref GC_PlayerGroupSpawnTransform> m_aGroupSpawnTransforms = {};
 	protected bool m_bShutdown;
 	protected bool m_bFormationDefaultLogged;
@@ -324,6 +327,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			casualties = m_MissionCasualties.GetSnapshot();
 		m_MissionRuleEngine.Start(runtimeRules, m_aMissionFlags, GetLobbyPhase(), eventNames, casualties, GetGame().GetWorld(), this,
 			m_aAreaFlagObservers, m_aDerivedMissionFlags);
+		GC_LobbyManager.Cast(this).GC_PrepareCrews(runtimeRules);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -1414,23 +1418,11 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		SCR_EntityHelper.DeleteEntityAndChildren(body);
 	}
 
-	protected bool SpawnSlotEntity(GC_Slot slot, bool force, SCR_AIGroup expectedGroup = null, EntitySpawnParams spawnOverride = null)
+	//------------------------------------------------------------------------------------------------
+	protected EntitySpawnParams GetSlotSpawnParams(GC_Slot slot, SCR_AIGroup group)
 	{
-		if (!Replication.IsServer() || !slot || slot.IsKIA())
-			return false;
-
-		if (slot.GetEntity())
-			return true;
-
-		SCR_AIGroup group = expectedGroup;
-		if (!group)
-			group = ResolveSlotGroup(slot);
-		Resource prefab = Resource.Load(slot.GetResolvedPrefab());
-		if (!group || !prefab)
-		{
-			PrintFormat("GC | Lifecycle | slot spawn failed: slot=%1 group=%2 prefab=%3 force=%4", slot.GetID(), group != null, slot.GetResolvedPrefab(), force, level: LogLevel.ERROR);
-			return false;
-		}
+		if (slot.GetAdminSpawnPoint())
+			return slot.GetAdminSpawnPoint().CreateParams();
 
 		GC_PlayerGroupSpawnTransform groupSpawnTransform = FindGroupSpawnTransform(group);
 		EntitySpawnParams params = new EntitySpawnParams();
@@ -1466,9 +1458,29 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			terrainPosition[1] = GetGame().GetWorld().GetSurfaceY(terrainPosition[0], terrainPosition[2]);
 		params.Transform[3] = terrainPosition;
 
-		GC_SlotSpawnPoint adminSpawnPoint = slot.GetAdminSpawnPoint();
-		if (adminSpawnPoint)
-			params = adminSpawnPoint.CreateParams();
+		return params;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected bool SpawnSlotEntity(GC_Slot slot, bool force, SCR_AIGroup expectedGroup = null, EntitySpawnParams spawnOverride = null)
+	{
+		if (!Replication.IsServer() || !slot || slot.IsKIA())
+			return false;
+
+		if (slot.GetEntity())
+			return true;
+
+		SCR_AIGroup group = expectedGroup;
+		if (!group)
+			group = ResolveSlotGroup(slot);
+		Resource prefab = Resource.Load(slot.GetResolvedPrefab());
+		if (!group || !prefab)
+		{
+			PrintFormat("GC | Lifecycle | slot spawn failed: slot=%1 group=%2 prefab=%3 force=%4", slot.GetID(), group != null, slot.GetResolvedPrefab(), force, level: LogLevel.ERROR);
+			return false;
+		}
+
+		EntitySpawnParams params = GetSlotSpawnParams(slot, group);
 		if (spawnOverride)
 			params = spawnOverride;
 		IEntity entity = GetGame().SpawnEntityPrefab(prefab, null, params);
@@ -2207,6 +2219,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
         for (int unitIndex = 0; unitIndex < unitSlotCount; unitIndex++)
         {
             ResourceName prefab = group.m_aUnitPrefabSlots[unitIndex];
+            if (prefab.IsEmpty())
+                continue;
+
             ResourceName resolvedPrefab = SCR_EditableEntityComponentClass.GetRandomVariant(prefab);
             if (resolvedPrefab == string.Empty)
                 resolvedPrefab = prefab;
@@ -3357,7 +3372,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			}
 		}
 
-		if (m_Roster.GetSlots().Count() + addedSlots > 512)
+		if (m_Roster.GetSlots().Count() + addedSlots > MAX_ROSTER_SLOTS)
 			return "rejected-slot-limit";
 
 		int changed;
@@ -3445,7 +3460,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		SCR_AIGroup group = GetPlayableCharacterGroup(entity);
 		if (!group || Replication.FindItemId(group) != expectedGroup)
 			return "rejected-incompatible-character";
-		if (m_Roster.GetSlots().Count() >= 512)
+		if (m_Roster.GetSlots().Count() >= MAX_ROSTER_SLOTS)
 			return "rejected-slot-limit";
 
 		bool insertLeaderFirst = !group.IsPlayable() && group.GetLeaderEntity() == entity;
@@ -3486,6 +3501,182 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	protected GC_Slot NewAdminSlot(GC_Slot source, SCR_AIGroup group, int index, GC_SlotSpawnPoint point)
+	{
+		GC_Slot slot = new GC_Slot();
+		slot.SetID(m_Roster.AllocateSlotId());
+		slot.SetAdminLocked(ShouldNewSlotsStartLocked());
+		slot.SetGroup(group);
+		slot.SetGroupSlotIndex(index);
+		slot.SetAuthoredPrefab(source.GetAuthoredPrefab());
+		slot.SetResolvedPrefab(source.GetResolvedPrefab());
+		slot.SetVariantPolicy(source.GetVariantPolicy());
+		slot.SetAdminSpawnPoint(point);
+		return slot;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Only the synchronous spawn of the matching group prefab may use the template.
+	SCR_AIGroup GetDuplicateSource(SCR_AIGroup group)
+	{
+		if (!m_DuplicateSource || !group || !group.GetPrefabData() || group == m_DuplicateSource)
+			return null;
+		if (SCR_ResourceNameUtils.GetPrefabName(group) != SCR_ResourceNameUtils.GetPrefabName(m_DuplicateSource))
+			return null;
+		return m_DuplicateSource;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Slot IDs are monotonic. A removed template cannot target a replacement group.
+	string ExecuteAdminDuplicateGroup(int requesterId, int templateSlotId)
+	{
+		string target = string.Format("template=%1", templateSlotId);
+		if (!AuthorizeAdminAction(requesterId, "group-duplicate", target))
+			return "rejected-not-logged-in";
+
+		GC_Slot templateSlot = GetSlot(templateSlotId);
+		SCR_AIGroup source;
+		if (templateSlot)
+			source = m_Roster.GetGroupByRplId(templateSlot.GetGroupRplId());
+
+		string outcome = "rejected-stale-template";
+		SCR_AIGroup copy;
+		if (source && source.GetFaction() && source.GetPrefabData() && templateSlot.GetGroup() == source)
+		{
+			target += string.Format(" group=%1 callsign=%2", templateSlot.GetGroupRplId(), GC_GroupCallsignHelper.GetDisplayName(source));
+			outcome = DuplicateGroup(source, copy);
+			if (copy)
+				target += string.Format(" copy=%1 slots=%2 offset=%3", Replication.FindItemId(copy), GetGroupSlotCount(copy),
+					copy.GetOrigin() - FindGroupSpawnTransform(source).GetOrigin());
+		}
+		GC_AdminActionLogger.Log(requesterId, "group-duplicate", target, outcome);
+		return outcome;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected string DuplicateGroup(SCR_AIGroup source, out SCR_AIGroup copy)
+	{
+		GC_PlayerGroupSpawnTransform anchor = FindGroupSpawnTransform(source);
+		if (!anchor || m_DuplicateSource || GetLobbyPhase() == SCR_EGameModeState.POSTGAME)
+			return "rejected-create-state";
+
+		array<ref GC_Slot> members = GetSlotsForGroup(source);
+		if (members.IsEmpty() || GetSlots().Count() + members.Count() > MAX_ROSTER_SLOTS)
+			return "rejected-slot-limit";
+
+		array<ref EntitySpawnParams> points = {};
+		foreach (GC_Slot member : members)
+		{
+			if (member.GetGroupSlotIndex() < 0 || member.GetResolvedPrefab().IsEmpty())
+				return "rejected-slot-prefab";
+			points.Insert(GetSlotSpawnParams(member, source));
+		}
+		vector shift;
+		if (!FindDuplicateOffset(points, shift))
+			return "rejected-group-space";
+
+		ResourceName resourceName = SCR_ResourceNameUtils.GetPrefabName(source);
+		if (resourceName.IsEmpty())
+			return "rejected-group-prefab";
+		Resource prefab = Resource.Load(resourceName);
+		if (!prefab || !prefab.IsValid())
+			return "rejected-group-prefab";
+
+		EntitySpawnParams params = new EntitySpawnParams();
+		params.TransformMode = ETransformMode.WORLD;
+		anchor.ApplyRotation(params);
+		params.Transform[3] = anchor.GetOrigin() + shift;
+		m_DuplicateSource = source;
+		IEntity entity = GetGame().SpawnEntityPrefab(prefab, null, params);
+		m_DuplicateSource = null;
+
+		SCR_AIGroup group = SCR_AIGroup.Cast(entity);
+		if (!group || !group.IsPlayable() || group.GetFaction() != source.GetFaction() || !Replication.FindItemId(group).IsValid())
+		{
+			if (entity)
+				SCR_EntityHelper.DeleteEntityAndChildren(entity);
+			return "failed-group-spawn";
+		}
+
+		// World instances can replace the prefab's native unit list.
+		group.m_aUnitPrefabSlots = {};
+		foreach (GC_Slot unit : members)
+		{
+			int unitIndex = unit.GetGroupSlotIndex();
+			if (unitIndex >= group.m_aUnitPrefabSlots.Count())
+				group.m_aUnitPrefabSlots.Resize(unitIndex + 1);
+			group.m_aUnitPrefabSlots[unitIndex] = unit.GetAuthoredPrefab();
+		}
+		RegisterGroup(group, false);
+		foreach (int index, GC_Slot original : members)
+		{
+			EntitySpawnParams point = points[index];
+			vector position = point.Transform[3] + shift;
+			bool snap = source.GC_ShouldSnapMembersToTerrain();
+			if (original.GetAdminSpawnPoint())
+				snap = original.GetAdminSpawnPoint().ShouldSnapToTerrain();
+			if (snap)
+				position[1] = GetGame().GetWorld().GetSurfaceY(position[0], position[2]);
+
+			GC_SlotSpawnPoint spawn = new GC_SlotSpawnPoint(position, Math3D.MatrixToAngles(point.Transform), snap);
+			GC_Slot slot = NewAdminSlot(original, group, original.GetGroupSlotIndex(), spawn);
+			slot.SetTeamColor(original.GetTeamColor());
+			m_Roster.AddSlot(slot);
+			SubscribeToSlotEvents(slot);
+			UpdateSlot(slot);
+		}
+		NotifyGroupFactionUpdated(group);
+		copy = group;
+		return "applied";
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Move the entire formation together, avoiding other authored and copied slots.
+	protected bool FindDuplicateOffset(array<ref EntitySpawnParams> points, out vector shift)
+	{
+		array<vector> occupied = {};
+		foreach (GC_Slot slot : GetSlots())
+		{
+			SCR_AIGroup group = slot.GetGroup();
+			if (group)
+				occupied.Insert(GetSlotSpawnParams(slot, group).Transform[3]);
+		}
+
+		vector minimum, maximum;
+		GetGame().GetWorld().GetBoundBox(minimum, maximum);
+		for (float radius = 3; radius <= 12; radius += 3)
+		{
+			for (int angle = 0; angle < 360; angle += 45)
+			{
+				shift = Vector(angle, 0, 0).AnglesToVector() * radius;
+				bool clear = true;
+				foreach (EntitySpawnParams point : points)
+				{
+					vector candidate = point.Transform[3] + shift;
+					if (candidate[0] < minimum[0] || candidate[0] > maximum[0] || candidate[2] < minimum[2] || candidate[2] > maximum[2])
+					{
+						clear = false;
+						break;
+					}
+					foreach (vector other : occupied)
+					{
+						if (vector.DistanceSqXZ(candidate, other) < 2.25)
+						{
+							clear = false;
+							break;
+						}
+					}
+					if (!clear)
+						break;
+				}
+				if (clear)
+					return true;
+			}
+		}
+		return false;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	//! The existing registered slot supplies the approved prefab and group.
 	//! No client-supplied resource name is loaded or spawned.
 	string ExecuteAdminCreateSlot(int requesterId, int templateSlotId, RplId expectedGroup, vector position)
@@ -3521,7 +3712,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			if (!(position[axis] >= minimum[axis] && position[axis] <= maximum[axis]))
 				return "rejected-spawn-position";
 		}
-		if (m_Roster.GetSlots().Count() >= 512)
+		if (m_Roster.GetSlots().Count() >= MAX_ROSTER_SLOTS)
 			return "rejected-slot-limit";
 
 		int nextIndex;
@@ -3530,15 +3721,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			if (existing.GetGroupSlotIndex() >= nextIndex)
 				nextIndex = existing.GetGroupSlotIndex() + 1;
 		}
-		GC_Slot slot = new GC_Slot();
-		slot.SetID(m_Roster.AllocateSlotId());
-		slot.SetAdminLocked(ShouldNewSlotsStartLocked());
-		slot.SetGroup(group);
-		slot.SetGroupSlotIndex(nextIndex);
-		slot.SetAuthoredPrefab(source.GetAuthoredPrefab());
-		slot.SetResolvedPrefab(source.GetResolvedPrefab());
-		slot.SetVariantPolicy(source.GetVariantPolicy());
-		slot.SetAdminSpawnPoint(new GC_SlotSpawnPoint(position, group.GetAngles()));
+		GC_Slot slot = NewAdminSlot(source, group, nextIndex, new GC_SlotSpawnPoint(position, group.GetAngles()));
 		// Stage successfully before publishing the slot. Failure leaves the roster unchanged.
 		if (!SpawnSlotEntity(slot, true, group))
 			return "failed-character-spawn";
@@ -4300,9 +4483,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		string outcome;
 		GC_VoiceChannelAssignment assignment = GetPlayerVoiceAssignment(targetId);
 		SCR_EGameModeState phase = GetLobbyPhase();
-		// Admins may join a room themselves in any phase; moving other players
-		// retains the existing lobby-only rule.
-		if (requesterId != targetId && phase != SCR_EGameModeState.PREGAME
+		if (!CanUseLobbyVoiceChannels(requesterId))
+			outcome = "rejected-lobby-voice-inactive";
+		else if (requesterId != targetId && phase != SCR_EGameModeState.PREGAME
 			&& phase != SCR_EGameModeState.SLOTTING && phase != SCR_EGameModeState.BRIEFING)
 			outcome = "rejected-lobby-voice-inactive";
 		else if (!assignment || expectedIdentity.IsEmpty() || assignment.GetPlayerIdentity() != expectedIdentity || !GetGame().GetPlayerManager().IsPlayerConnected(targetId))
@@ -4429,9 +4612,21 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! A stored room can outlive spectator possession. During play only the
+	//! spectator body receives lobby chat, including for logged-in admins.
+	bool CanUseLobbyVoiceChannels(int playerId)
+	{
+		if (GetLobbyPhase() != SCR_EGameModeState.GAME)
+			return true;
+
+		IEntity body = GetGame().GetPlayerManager().GetPlayerControlledEntity(playerId);
+		return body && body.FindComponent(GC_LobbySpectatorBodyComponent);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	bool TrySetPlayerVoiceChannel(int playerId, GC_VoiceChannelType channelType, string factionKey = "", RplId groupRplId = RplId.Invalid(), UUID personalOwnerIdentity = "")
 	{
-		if (!Replication.IsServer() || playerId <= 0)
+		if (!Replication.IsServer() || playerId <= 0 || !CanUseLobbyVoiceChannels(playerId))
 			return false;
 
 		switch (channelType)
@@ -5399,6 +5594,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 
 		m_bShutdown = true;
 		GC_LobbyManager.Cast(this).GC_CloseRoleGear();
+		GC_LobbyManager.Cast(this).GC_StopCrew();
 		if (Replication.IsServer())
 			SCR_VoNComponent.GetOnVoNUsed().Remove(ObserveLobbyVoiceTransmission);
 		GC_LobbyManager.Cast(this).GC_EndVisits();

@@ -79,84 +79,42 @@ class GC_VehicleCrewComponent : ScriptComponent
 		if (!owner || !CanRunCrew())
 			return;
 
-		SCR_BaseCompartmentManagerComponent compartments = SCR_BaseCompartmentManagerComponent.Cast(owner.FindComponent(SCR_BaseCompartmentManagerComponent));
-		if (!compartments)
-			return;
-
-		array<BaseCompartmentSlot> seats = {};
-		compartments.GetCompartments(seats);
+		GC_CrewJob job = new GC_CrewJob();
+		job.m_bPlacedCrew = true;
+		job.m_Component = this;
 		if (m_aCrewGroups && !m_aCrewGroups.IsEmpty())
 		{
-			SpawnStructuredCrew(seats);
+			foreach (GC_SpawnCrewGroup crew : m_aCrewGroups)
+			{
+				if (!crew || !crew.IsValid() || !crew.Prepare())
+					return;
+			}
+			job.Start(m_Manager, owner, m_aCrewGroups);
 			return;
 		}
-		AIGroup group;
-		AIGroup idleGroup;
-		bool hasRoute = m_aCrewWaypoints && !m_aCrewWaypoints.IsEmpty();
-		bool separateOrderedGunners = m_bSeparateOrderedGunners && hasRoute;
-		int characterIndex;
-		foreach (BaseCompartmentSlot seat : seats)
-		{
-			if (!m_bUseDefaultCrew && characterIndex >= m_aCharacters.Count())
-				break;
-			if (!seat || seat.IsOccupied() || !seat.IsCompartmentAccessible() || !AllowsSeat(seat.GetType()))
-				continue;
 
-			ResourceName character;
-			if (m_bUseDefaultCrew)
-				character = seat.GetDefaultOccupantPrefab();
-			else
-				character = m_aCharacters[characterIndex++];
-			if (character.IsEmpty())
-				continue;
-			bool turret = seat.GetType() == ECompartmentType.TURRET;
-			IEntity occupant;
-			if (turret && (m_bShareIdleGunnerGroup || separateOrderedGunners))
-			{
-				if (separateOrderedGunners)
-					idleGroup = null;
-				occupant = seat.SpawnCharacterInCompartment(character, idleGroup);
-			}
-			else
-				occupant = seat.SpawnCharacterInCompartment(character, group);
-			if (occupant && m_bKeepGunnersSeated && turret)
-			{
-				SCR_AICombatComponent combat = SCR_AICombatComponent.Cast(occupant.FindComponent(SCR_AICombatComponent));
-				if (combat)
-					combat.GC_KeepSpawnedGunnerSeated();
-			}
-		}
-		if (group && hasRoute)
-		{
-			GetGame().GetCallqueue().CallLater(AssignOrders, Math.Round(m_fCrewWaypointDelay * 1000), false,
-				group, m_aCrewWaypoints, m_bAssignInitialCrewOrders);
-		}
+		GC_SpawnCrewGroup single = new GC_SpawnCrewGroup();
+		single.m_bDriver = m_bAllowPilot;
+		single.m_bGunners = m_bAllowTurret;
+		single.m_bPassengers = m_bAllowCargo;
+		single.m_bKeepGunnersSeated = m_bKeepGunnersSeated;
+		single.m_bShareIdleGunnerGroup = m_bShareIdleGunnerGroup;
+		single.m_bSeparateOrderedGunners = m_bSeparateOrderedGunners;
+		single.m_aWaypoints = m_aCrewWaypoints;
+		single.m_fWaypointDelay = m_fCrewWaypointDelay;
+		if (!m_bUseDefaultCrew)
+			single.m_aCharacters = m_aCharacters;
+		job.m_bSimple = true;
+		array<ref GC_SpawnCrewGroup> groups = {single};
+		job.Start(m_Manager, owner, groups);
 	}
 
-	protected void SpawnStructuredCrew(array<BaseCompartmentSlot> seats)
+	void FinishCrew(GC_CrewJob job)
 	{
-		if (m_aCrewGroups.Count() > 16 || seats.Count() > 128)
-			return;
-		foreach (GC_SpawnCrewGroup crew : m_aCrewGroups)
-		{
-			if (!crew || !crew.IsValid() || !crew.Prepare())
-				return;
-		}
-
-		GC_SpawnAttempt attempt = new GC_SpawnAttempt();
-		attempt.m_bPlacedCrew = true;
-		foreach (GC_SpawnCrewGroup crew : m_aCrewGroups)
-		{
-			if (!crew.Fill(seats, attempt))
-			{
-				attempt.Rollback();
-				return;
-			}
-		}
-		foreach (GC_InitialCrewOrders orders : attempt.GetInitialOrders())
+		foreach (GC_InitialCrewOrders orders : job.GetInitialOrders())
 		{
 			GetGame().GetCallqueue().CallLater(AssignOrders, Math.Round(orders.m_fDelay * 1000),
-				false, orders.m_Group, orders.m_aWaypoints, true, orders.m_bSkipUnavailable);
+				false, orders.m_Group, orders.m_aWaypoints, !job.m_bSimple || m_bAssignInitialCrewOrders, orders.m_bSkipUnavailable);
 		}
 	}
 
@@ -166,7 +124,7 @@ class GC_VehicleCrewComponent : ScriptComponent
 			&& (phase == SCR_EGameModeState.PREGAME || phase == SCR_EGameModeState.SLOTTING || phase == SCR_EGameModeState.BRIEFING));
 	}
 
-	protected bool CanRunCrew()
+	bool CanRunCrew()
 	{
 		return Replication.IsServer() && m_Manager && m_Manager == GC_LobbyManager.GetManager()
 			&& IsCrewPhase(m_Manager.GetLobbyPhase());
@@ -184,13 +142,6 @@ class GC_VehicleCrewComponent : ScriptComponent
 				return;
 		}
 		GC_WaypointOrders.Apply(group, waypoints, false, skipUnavailable);
-	}
-
-	protected bool AllowsSeat(ECompartmentType type)
-	{
-		return (m_bAllowPilot && type == ECompartmentType.PILOT)
-			|| (m_bAllowTurret && type == ECompartmentType.TURRET)
-			|| (m_bAllowCargo && type == ECompartmentType.CARGO);
 	}
 
 	override void OnDelete(IEntity owner)
