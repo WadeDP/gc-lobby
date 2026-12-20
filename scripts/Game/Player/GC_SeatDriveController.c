@@ -161,7 +161,12 @@ modded class GC_LobbyPlayerController
 		if (input.GetActionTriggered("VehicleEngineStart"))
 			buttons |= GC_SeatDrive.START;
 		if (input.GetActionTriggered("VehicleEngineStop"))
+		{
+			// The stock turret reload and engine stop both use a tap of R.
+			if (car.IsEngineOn())
+				input.SetActionValue("TurretReload", 0);
 			buttons |= GC_SeatDrive.STOP;
+		}
 		if (input.GetActionTriggered("CarHandBrake"))
 			buttons |= GC_SeatDrive.BRAKE;
 		if (input.GetActionTriggered("CarHandBrakePersistent"))

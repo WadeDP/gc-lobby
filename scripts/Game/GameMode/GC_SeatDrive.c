@@ -6,6 +6,8 @@ class GC_SeatDrive
 	static const int BRAKE = 4;
 	static const int PARK = 8;
 	static const int TURBO = 16;
+	//! Measured pilot animation lead-in before the vehicle-specific starter interval.
+	static const float START_LEAD_MS = 2075;
 	//! -1 and +1 are relative shifts. Larger commands address a native gear index directly.
 	static const int DIRECT = 2;
 
@@ -119,18 +121,10 @@ class GC_SeatDrive
 
 		if (pressed & STOP)
 		{
-			m_bStarting = false;
+			CancelStarter();
 			m_Car.StopEngine(false);
 			if (sim.EngineIsOn())
 				sim.EngineStop();
-		}
-		else if (!sim.EngineIsOn() && !m_bStarting && !(buttons & STOP)
-			&& ((pressed & START) || (assist != EVehicleDrivingAssistanceMode.NONE && axes[0] > 0)
-			|| (assist == EVehicleDrivingAssistanceMode.FULL && axes[1] > 0.03125 && Math.AbsFloat(sim.GetVelocityLocal()[2]) * 3.6 <= 1.5)))
-		{
-			m_Car.TryStartEngine();
-			m_bStarting = true;
-			m_fStartAt = now + m_fStarterSeconds * 1000;
 		}
 
 		if (change && (now >= m_fShiftReady || change >= DIRECT))
@@ -176,15 +170,6 @@ class GC_SeatDrive
 			return true;
 
 		VehicleWheeledSimulation sim = m_Car.GetSimulation();
-		if (m_bStarting && now >= m_fStartAt)
-		{
-			m_bStarting = false;
-			// With the pilot seat empty the M1025 stayed off after TryStartEngine.
-			FuelManagerComponent fuel = m_Car.GetFuelManager();
-			if (!sim.EngineIsOn() && !m_Car.GetEngineDrowned() && m_Car.IsStarterFunctional()
-				&& (!fuel || fuel.GetTotalFuel() > 0) && Math.RandomFloat(0, 100) < m_Car.GetEngineStartupChance())
-				sim.EngineStart();
-		}
 
 		if (now >= m_fExpiry)
 		{
@@ -193,8 +178,51 @@ class GC_SeatDrive
 			m_fPedal = 0;
 		}
 
+		UpdateStarter(sim, now);
 		ApplyControls(sim, now, dt);
 		return true;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void CancelStarter()
+	{
+		if (!m_bStarting)
+			return;
+		m_bStarting = false;
+		m_Car.CancelStart();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void UpdateStarter(VehicleWheeledSimulation sim, float now)
+	{
+		bool request = (m_iButtons & START) != 0;
+		if (m_iAssist != EVehicleDrivingAssistanceMode.NONE && m_vAxes[0] > 0.03125)
+			request = true;
+		if (m_iAssist == EVehicleDrivingAssistanceMode.FULL && m_vAxes[1] > 0.03125 && Math.AbsFloat(sim.GetVelocityLocal()[2]) * 3.6 <= 1.5)
+			request = true;
+
+		if (!request || (m_iButtons & STOP) || sim.EngineIsOn())
+		{
+			CancelStarter();
+			return;
+		}
+
+		if (!m_bStarting)
+		{
+			m_Car.TryStartEngine();
+			m_bStarting = true;
+			m_fStartAt = now + START_LEAD_MS + m_fStarterSeconds * 1000;
+			return;
+		}
+		if (now < m_fStartAt)
+			return;
+
+		// The native request alone never completes without a pilot to run the animation.
+		CancelStarter();
+		FuelManagerComponent fuel = m_Car.GetFuelManager();
+		if (!m_Car.GetEngineDrowned() && m_Car.IsStarterFunctional()
+			&& (!fuel || fuel.GetTotalFuel() > 0) && Math.RandomFloat(0, 100) < m_Car.GetEngineStartupChance())
+			sim.EngineStart();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -352,8 +380,7 @@ class GC_SeatDrive
 		sim.SetSteering(0);
 		sim.SetThrottle(0);
 		sim.SetBreak(0, m_Car.GetPersistentHandBrake());
-		if (m_bStarting)
-			m_Car.CancelStart();
+		CancelStarter();
 	}
 }
 
