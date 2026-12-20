@@ -1269,6 +1269,27 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
+	void RequestAdminDuplicateGroup(int templateSlotId)
+	{
+		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)
+		{
+			m_iAdminActionRequestId++;
+			Rpc(RpcAsk_AdminDuplicateGroup, templateSlotId, m_iAdminActionRequestId);
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
+	protected void RpcAsk_AdminDuplicateGroup(int templateSlotId, int requestId)
+	{
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (manager)
+			Rpc(RpcDo_AdminActionResult, manager.ExecuteAdminDuplicateGroup(GetPlayerId(), templateSlotId), requestId);
+		else
+			GC_AdminActionLogger.Log(GetPlayerId(), "group-duplicate", templateSlotId.ToString(), "rejected-inactive-mode");
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void RequestAdminCreateSlot(int templateSlotId, RplId expectedGroup, vector position)
 	{
 		if (GC_LobbyManager.GetManager() && GetGame().GetPlayerController() == this)

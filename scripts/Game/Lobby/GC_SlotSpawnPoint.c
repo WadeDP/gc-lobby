@@ -4,12 +4,20 @@ class GC_SlotSpawnPoint
 {
 	protected vector m_vOrigin;
 	protected vector m_vAngles;
+	protected bool m_bSnapToTerrain;
 
 	//------------------------------------------------------------------------------------------------
-	void GC_SlotSpawnPoint(vector origin, vector angles)
+	void GC_SlotSpawnPoint(vector origin, vector angles, bool snapToTerrain = false)
 	{
 		m_vOrigin = origin;
 		m_vAngles = angles;
+		m_bSnapToTerrain = snapToTerrain;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool ShouldSnapToTerrain()
+	{
+		return m_bSnapToTerrain;
 	}
 
 	//------------------------------------------------------------------------------------------------

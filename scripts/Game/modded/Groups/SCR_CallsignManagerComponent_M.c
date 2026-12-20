@@ -31,7 +31,17 @@ modded class SCR_CallsignManagerComponent
 	//------------------------------------------------------------------------------------------------
 	override void AssignCallGroupCallsign(notnull SCR_AIGroup group, Faction faction, SCR_CallsignGroupComponent masterCallsignComponent, out int companyIndex, out int platoonIndex, out int squadIndex)
 	{
-		if (GC_LobbyGameMode.GetGameMode() && Replication.IsServer() && !masterCallsignComponent && group.GC_GetAuthoredCallsign(faction, companyIndex, platoonIndex, squadIndex))
+		if (GC_LobbyManager.GetManager() && Replication.IsServer() && !masterCallsignComponent
+			&& group.GC_TakeDuplicateCallsign(companyIndex, platoonIndex, squadIndex))
+		{
+			SCR_FactionCallsignData available;
+			if (m_mAvailableCallsigns.Find(faction, available) && available.GC_NextSquad(companyIndex, platoonIndex, squadIndex))
+			{
+				RemoveAvailableGroupCallsign(faction, companyIndex, platoonIndex, squadIndex);
+				return;
+			}
+		}
+		else if (GC_LobbyGameMode.GetGameMode() && Replication.IsServer() && !masterCallsignComponent && group.GC_GetAuthoredCallsign(faction, companyIndex, platoonIndex, squadIndex))
 		{
 			SCR_FactionCallsignData data;
 			if (m_mAvailableCallsigns.Find(faction, data) && data.GC_FindAuthoredCallsign(group, companyIndex, platoonIndex, squadIndex))
@@ -51,6 +61,17 @@ modded class SCR_CallsignManagerComponent
 //! The native API cannot constrain individual levels while leaving others automatic.
 modded class SCR_FactionCallsignData
 {
+	bool GC_NextSquad(int company, int platoon, inout int squad)
+	{
+		SCR_CallsignCompanyData data;
+		if (company < m_iOverflowIndex)
+			m_mCompanyCallsigns.Find(company, data);
+		else
+			m_mCompanyOverflowCallsigns.Find(company, data);
+		return data && data.GC_NextSquad(platoon, squad);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	bool GC_FindAuthoredCallsign(SCR_AIGroup group, inout int company, inout int platoon, inout int squad)
 	{
 		if (company >= 0)
@@ -111,6 +132,13 @@ modded class SCR_FactionCallsignData
 
 modded class SCR_CallsignCompanyData
 {
+	bool GC_NextSquad(int platoon, inout int squad)
+	{
+		SCR_CallsignPlatoonData data = m_mPlatoonCallsigns.Get(platoon);
+		return data && data.GC_NextSquad(squad);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	bool GC_HasAuthoredCallsign(int platoon, int squad)
 	{
 		foreach (int index, SCR_CallsignPlatoonData data : m_mPlatoonCallsigns)
@@ -149,6 +177,22 @@ modded class SCR_CallsignCompanyData
 
 modded class SCR_CallsignPlatoonData
 {
+	bool GC_NextSquad(inout int squad)
+	{
+		int next = -1;
+		foreach (int index : m_mSquadCallsigns)
+		{
+			if (index > squad && (next < 0 || index < next))
+				next = index;
+		}
+		if (next < 0)
+			return false;
+
+		squad = next;
+		return true;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	bool GC_HasAuthoredSquad(int squad)
 	{
 		return (squad < 0 && !m_mSquadCallsigns.IsEmpty()) || m_mSquadCallsigns.Contains(squad);
