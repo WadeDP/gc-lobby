@@ -417,6 +417,35 @@ function Assert-RuntimeReceipt($receipt, $nonce, $scenario, $world, $knownWorldF
 }
 
 # Called after the live receipt has matched the launch, scenario, world and mounted projects.
+function Get-HeaderFailureHint($profilePath, $nonce, $scenario, $ownerId, $cache) {
+    # Check only after the engine has had a chance to update Workshop content.
+    # The scenario catalogue can omit playable missions, so inspect the archive.
+    try {
+        $logs = Get-ChildItem -LiteralPath (Join-Path $profilePath 'logs') -Directory |
+            Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 2
+        foreach ($folder in $logs) {
+            $log = Join-Path $folder.FullName 'console.log'
+            if (![IO.File]::Exists($log)) { continue }
+            $lines = [IO.File]::ReadAllText($log)
+            if (!$lines.Contains("-gcLaunchId $nonce ") -or
+                !$lines.Contains("Unable to read the mission header '$scenario'")) { continue }
+            $hint = " Reforger could not read $scenario."
+            $owner = (Get-Projects @() @((Join-Path $cache 'addons')))[$ownerId]
+            if (!$owner) { return $hint }
+            $catalog = Get-Content -LiteralPath (Join-Path $owner.directory 'ServerData.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+            $path = (Get-Resource $scenario '.conf').path
+            try {
+                $null = [GcPackedHeader]::Read((Join-Path $owner.directory 'data.pak'), $path)
+            } catch {
+                if ($_.Exception.GetBaseException().Message -eq "Invalid or missing packed header: $path") {
+                    return "$hint Workshop addon $ownerId version $($catalog.revision.version) has no readable $path in data.pak. Sync Missions Dev, republish with this mission and update the server."
+                }
+            }
+            return $hint
+        }
+    } catch { return $hint }
+}
+
 function Confirm-InstalledMission($metadata, $owner, $resource, $actual) {
     if ($metadata.githubOwner -and $metadata.ownerId -eq $metadata.githubOwner) {
         foreach ($id in @($metadata.ownerId) + @($metadata.requiredAddonIds)) {
@@ -1009,6 +1038,9 @@ try {
         if ($child.HasExited) {
             $child.WaitForExit()
             $failure = "Reforger PID $($child.Id) exited before mission readiness (code $($child.ExitCode))."
+            if (!$Local -and $metadata.githubOwner) {
+                $failure += Get-HeaderFailureHint $profilePath $nonce $scenario $metadata.githubOwner $cache
+            }
             [IO.File]::AppendAllText($launchLog, "$failure`r`n")
             throw "$failure See $launchLog and the engine logs in $(Join-Path $profilePath 'logs')."
         }

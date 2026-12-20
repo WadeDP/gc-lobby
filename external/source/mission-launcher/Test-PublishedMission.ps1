@@ -92,6 +92,19 @@ foreach ($mode in @('runtime','capture','bad-capture','legacy','unavailable','ba
 $root = [IO.Directory]::CreateDirectory((Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName
 try {
     $mode = 'launch-capture'
+    $owner = '62D55563549DA97C'
+    $logs = [IO.Directory]::CreateDirectory((Join-Path $root 'logs/current'))
+    $addon = [IO.Directory]::CreateDirectory((Join-Path $root 'addons/Missions'))
+    $target = '{AAAAAAAAAAAAAAAA}Missions/Test.conf'
+    [IO.File]::WriteAllText((Join-Path $logs.FullName 'console.log'), "-gcLaunchId current -config test.json`nUnable to read the mission header '$target'")
+    [IO.File]::WriteAllText((Join-Path $addon.FullName 'addon.gproj'), "GameProject { ID ""Test"" GUID ""$owner"" }")
+    [IO.File]::WriteAllText((Join-Path $addon.FullName 'ServerData.json'), '{"revision":{"version":"1.0.15","scenarios":[]}}')
+    # Empty PAC1 archive. The scenario catalogue alone cannot establish absence.
+    [IO.File]::WriteAllBytes((Join-Path $addon.FullName 'data.pak'), [Text.Encoding]::ASCII.GetBytes("FORM`0`0`0$([char]4)PAC1"))
+    if (Get-HeaderFailureHint $root 'previous' $target $owner $root) { throw 'Used a stale launch log' }
+    if (Get-HeaderFailureHint $root 'current' 'another.conf' $owner $root) { throw 'Used a different scenario' }
+    $hint = Get-HeaderFailureHint $root 'current' $target $owner $root
+    if ($hint -notlike '*version 1.0.15 has no readable Missions/Test.conf*') { throw "Missing Workshop diagnosis: $hint" }
     $config = Join-Path $root 'server.json'
     [IO.File]::WriteAllText($config, '{"game":{"mods":[]}}')
     [IO.File]::WriteAllText((Join-Path $root 'assignment.json'), '{"scenario":"{AAAAAAAAAAAAAAAA}Missions/Test.conf","world":"{CCCCCCCCCCCCCCCC}Worlds/Test.ent"}')
