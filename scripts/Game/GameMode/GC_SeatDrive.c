@@ -17,6 +17,8 @@ class GC_SeatDrive
 	protected int m_iAssist;
 	protected float m_fExpiry;
 	protected float m_fShiftReady;
+	protected int m_iPendingGear = -1;
+	protected bool m_bRecoupling;
 	protected float m_fDirectionHeld;
 	protected float m_fStartAt;
 	protected float m_fSteer;
@@ -146,7 +148,21 @@ class GC_SeatDrive
 	//------------------------------------------------------------------------------------------------
 	protected void Shift(VehicleWheeledSimulation sim, int gear, float now)
 	{
+		if (gear == sim.GetGear() || gear == m_iPendingGear)
+			return;
+
+		m_iPendingGear = gear;
+		if (m_fClutch <= 0 || m_fPedal >= 1)
+			EngageGear(sim, now);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void EngageGear(VehicleWheeledSimulation sim, float now)
+	{
+		int gear = m_iPendingGear;
+		m_bRecoupling = sim.GetGear() >= 2 && gear >= 2;
 		sim.SetGear(gear);
+		m_iPendingGear = -1;
 		m_fShiftReady = now + m_fShiftSeconds * 1000;
 	}
 
@@ -223,16 +239,29 @@ class GC_SeatDrive
 		bool hand = m_Car.GetPersistentHandBrake() || (m_iButtons & BRAKE);
 		if (!sim.EngineIsOn() || brake > 0)
 			gas = 0;
-		if (sim.GetGear() >= 2 && now >= m_fShiftReady && (m_Car.HasAutomaticGearbox() || m_iAssist != EVehicleDrivingAssistanceMode.NONE))
+		if (m_iPendingGear < 0 && sim.GetGear() >= 2 && now >= m_fShiftReady && (m_Car.HasAutomaticGearbox() || m_iAssist != EVehicleDrivingAssistanceMode.NONE))
 			AutoShift(sim, gas, speed, now);
 
 		Steer(-m_vAxes[2], Math.AbsFloat(speed), dt);
 
-		// Let engine speed build before engaging the clutch from rest.
-		float clutch = Math.Clamp((Math.AbsFloat(speed) - 0.8) * 0.6, 0, 1);
-		if (gas > 0 && sim.GetGear() != 1)
-			clutch = Math.Max(clutch, Math.Clamp((sim.EngineGetRPM() / Math.Max(1, sim.EngineGetRPMIdle()) - 1) * 1.6, 0.35, 1));
+		// A pending shift unloads the drivetrain before changing the gear index.
+		// Use engine and shaft RPM so low-speed coupling follows the current ratio.
+		float clutch;
+		if (m_iPendingGear < 0 && gear == sim.GetGear() && gear != 1)
+		{
+			float idle = Math.Max(1, sim.EngineGetRPMIdle());
+			if (Math.AbsFloat(sim.EngineGetRPMFeedback()) >= idle && sim.EngineGetRPM() >= idle)
+				clutch = 1;
+			else if (gas > 0)
+				clutch = Math.Clamp((sim.EngineGetRPM() / idle - 1) * 1.6, 0.35, 1);
+		}
 		m_fClutch += Math.Clamp(clutch - m_fClutch, -dt / Math.Max(0.001, m_fUncoupleSeconds), dt / Math.Max(0.001, m_fCoupleSeconds));
+		if (m_fClutch >= 1 || clutch == 0)
+			m_bRecoupling = false;
+		if (m_iPendingGear >= 0 || m_bRecoupling)
+			gas *= m_fClutch;
+		if (m_iPendingGear >= 0 && m_fClutch <= 0)
+			EngageGear(sim, now);
 
 		sim.SetSteering(m_fSteer);
 		sim.SetThrottle(gas);
@@ -278,7 +307,26 @@ class GC_SeatDrive
 		if (gas > 0 && m_fClutch > 0.95 && m_fPedal == 0 && speed > 1 && rpm >= up && gear + 1 < sim.GearboxGearsCount())
 			Shift(sim, gear + 1, now);
 		else if (gear > 2 && rpm < Math.Max(m_fDownRpm, sim.EngineGetRPMIdle()))
-			Shift(sim, gear - 1, now);
+		{
+			// While braking, let the wheels slow the engine to idle before
+			// changing ratios. The driveline may lose another gear during the shift.
+			bool braking = m_vAxes[1] > 0;
+			if (braking && rpm > sim.EngineGetRPMIdle() && Math.AbsFloat(sim.EngineGetRPMFeedback()) > sim.EngineGetRPMIdle())
+				return;
+
+			// Under heavy braking the next lower gear can already be too tall.
+			int target = gear - 1;
+			if (m_aForward.IsIndexValid(gear - 2) && m_aForward[gear - 2] > 0)
+			{
+				float shaft = Math.AbsFloat(sim.EngineGetRPMFeedback()) / m_aForward[gear - 2];
+				float minimum = m_fDownRpm;
+				if (braking)
+					minimum = m_fUpRpm;
+				while (target > 2 && shaft * m_aForward[target - 2] < minimum && shaft * m_aForward[target - 3] < up)
+					target--;
+			}
+			Shift(sim, target, now);
+		}
 	}
 
 	//------------------------------------------------------------------------------------------------
