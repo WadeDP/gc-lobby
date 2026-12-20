@@ -101,6 +101,12 @@ class GC_VoiceChannelListComponent : SCR_ScriptedWidgetComponent
 		array<string> desiredKeys = {};
 		bool changed;
 		int localPlayerId = GetLocalPlayerId();
+		if (!m_LobbyManager.CanUseLobbyVoiceChannels(localPlayerId))
+		{
+			ClearChannelWidgets();
+			return false;
+		}
+
 		Faction localFaction = m_LobbyManager.GetPlayerFaction(localPlayerId);
 		SCR_EGameModeState phase = m_LobbyManager.GetLobbyPhase();
 		bool afterBriefing = GC_LobbyPhase.IsAtOrAfter(phase, SCR_EGameModeState.GAME);

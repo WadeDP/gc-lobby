@@ -255,6 +255,8 @@ class GC_PlayerListTabsComponent : SCR_ScriptedWidgetComponent
 	protected Widget m_wPlayerList;
 	protected bool m_bInitialized;
 	protected bool m_bPlayerListDefault;
+	protected SCR_PlayerController m_LocalController;
+	protected bool m_bVoiceAvailable;
 
 	override void HandlerAttached(Widget w)
 	{
@@ -278,8 +280,13 @@ class GC_PlayerListTabsComponent : SCR_ScriptedWidgetComponent
 			m_PlayerListButton.m_OnClicked.Remove(OnTabClicked);
 		if (m_DeafenButton)
 			m_DeafenButton.m_OnClicked.Remove(OnDeafenClicked);
+		if (m_LocalController)
+			m_LocalController.m_OnControlledEntityChanged.Remove(OnBodyChanged);
 		if (m_LobbyManager)
+		{
 			m_LobbyManager.m_OnVoiceAssignmentChanged.Remove(OnVoiceStateUpdated);
+			m_LobbyManager.m_OnLobbyPhaseChanged.Remove(OnPhaseChanged);
+		}
 
 		m_VoiceChannelsButton = null;
 		m_PlayerListButton = null;
@@ -327,10 +334,42 @@ class GC_PlayerListTabsComponent : SCR_ScriptedWidgetComponent
 		m_PlayerListButton.m_OnClicked.Insert(OnTabClicked);
 		m_DeafenButton.m_OnClicked.Insert(OnDeafenClicked);
 		m_LobbyManager.m_OnVoiceAssignmentChanged.Insert(OnVoiceStateUpdated);
+		m_LobbyManager.m_OnLobbyPhaseChanged.Insert(OnPhaseChanged);
+		m_LocalController = SCR_PlayerController.Cast(GetGame().GetPlayerController());
+		if (m_LocalController)
+			m_LocalController.m_OnControlledEntityChanged.Insert(OnBodyChanged);
+		UpdateVoiceAccess();
 		SetPlayerListActive(m_bPlayerListDefault);
 		RefreshDeafenVisuals();
 	}
 
+	//------------------------------------------------------------------------------------------------
+	protected void OnBodyChanged(IEntity from, IEntity to)
+	{
+		UpdateVoiceAccess();
+		GC_VoiceChannelListComponent channels = GC_VoiceChannelListComponent.Cast(m_wVoiceChannelList.FindHandler(GC_VoiceChannelListComponent));
+		if (channels)
+			channels.Refresh();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnPhaseChanged(SCR_EGameModeState phase)
+	{
+		UpdateVoiceAccess();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void UpdateVoiceAccess()
+	{
+		bool wasAvailable = m_bVoiceAvailable;
+		m_bVoiceAvailable = m_LocalController && m_LobbyManager.CanUseLobbyVoiceChannels(m_LocalController.GetPlayerId());
+		m_VoiceChannelsButton.GetRootWidget().SetVisible(m_bVoiceAvailable);
+		m_DeafenButton.GetRootWidget().GetParent().SetVisible(m_bVoiceAvailable);
+		if (wasAvailable && !m_bVoiceAvailable)
+			SetPlayerListActive(true);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void SetPlayerListDefault(bool playerListDefault)
 	{
 		m_bPlayerListDefault = playerListDefault;
@@ -410,6 +449,8 @@ class GC_PlayerListTabsComponent : SCR_ScriptedWidgetComponent
 
 	protected void SetPlayerListActive(bool playerListActive)
 	{
+		if (!m_bVoiceAvailable)
+			playerListActive = true;
 		if (m_FactionList)
 		{
 			m_FactionList.SetActive(false);

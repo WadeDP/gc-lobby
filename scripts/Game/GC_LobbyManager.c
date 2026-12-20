@@ -4684,9 +4684,9 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 		string outcome;
 		GC_VoiceChannelAssignment assignment = GetPlayerVoiceAssignment(targetId);
 		SCR_EGameModeState phase = GetLobbyPhase();
-		// Admins may join a room themselves in any phase; moving other players
-		// retains the existing lobby-only rule.
-		if (requesterId != targetId && phase != SCR_EGameModeState.PREGAME
+		if (!CanUseLobbyVoiceChannels(requesterId))
+			outcome = "rejected-lobby-voice-inactive";
+		else if (requesterId != targetId && phase != SCR_EGameModeState.PREGAME
 			&& phase != SCR_EGameModeState.SLOTTING && phase != SCR_EGameModeState.BRIEFING)
 			outcome = "rejected-lobby-voice-inactive";
 		else if (!assignment || expectedIdentity.IsEmpty() || assignment.GetPlayerIdentity() != expectedIdentity || !GetGame().GetPlayerManager().IsPlayerConnected(targetId))
@@ -4813,9 +4813,21 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! A stored room can outlive spectator possession. During play only the
+	//! spectator body receives lobby chat, including for logged-in admins.
+	bool CanUseLobbyVoiceChannels(int playerId)
+	{
+		if (GetLobbyPhase() != SCR_EGameModeState.GAME)
+			return true;
+
+		IEntity body = GetGame().GetPlayerManager().GetPlayerControlledEntity(playerId);
+		return body && body.FindComponent(GC_LobbySpectatorBodyComponent);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	bool TrySetPlayerVoiceChannel(int playerId, GC_VoiceChannelType channelType, string factionKey = "", RplId groupRplId = RplId.Invalid(), UUID personalOwnerIdentity = "")
 	{
-		if (!Replication.IsServer() || playerId <= 0)
+		if (!Replication.IsServer() || playerId <= 0 || !CanUseLobbyVoiceChannels(playerId))
 			return false;
 
 		switch (channelType)
