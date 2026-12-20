@@ -11,11 +11,12 @@ modded class GC_LobbyPlayerController
 	protected int m_iGC_LastShift;
 	protected bool m_bGC_DriveTurbo;
 	protected bool m_bGC_SentDrive;
+	protected ref GC_LocalSeatDrive m_GC_LocalDrive;
 
 	//------------------------------------------------------------------------------------------------
 	bool GC_HasSeatDrive()
 	{
-		return m_GC_DriveVehicle.IsValid();
+		return m_GC_LocalDrive || m_GC_DriveVehicle.IsValid();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -75,7 +76,8 @@ modded class GC_LobbyPlayerController
 			return null;
 
 		BaseCompartmentSlot seat = access.GetCompartment();
-		if (!seat || seat.IsPiloting() || seat.GetOccupant() != body || GC_AreAdminControlsFrozen())
+		bool localPilot = m_GC_LocalDrive && m_GC_LocalDrive.IsDriving(seat);
+		if (!seat || (seat.IsPiloting() && !localPilot) || seat.GetOccupant() != body || GC_AreAdminControlsFrozen())
 			return null;
 
 		Vehicle vehicle = Vehicle.Cast(seat.GetOwner().GetRootParent());
@@ -91,7 +93,11 @@ modded class GC_LobbyPlayerController
 			return null;
 
 		CarControllerComponent car = CarControllerComponent.Cast(vehicle.GetVehicleController());
-		if (!car || !car.GetPilotCompartmentSlot() || car.GetPilotCompartmentSlot().IsOccupied() || car.ArePilotControlsLocked())
+		if (!car || car.ArePilotControlsLocked())
+			return null;
+
+		PilotCompartmentSlot pilot = car.GetPilotCompartmentSlot();
+		if (!pilot || (pilot.IsOccupied() && (!localPilot || pilot != seat)))
 			return null;
 
 		if (!car.GetSimulation() || !car.GetSimulation().IsValid() || !car.CanMove())
@@ -103,6 +109,17 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	override void OnUpdate(float timeSlice)
 	{
+		if (m_GC_LocalDrive)
+		{
+			if (!m_GC_LocalDrive.Update(this, GetActionManager()))
+			{
+				m_GC_LocalDrive.Restore();
+				m_GC_LocalDrive = null;
+			}
+			super.OnUpdate(timeSlice);
+			return;
+		}
+
 		super.OnUpdate(timeSlice);
 		if (GetGame().GetPlayerController() != this)
 			return;
@@ -117,6 +134,15 @@ modded class GC_LobbyPlayerController
 			driving = id.IsValid() && id == m_GC_DriveVehicle;
 			if (id.IsValid() && input.GetActionTriggered("GC_ToggleSeatDrive"))
 			{
+				if (!driving && RplSession.Mode() == RplMode.None && !Replication.IsRunning())
+				{
+					GC_LocalSeatDrive localDrive = new GC_LocalSeatDrive();
+					if (localDrive.Begin(ChimeraCharacter.Cast(GetControlledEntity()), car))
+					{
+						m_GC_LocalDrive = localDrive;
+						return;
+					}
+				}
 				if (Replication.IsServer())
 					GC_RpcAskDriveControl(id, !driving);
 				else
@@ -139,23 +165,28 @@ modded class GC_LobbyPlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void GC_ReadSeatDrive(CarControllerComponent car, ActionManager input)
+	void GC_FilterTurretInput(ActionManager input)
 	{
-		vector axes = Vector(input.GetActionValue("CarThrust"), input.GetActionValue("CarBrake"), input.GetActionValue("CarSteering"));
 		// CarSteering includes mouse X. Keep relative motion for looking and aiming.
 		if (input.GetActionInputType("CarSteering") == EActionValueType.ANALOG_RELATIVE)
-			axes[2] = 0;
+			input.SetActionValue("CarSteering", 0);
 		// The stock turret also binds WASD to rotation. Preserve its separate aim axes.
-		if (axes[0] > 0 || axes[1] > 0)
+		if (input.GetActionValue("CarThrust") > 0 || input.GetActionValue("CarBrake") > 0)
 		{
 			input.SetActionValue("TurretRotateUp", 0);
 			input.SetActionValue("TurretRotateDown", 0);
 		}
-		if (axes[2] != 0)
+		if (input.GetActionValue("CarSteering") != 0)
 		{
 			input.SetActionValue("TurretRotateLeft", 0);
 			input.SetActionValue("TurretRotateRight", 0);
 		}
+	}
+
+	protected void GC_ReadSeatDrive(CarControllerComponent car, ActionManager input)
+	{
+		GC_FilterTurretInput(input);
+		vector axes = Vector(input.GetActionValue("CarThrust"), input.GetActionValue("CarBrake"), input.GetActionValue("CarSteering"));
 
 		int buttons;
 		if (input.GetActionTriggered("VehicleEngineStart"))
