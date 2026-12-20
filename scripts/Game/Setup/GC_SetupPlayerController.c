@@ -84,9 +84,12 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	void GC_FilterRestrictedActions(ActionManager actions)
 	{
-		if (!actions || !GC_IsCombatRestricted())
+		if (!actions)
 			return;
-		GC_FilterCombatActions(actions);
+
+		GC_FilterSeatDriveActions(actions);
+		if (GC_IsCombatRestricted())
+			GC_FilterCombatActions(actions);
 	}
 
 	//------------------------------------------------------------------------------------------------

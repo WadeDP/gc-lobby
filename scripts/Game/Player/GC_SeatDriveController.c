@@ -165,22 +165,28 @@ modded class GC_LobbyPlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void GC_FilterTurretInput(ActionManager input)
+	// The engine prepares character controls again after OnUpdate. Clear the
+	// overlapping bindings here too, before the mounted weapon consumes them.
+	void GC_FilterSeatDriveActions(ActionManager input)
+	{
+		if (!m_GC_DriveVehicle.IsValid() || GetGame().GetPlayerController() != this)
+			return;
+		CarControllerComponent car = GC_GetSeatCar();
+		if (car && Replication.FindItemId(car.GetOwner()) == m_GC_DriveVehicle)
+			GC_FilterTurretInput(input);
+	}
+
+	protected void GC_FilterTurretInput(ActionManager input)
 	{
 		// CarSteering includes mouse X. Keep relative motion for looking and aiming.
 		if (input.GetActionInputType("CarSteering") == EActionValueType.ANALOG_RELATIVE)
 			input.SetActionValue("CarSteering", 0);
-		// The stock turret also binds WASD to rotation. Preserve its separate aim axes.
-		if (input.GetActionValue("CarThrust") > 0 || input.GetActionValue("CarBrake") > 0)
-		{
-			input.SetActionValue("TurretRotateUp", 0);
-			input.SetActionValue("TurretRotateDown", 0);
-		}
-		if (input.GetActionValue("CarSteering") != 0)
-		{
-			input.SetActionValue("TurretRotateLeft", 0);
-			input.SetActionValue("TurretRotateRight", 0);
-		}
+		// Rotation and mouse aim are distinct actions. Suppress the four
+		// rotation actions even if opposing keys cancel out on a driving axis.
+		input.SetActionValue("TurretRotateUp", 0);
+		input.SetActionValue("TurretRotateDown", 0);
+		input.SetActionValue("TurretRotateLeft", 0);
+		input.SetActionValue("TurretRotateRight", 0);
 	}
 
 	protected void GC_ReadSeatDrive(CarControllerComponent car, ActionManager input)

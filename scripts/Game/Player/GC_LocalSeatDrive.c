@@ -8,17 +8,23 @@ class GC_LocalSeatDrive
 	protected IEntity m_Owner;
 	protected string m_Bone;
 	protected vector m_Transform[4];
-	protected TurretControllerComponent m_Turret;
-	protected ETurretContextID m_Contexts;
 	protected float m_fDeadline;
 	protected bool m_bReserved;
+
+	// Only a real gunner gets the stock sights, trigger and body animation.
+	// An attached turret on a passenger seat (e.g. commander) needs the same treatment.
+	static bool HasTurret(BaseCompartmentSlot seat)
+	{
+		return seat && (seat.GetType() == ECompartmentType.TURRET || seat.GetAttachedTurret()
+			|| !seat.GetAutoConnectTurret().IsEmpty());
+	}
 
 	bool Begin(ChimeraCharacter body, CarControllerComponent car)
 	{
 		CompartmentAccessComponent access = body.GetCompartmentAccessComponent();
 		BaseCompartmentSlot seat = access.GetCompartment();
 		PilotCompartmentSlot pilot = car.GetPilotCompartmentSlot();
-		if (!seat || seat.GetType() == ECompartmentType.PILOT || seat.IsReserved() || pilot.IsReserved()
+		if (!seat || HasTurret(seat) || seat.GetType() == ECompartmentType.PILOT || seat.IsReserved() || pilot.IsReserved()
 			|| !pilot.IsCompartmentAccessible() || pilot.IsGetInLockedFor(body) || pilot.GetAttachedTurret())
 			return false;
 
@@ -35,20 +41,6 @@ class GC_LocalSeatDrive
 		point.GetTransformNode(m_Transform);
 		vector offset[4];
 		source.GetTransformNode(offset);
-		m_Turret = seat.GetAttachedTurret();
-		if (m_Turret)
-			m_Contexts = m_Turret.GetContextIDs();
-		else
-		{
-			m_Turret = TurretControllerComponent.Cast(seat.GetController());
-			m_Contexts = ETurretContextID.TURRET_CONTEXT | ETurretContextID.TURRET_MOVEMENTCONTEXT
-				| ETurretContextID.TURRET_OPSCONTEXT | ETurretContextID.TURRET_WEAPONCONTEXT | ETurretContextID.TURRET_WEAPONAIMCONTEXT;
-		}
-
-		// Match the standing M1025 gunner's eyes with the seated driver pose.
-		if (m_Turret && SCR_ResourceNameUtils.GetPrefabName(car.GetOwner()).Contains("/M998/M1025"))
-			offset[3] = offset[3] + "0 0.87 0.04";
-
 		point.Set(source.GetOwner(), source.GetBoneName(), offset);
 		m_fDeadline = GetGame().GetWorld().GetWorldTime() + 1500;
 		if (access.GetInVehicle(car.GetOwner(), pilot, true, -1, ECloseDoorAfterActions.INVALID, false))
@@ -81,8 +73,6 @@ class GC_LocalSeatDrive
 				return false;
 			m_Source.SetReserved(m_Driver);
 			m_bReserved = m_Source.IsReservedBy(m_Driver);
-			if (m_Turret && !m_Pilot.GetAttachedTurret())
-				m_Pilot.AttachTurret(m_Turret, m_Contexts);
 		}
 
 		if (!m_Source || m_Source.IsOccupied() || !m_Source.IsReservedBy(m_Driver))
@@ -94,12 +84,6 @@ class GC_LocalSeatDrive
 		if (eligible)
 		{
 			GetGame().GetInputManager().ActivateContext("GC_SeatDriveContext");
-			if (m_Turret)
-			{
-				if (car.IsEngineOn() && input.GetActionTriggered("VehicleEngineStop"))
-					input.SetActionValue("TurretReload", 0);
-				player.GC_FilterTurretInput(input);
-			}
 			if (!input.GetActionTriggered("GC_ToggleSeatDrive") || GetGame().GetMenuManager().GetTopMenu())
 				return true;
 		}
@@ -114,8 +98,6 @@ class GC_LocalSeatDrive
 
 	void Restore()
 	{
-		if (m_Pilot && m_Turret && m_Pilot.GetAttachedTurret() == m_Turret)
-			m_Pilot.DetachTurret();
 		if (m_Pilot && m_Owner && m_Pilot.GetPassengerPointInfo())
 			m_Pilot.GetPassengerPointInfo().Set(m_Owner, m_Bone, m_Transform);
 		if (m_bReserved && m_Source && m_Driver && m_Source.IsReservedBy(m_Driver))

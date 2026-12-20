@@ -1,3 +1,66 @@
+enum GC_ESeatStarter
+{
+	CRANK,
+	CANCEL,
+	RUNNING,
+	STOPPED,
+	NO_FUEL
+}
+
+// The pilot animation normally fires these events. Keep the stock vehicle
+// sound handles and exhaust effects while the operator stays in the turret.
+modded class GC_LobbyManager
+{
+	void GC_SeatStarterEvent(CarControllerComponent car, GC_ESeatStarter phase)
+	{
+		if (!Replication.IsServer() || !car)
+			return;
+
+		GC_ApplySeatStarter(car, phase);
+		if (Replication.IsRunning())
+			Rpc(GC_RpcDoSeatStarter, Replication.FindItemId(car.GetOwner()), phase);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Broadcast)]
+	protected void GC_RpcDoSeatStarter(RplId id, GC_ESeatStarter phase)
+	{
+		if (GetManager() != this || !GC_LobbyGameMode.GetGameMode())
+			return;
+		RplComponent node = RplComponent.Cast(Replication.FindItem(id));
+		if (!node)
+			return;
+		Vehicle vehicle = Vehicle.Cast(node.GetEntity());
+		if (vehicle)
+			GC_ApplySeatStarter(CarControllerComponent.Cast(vehicle.GetVehicleController()), phase);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_ApplySeatStarter(CarControllerComponent car, GC_ESeatStarter phase)
+	{
+		if (!car)
+			return;
+		switch (phase)
+		{
+			case GC_ESeatStarter.CRANK:
+				car.OnEngineStartBegin();
+				break;
+			case GC_ESeatStarter.RUNNING:
+				car.OnEngineStartSuccess();
+				car.OnEngineStart();
+				break;
+			case GC_ESeatStarter.STOPPED:
+				car.OnEngineStop();
+				break;
+			case GC_ESeatStarter.NO_FUEL:
+				car.OnEngineStartFail(EVehicleEngineStartFailedReason.NO_FUEL);
+				break;
+			default:
+				car.OnEngineStartInterrupt();
+		}
+	}
+}
+
 //! The toggle reserves input routing only. Recheck the native seat every frame.
 class GC_SeatDrive
 {
@@ -8,6 +71,8 @@ class GC_SeatDrive
 	static const int TURBO = 16;
 	//! Measured pilot animation lead-in before the vehicle-specific starter interval.
 	static const float START_LEAD_MS = 2075;
+	//! Stock M1025 and LAV-25 start cranking about 1.2 s after input.
+	static const float CRANK_LEAD_MS = 1225;
 	//! -1 and +1 are relative shifts. Larger commands address a native gear index directly.
 	static const int DIRECT = 2;
 
@@ -25,11 +90,12 @@ class GC_SeatDrive
 	protected float m_fBrakeHoldUntil;
 	protected float m_fHandbrakeTime;
 	protected float m_fHandbrakeTravel;
-	protected float m_fStartAt;
+	protected float m_fStartRequest;
 	protected float m_fSteer;
 	protected float m_fClutch;
 	protected float m_fPedal;
 	protected bool m_bStarting;
+	protected bool m_bCranking;
 	protected float m_fStarterSeconds = 0.6;
 	protected float m_fCoupleSeconds = 0.25;
 	protected float m_fUncoupleSeconds = 0.25;
@@ -127,10 +193,15 @@ class GC_SeatDrive
 
 		if (pressed & STOP)
 		{
-			CancelStarter();
+			FinishStarter();
 			m_Car.StopEngine(false);
 			if (sim.EngineIsOn())
+			{
 				sim.EngineStop();
+				GC_LobbyManager lobby = GC_LobbyManager.GetManager();
+				if (lobby && !sim.EngineIsOn())
+					lobby.GC_SeatStarterEvent(m_Car, GC_ESeatStarter.STOPPED);
+			}
 		}
 
 		if (change && (now >= m_fShiftReady || change >= DIRECT))
@@ -190,12 +261,19 @@ class GC_SeatDrive
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void CancelStarter()
+	protected void FinishStarter(GC_ESeatStarter result = GC_ESeatStarter.CANCEL)
 	{
 		if (!m_bStarting)
 			return;
 		m_bStarting = false;
-		m_Car.CancelStart();
+		if (m_Car.GetPilotCompartmentSlot() && !m_Car.GetPilotCompartmentSlot().IsOccupied())
+			m_Car.CancelStart();
+		if (!m_bCranking)
+			return;
+		m_bCranking = false;
+		GC_LobbyManager lobby = GC_LobbyManager.GetManager();
+		if (lobby)
+			lobby.GC_SeatStarterEvent(m_Car, result);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -209,7 +287,7 @@ class GC_SeatDrive
 
 		if (!request || (m_iButtons & STOP) || sim.EngineIsOn())
 		{
-			CancelStarter();
+			FinishStarter();
 			return;
 		}
 
@@ -217,18 +295,35 @@ class GC_SeatDrive
 		{
 			m_Car.TryStartEngine();
 			m_bStarting = true;
-			m_fStartAt = now + START_LEAD_MS + m_fStarterSeconds * 1000;
+			m_fStartRequest = now;
 			return;
 		}
-		if (now < m_fStartAt)
+		if (!m_bCranking && now - m_fStartRequest >= CRANK_LEAD_MS)
+		{
+			GC_LobbyManager lobby = GC_LobbyManager.GetManager();
+			if (lobby && !m_Car.GetEngineDrowned() && m_Car.IsStarterFunctional())
+			{
+				m_bCranking = true;
+				lobby.GC_SeatStarterEvent(m_Car, GC_ESeatStarter.CRANK);
+			}
+		}
+		if (now - m_fStartRequest < START_LEAD_MS + m_fStarterSeconds * 1000)
 			return;
 
 		// The native request alone never completes without a pilot to run the animation.
-		CancelStarter();
 		FuelManagerComponent fuel = m_Car.GetFuelManager();
-		if (!m_Car.GetEngineDrowned() && m_Car.IsStarterFunctional()
-			&& (!fuel || fuel.GetTotalFuel() > 0) && Math.RandomFloat(0, 100) < m_Car.GetEngineStartupChance())
+		if (fuel && fuel.GetTotalFuel() <= 0)
+			FinishStarter(GC_ESeatStarter.NO_FUEL);
+		else if (m_Car.GetEngineDrowned() || !m_Car.IsStarterFunctional() || Math.RandomFloat(0, 100) >= m_Car.GetEngineStartupChance())
+			FinishStarter();
+		else
+		{
 			sim.EngineStart();
+			if (sim.EngineIsOn())
+				FinishStarter(GC_ESeatStarter.RUNNING);
+			else
+				FinishStarter();
+		}
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -419,6 +514,8 @@ class GC_SeatDrive
 	{
 		m_fSteer = 0;
 		m_fClutch = 0;
+		if (m_Car)
+			FinishStarter();
 		if (!m_Car || !m_Car.GetPilotCompartmentSlot() || m_Car.GetPilotCompartmentSlot().IsOccupied())
 			return;
 
@@ -428,7 +525,6 @@ class GC_SeatDrive
 		sim.SetSteering(0);
 		sim.SetThrottle(0);
 		sim.SetBreak(0, m_Car.GetPersistentHandBrake());
-		CancelStarter();
 	}
 }
 
