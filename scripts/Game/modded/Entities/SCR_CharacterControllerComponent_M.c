@@ -1,10 +1,15 @@
-//! Shared engine hook: no persistent state and no change outside an active
-//! GC Lobby freeze. Preserve the inherited control pipeline in every mode.
+//! The AI pilot consumes its own ActionManager during preparation. Frame writes
+//! alone are overwritten by native AI controls. Leave unrelated characters untouched.
 modded class SCR_CharacterControllerComponent
 {
+	GC_SeatDrive m_GC_SeatDrive;
+
 	//------------------------------------------------------------------------------------------------
 	override void OnPrepareControls(IEntity owner, ActionManager am, float dt, bool player)
 	{
+		if (!player && am && m_GC_SeatDrive && GC_LobbyGameMode.GetGameMode())
+			m_GC_SeatDrive.PreparePilot(owner, am);
+
 		if (player && GC_LobbyGameMode.GetGameMode())
 		{
 			int playerId = GetGame().GetPlayerManager().GetPlayerIdFromControlledEntity(owner);

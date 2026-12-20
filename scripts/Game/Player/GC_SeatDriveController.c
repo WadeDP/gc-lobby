@@ -1,4 +1,4 @@
-//! Reuse the player's bindings. The native pilot keeps exclusive control whenever seated.
+//! Reuse the player's bindings. Only the server-assigned AI can share pilot inputs.
 modded class GC_LobbyPlayerController
 {
 	[RplProp(condition: RplCondition.OwnerOnly)]
@@ -11,20 +11,22 @@ modded class GC_LobbyPlayerController
 	protected int m_iGC_LastShift;
 	protected bool m_bGC_DriveTurbo;
 	protected bool m_bGC_SentDrive;
-	protected ref GC_LocalSeatDrive m_GC_LocalDrive;
+	[RplProp(condition: RplCondition.OwnerOnly)]
+	protected RplId m_GC_SeatDriver = RplId.Invalid();
 
 	//------------------------------------------------------------------------------------------------
 	bool GC_HasSeatDrive()
 	{
-		return m_GC_LocalDrive || m_GC_DriveVehicle.IsValid();
+		return m_GC_DriveVehicle.IsValid();
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void GC_SetDriveVehicle(RplId vehicleId)
+	void GC_SetDriveVehicle(RplId vehicleId, RplId driverId)
 	{
 		if (!Replication.IsServer() || m_GC_DriveVehicle == vehicleId)
 			return;
 		m_GC_DriveVehicle = vehicleId;
+		m_GC_SeatDriver = driverId;
 		Replication.BumpMe();
 	}
 
@@ -76,8 +78,7 @@ modded class GC_LobbyPlayerController
 			return null;
 
 		BaseCompartmentSlot seat = access.GetCompartment();
-		bool localPilot = m_GC_LocalDrive && m_GC_LocalDrive.IsDriving(seat);
-		if (!seat || (seat.IsPiloting() && !localPilot) || seat.GetOccupant() != body || GC_AreAdminControlsFrozen())
+		if (!seat || seat.IsPiloting() || seat.GetOccupant() != body || GC_AreAdminControlsFrozen())
 			return null;
 
 		Vehicle vehicle = Vehicle.Cast(seat.GetOwner().GetRootParent());
@@ -97,7 +98,17 @@ modded class GC_LobbyPlayerController
 			return null;
 
 		PilotCompartmentSlot pilot = car.GetPilotCompartmentSlot();
-		if (!pilot || (pilot.IsOccupied() && (!localPilot || pilot != seat)))
+		if (!pilot)
+			return null;
+		if (GC_HasSeatDrive())
+		{
+			ChimeraCharacter driver = ChimeraCharacter.Cast(pilot.GetOccupant());
+			if (!driver || Replication.FindItemId(driver) != m_GC_SeatDriver || Replication.FindItemId(vehicle) != m_GC_DriveVehicle)
+				return null;
+			if (!driver.GetCharacterController() || driver.GetCharacterController().GetLifeState() != ECharacterLifeState.ALIVE)
+				return null;
+		}
+		else if (pilot.IsOccupied() || pilot.IsReserved() || pilot.IsGetInLockedFor(body) || !pilot.IsCompartmentAccessible())
 			return null;
 
 		if (!car.GetSimulation() || !car.GetSimulation().IsValid() || !car.CanMove())
@@ -109,17 +120,6 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	override void OnUpdate(float timeSlice)
 	{
-		if (m_GC_LocalDrive)
-		{
-			if (!m_GC_LocalDrive.Update(this, GetActionManager()))
-			{
-				m_GC_LocalDrive.Restore();
-				m_GC_LocalDrive = null;
-			}
-			super.OnUpdate(timeSlice);
-			return;
-		}
-
 		super.OnUpdate(timeSlice);
 		if (GetGame().GetPlayerController() != this)
 			return;
@@ -134,15 +134,6 @@ modded class GC_LobbyPlayerController
 			driving = id.IsValid() && id == m_GC_DriveVehicle;
 			if (id.IsValid() && input.GetActionTriggered("GC_ToggleSeatDrive"))
 			{
-				if (!driving && RplSession.Mode() == RplMode.None && !Replication.IsRunning())
-				{
-					GC_LocalSeatDrive localDrive = new GC_LocalSeatDrive();
-					if (localDrive.Begin(ChimeraCharacter.Cast(GetControlledEntity()), car))
-					{
-						m_GC_LocalDrive = localDrive;
-						return;
-					}
-				}
 				if (Replication.IsServer())
 					GC_RpcAskDriveControl(id, !driving);
 				else
