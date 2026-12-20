@@ -9,6 +9,7 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 	protected ref GC_CountdownAudio m_VoteAudio = new GC_CountdownAudio();
 	protected SCR_ButtonTextComponent m_Continue;
 	protected SCR_ButtonBaseComponent m_Reroll;
+	protected SCR_ButtonBaseComponent m_Abstain;
 	protected static const ResourceName CASTLE_THUMBNAIL = "{EC0B73DC1409A326}UI/Textures/MissionLoadingScreens/CAH_Castle_UI.edds";
 	protected static const ResourceName COAST_THUMBNAIL = "{2771A4843EF492BF}UI/Textures/MissionLoadingScreens/CAH_BriarsCoast_UI.edds";
 
@@ -29,9 +30,8 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 		m_Continue.SetText("#GC-Vote_Continue");
 		m_Continue.SetToggleable(false);
 		m_Continue.m_OnClicked.Insert(OnContinue);
-		Widget reroll = GetRootWidget().FindAnyWidget("VotingReroll");
-		m_Reroll = SCR_ButtonBaseComponent.Cast(reroll.FindHandler(SCR_ButtonBaseComponent));
-		m_Reroll.m_OnClicked.Insert(OnReroll);
+		m_Reroll = BindOption("VotingReroll", "#GC-Vote_Reroll");
+		m_Abstain = BindOption("VotingAbstain", "#GC-Vote_Abstain");
 		for (int i; i < GC_MissionVote.MAX_MISSIONS; i++)
 		{
 			Widget card = GetGame().GetWorkspace().CreateWidgets("{E37A21004D950002}UI/layouts/Lobby_VoteCard.layout", GetRootWidget().FindAnyWidget("VotingCards"));
@@ -65,10 +65,24 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void OnReroll(SCR_ButtonBaseComponent button)
+	protected SCR_ButtonBaseComponent BindOption(string name, string label)
 	{
-		if (m_Controller)
-			m_Controller.GC_VoteForMission(m_Controller.m_aGC_VoteCounts.Count() - 1);
+		Widget root = GetRootWidget().FindAnyWidget(name);
+		TextWidget.Cast(root.FindAnyWidget("Label")).SetText(label);
+		SCR_ButtonBaseComponent button = SCR_ButtonBaseComponent.Cast(root.FindHandler(SCR_ButtonBaseComponent));
+		button.m_OnClicked.Insert(OnOption);
+		return button;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnOption(SCR_ButtonBaseComponent button)
+	{
+		if (!m_Controller)
+			return;
+		int choice = m_Controller.m_aGC_VoteCards.Count();
+		if (button == m_Abstain)
+			choice++;
+		m_Controller.GC_VoteForMission(choice);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -154,9 +168,12 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 		if (!m_Controller.m_aGC_VoteCards.IsEmpty() && !m_Controller.m_bGC_VoteClosed)
 			status = string.Empty;
 		TextWidget.Cast(GetRootWidget().FindAnyWidget("VotingStatus")).SetText(status);
-		int reroll = m_Controller.m_aGC_VoteCounts.Count() - 1;
-		bool showReroll = !m_Controller.m_bGC_VoteClosed && reroll > 0 && reroll == m_Controller.m_aGC_VoteCards.Count()
-			&& m_Controller.m_aGC_VoteCounts[reroll] >= 0;
+		int reroll = m_Controller.m_aGC_VoteCounts.Count() - 2;
+		bool open = !m_Controller.m_bGC_VoteClosed && reroll > 0 && reroll == m_Controller.m_aGC_VoteCards.Count();
+		m_Abstain.GetRootWidget().SetVisible(open);
+		if (open)
+			RefreshChoice(m_Abstain, reroll + 1, seconds);
+		bool showReroll = open && m_Controller.m_aGC_VoteCounts[reroll] >= 0;
 		m_Reroll.GetRootWidget().SetVisible(showReroll);
 		if (showReroll)
 			RefreshChoice(m_Reroll, reroll, seconds);
@@ -281,7 +298,16 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 		TextWidget.Cast(card.FindAnyWidget("History")).SetText(string.Format(WidgetManager.Translate("#GC-Vote_History"), plays) + "\n" + lastPlayed);
 		ImageWidget preview = ImageWidget.Cast(card.FindAnyWidget("Thumbnail"));
 		thumbnail.TrimInPlace();
-		bool hasImage = !thumbnail.IsEmpty() && preview.LoadImageTexture(0, thumbnail);
+		string scenario;
+		bool hasImage;
+		if (json.ReadValue("scenario", scenario))
+		{
+			SCR_MissionHeader header = SCR_MissionHeader.Cast(MissionHeader.ReadMissionHeader(scenario));
+			if (header && !header.m_sPreviewImage.IsEmpty())
+				hasImage = preview.LoadImageTexture(0, header.m_sPreviewImage);
+		}
+		if (!hasImage && !thumbnail.IsEmpty())
+			hasImage = preview.LoadImageTexture(0, thumbnail);
 		if (!hasImage)
 		{
 			// The three-column grid alternates across both rows. Keep each fallback tied to its slot.
@@ -341,7 +367,8 @@ class GC_Lobby_VotingMenu : GC_LobbyPhaseMenu
 		foreach (SCR_ButtonTextComponent details : m_aDetails)
 			details.m_OnClicked.Remove(OnDetails);
 		m_Continue.m_OnClicked.Remove(OnContinue);
-		m_Reroll.m_OnClicked.Remove(OnReroll);
+		m_Reroll.m_OnClicked.Remove(OnOption);
+		m_Abstain.m_OnClicked.Remove(OnOption);
 		super.OnMenuClose();
 	}
 }

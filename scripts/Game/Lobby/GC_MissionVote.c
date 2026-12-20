@@ -13,7 +13,7 @@ class GC_MissionVote
 {
 	static const int MAX_MISSIONS = 6;
 	protected static const int REROLL_SECONDS = 60;
-	protected static const int DECISIVE_LEAD_SECONDS = 10;
+	protected static const int FAST_FINISH_SECONDS = 10;
 
 	protected GC_LobbyManager m_Manager;
 	protected RestContext m_Context;
@@ -23,7 +23,7 @@ class GC_MissionVote
 	protected ref array<ref GC_VoteCandidate> m_aCandidates = {};
 	protected ref set<string> m_CandidateIds = new set<string>();
 	protected ref array<ref GC_VoteCandidate> m_aChoices = {};
-	// After the mission counts, the last slot holds re-roll votes (-1 if unavailable).
+	// After the mission counts, reserve Re-roll (-1 if unavailable) and Abstain.
 	protected ref array<int> m_aCounts = {};
 	protected ref map<string, int> m_mBallots = new map<string, int>();
 	protected string m_sRound;
@@ -132,7 +132,7 @@ class GC_MissionVote
 		if (!IsCurrent() || m_bStarted || m_Manager.GetLobbyPhase() != SCR_EGameModeState.POSTGAME)
 			return;
 		m_bStarted = true;
-		m_Manager.m_OnPlayerDisconnected.Insert(CheckDecisiveLead);
+		m_Manager.m_OnPlayerDisconnected.Insert(CheckFastFinish);
 		float duration = Math.Max(0, 120 - Math.Max(0, m_Manager.GetPhaseElapsedTime()));
 		// The original two-minute vote has an early decision at one minute.
 		StartRound(duration, REROLL_SECONDS);
@@ -277,6 +277,7 @@ class GC_MissionVote
 				m_aCounts.Insert(0);
 			else
 				m_aCounts.Insert(-1);
+			m_aCounts.Insert(0);
 			m_sStatus = "#GC-Vote_Choose";
 		}
 	}
@@ -412,16 +413,17 @@ class GC_MissionVote
 			m_bCountsQueued = true;
 			GetGame().GetCallqueue().CallLater(PublishCounts, 100);
 		}
-		CheckDecisiveLead(0);
+		CheckFastFinish(0);
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Include Re-roll. A tie for first gives a lead of zero.
+	//! Include Re-roll and exclude Abstain. A tie for first gives a lead of zero.
 	protected int VoteLead()
 	{
 		int first, second;
-		foreach (int count : m_aCounts)
+		for (int i; i < m_aCounts.Count() - 1; i++)
 		{
+			int count = m_aCounts[i];
 			if (count > first)
 			{
 				second = first;
@@ -434,35 +436,41 @@ class GC_MissionVote
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void CheckDecisiveLead(int departingPlayerId)
+	protected bool ShouldFastFinish(int connected, int uncast)
+	{
+		return connected > 0 && (uncast * 10 <= connected || VoteLead() > uncast);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void CheckFastFinish(int departingPlayerId)
 	{
 		if (!IsCurrent() || m_bClosed || m_Manager.GetLobbyPhase() != SCR_EGameModeState.POSTGAME
-			|| Remaining() <= DECISIVE_LEAD_SECONDS)
+			|| Remaining() <= FAST_FINISH_SECONDS || m_mBallots.IsEmpty())
 			return;
 
-		int lead = VoteLead();
-		if (lead <= 0)
-			return;
-
-		// Avoid identity lookups while even the minimum number of uncast votes can tie.
 		PlayerManager manager = GetGame().GetPlayerManager();
-		if (departingPlayerId == 0 && lead <= manager.GetPlayerCount() - m_mBallots.Count())
+		// Skip identity lookups when even counting disconnected voters cannot trigger either rule.
+		int population = manager.GetPlayerCount();
+		if (departingPlayerId == 0 && !ShouldFastFinish(population, population - m_mBallots.Count()))
 			return;
 
-		// Cast ballots survive disconnects. Only connected players without a ballot can add votes.
+		// Retain cast votes, but measure 90% participation among connected players only.
 		array<int> players = {};
 		manager.GetPlayers(players);
+		int connected, uncast;
 		foreach (int playerId : players)
 		{
-			if (playerId == departingPlayerId || m_mBallots.Contains(SCR_PlayerIdentityUtils.GetPlayerIdentityId(playerId)))
+			if (playerId == departingPlayerId)
 				continue;
-			lead--;
-			if (lead <= 0)
-				return;
+			connected++;
+			if (!m_mBallots.Contains(SCR_PlayerIdentityUtils.GetPlayerIdentityId(playerId)))
+				uncast++;
 		}
+		if (!ShouldFastFinish(connected, uncast))
+			return;
 
 		// Replace the early re-roll check too. The final tally decides, even if the lead changes.
-		SetDeadline(DECISIVE_LEAD_SECONDS, 0);
+		SetDeadline(FAST_FINISH_SECONDS, 0);
 		Publish();
 	}
 
@@ -564,7 +572,7 @@ class GC_MissionVote
 			return;
 		}
 		m_bClosed = true;
-		m_Manager.m_OnPlayerDisconnected.Remove(CheckDecisiveLead);
+		m_Manager.m_OnPlayerDisconnected.Remove(CheckFastFinish);
 		GetGame().GetCallqueue().Remove(PublishCounts);
 		m_iWinner = PickWinner();
 		if (m_iWinner < 0)
@@ -724,7 +732,7 @@ class GC_MissionVote
 	{
 		m_bStopped = true;
 		if (m_Manager)
-			m_Manager.m_OnPlayerDisconnected.Remove(CheckDecisiveLead);
+			m_Manager.m_OnPlayerDisconnected.Remove(CheckFastFinish);
 		if (GetGame())
 		{
 			GetGame().GetCallqueue().Remove(CheckBallot);

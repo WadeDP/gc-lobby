@@ -12,6 +12,20 @@ class GC_MissionClientPayload
 	}
 
 	//------------------------------------------------------------------------------------------------
+	protected static bool IsScenario(string path)
+	{
+		if (!path.StartsWith("{") || path.IndexOf("}Missions/") != 17 || !path.EndsWith(".conf")
+			|| path.Contains("..") || path.Contains(":") || path.Contains("\\"))
+			return false;
+		for (int i = 1; i <= 16; i++)
+		{
+			if (!"0123456789abcdefABCDEF".Contains(path.Substring(i, 1)))
+				return false;
+		}
+		return true;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	static string Mission(JsonLoadContext source, string kind, string expectedId = "")
 	{
 		string id;
@@ -39,6 +53,10 @@ class GC_MissionClientPayload
 		}
 		if (kind == "vote")
 		{
+			// Only forward GUID-qualified mission headers for local preview lookup.
+			string scenario;
+			if (source.ReadValue("scenario", scenario) && IsScenario(scenario))
+				target.WriteValue("scenario", scenario);
 			CopyText(source, target, "missionType");
 			CopyText(source, target, "author");
 			CopyText(source, target, "mods");

@@ -17,35 +17,12 @@ FrameWidgetClass {
        {
         FrameWidgetClass { Name "VotingCards" Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } }
         TextWidgetClass { Name "VotingStatus" Slot FrameWidgetSlot { Anchor 0 1 1 1 OffsetLeft 0 OffsetTop -48 OffsetRight 250 OffsetBottom 0 } "Font Size" 22 "Vertical Alignment" Center Wrap 1 "Ignore Cursor" 1 }
-        ButtonWidgetClass {
+        ButtonWidgetClass : "{E37A21004D950006}UI/layouts/Lobby_VoteOption.layout" {
+         Name "VotingAbstain"
+        }
+        ButtonWidgetClass : "{E37A21004D950006}UI/layouts/Lobby_VoteOption.layout" {
          Name "VotingReroll"
-         Slot FrameWidgetSlot { Anchor 0 1 0 1 OffsetLeft 0 OffsetTop -48 OffsetRight -230 OffsetBottom 0 }
-         "Is Visible" 0
-         Color 1 1 1 0
-         components {
-          GC_AdminTableRowComponent {
-           m_fAnimationTime 0.05
-           m_bCanBeToggled 0
-           m_BackgroundDefault 1 1 1 0.12
-           m_BackgroundHovered 1 1 1 0.22
-           m_BackgroundSelected 0.9 0.68 0.27 0.45
-           m_BackgroundSelectedHovered 0.9 0.68 0.27 0.55
-           m_BackgroundClicked 0.9 0.68 0.27 0.6
-          }
-         }
-         {
-          FrameWidgetClass {
-           Slot ButtonWidgetSlot { HorizontalAlign 3 VerticalAlign 3 }
-           "Ignore Cursor" 1
-           {
-            PanelWidgetClass { Name "TableBackground" Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Color 1 1 1 .12 style full "Ignore Cursor" 1 }
-            PanelWidgetClass { Name "TableFocus" Slot FrameWidgetSlot { Anchor 0 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Color 1 1 1 .08 style full "Ignore Cursor" 1 }
-            TextWidgetClass { Name "RerollLabel" Slot FrameWidgetSlot { Anchor 0 0 .5 1 OffsetLeft 14 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Text "#GC-Vote_Reroll" "Font Size" 24 "Vertical Alignment" Center "Ignore Cursor" 1 }
-            TextWidgetClass { Name "Votes" Slot FrameWidgetSlot { Anchor .5 0 1 1 OffsetLeft 0 OffsetTop 0 OffsetRight 14 OffsetBottom 0 } "Font Size" 23 "Horizontal Alignment" Right "Vertical Alignment" Center "Ignore Cursor" 1 }
-            PanelWidgetClass { Name "SelectionEdge" Slot FrameWidgetSlot { Anchor 0 0 0 1 OffsetLeft 0 OffsetTop 0 OffsetRight -4 OffsetBottom 0 } Color .9 .68 .27 1 style full "Is Visible" 0 "Ignore Cursor" 1 }
-           }
-          }
-         }
+         Slot FrameWidgetSlot { Anchor 0 1 0 1 OffsetLeft 250 OffsetTop -48 OffsetRight -480 OffsetBottom 0 }
         }
         ButtonWidgetClass : "{E37A21004D950005}UI/layouts/Lobby_PostmatchButton.layout" {
          Name "VotingContinue"

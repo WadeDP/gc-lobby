@@ -121,7 +121,7 @@ modded class GC_LobbyPlayerController
 		if (GetGame().GetPlayerController() != this)
 			return;
 		string knownRound;
-		if (!m_aGC_VoteCounts.IsEmpty() && m_aGC_VoteCards.Count() == m_aGC_VoteCounts.Count() - 1)
+		if (!m_aGC_VoteCounts.IsEmpty() && m_aGC_VoteCards.Count() == m_aGC_VoteCounts.Count() - 2)
 			knownRound = m_sGC_VoteRound;
 		if (Replication.IsServer())
 			GC_RpcAsk_Vote(knownRound, -1);
@@ -146,7 +146,7 @@ modded class GC_LobbyPlayerController
 	{
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
 		if (!Replication.IsServer() || !manager || manager.GetLobbyPhase() != SCR_EGameModeState.POSTGAME
-			|| !manager.GC_GetMissionVote() || round.Length() > 36 || choice < -1 || choice > GC_MissionVote.MAX_MISSIONS
+			|| !manager.GC_GetMissionVote() || round.Length() > 36 || choice < -1 || choice > GC_MissionVote.MAX_MISSIONS + 1
 			|| GetGame().GetPlayerManager().GetPlayerController(GetPlayerId()) != this)
 			return;
 		float now = GetGame().GetWorld().GetWorldTime() * 0.001;
