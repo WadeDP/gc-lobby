@@ -256,7 +256,7 @@ class GC_SpectatorKilledFromVisualizer
 	//! clothing, headgear, weapons, optics, and attachments.
 	protected IEntity CreateActorClone(ResourceName prefab, string loadout, vector rootTransform[4], array<ref GC_KilledFromBonePose> bonePose, string role)
 	{
-		if (prefab == ResourceName.Empty || loadout.IsEmpty() || !bonePose || bonePose.IsEmpty())
+		if (prefab == ResourceName.Empty || !bonePose || bonePose.IsEmpty())
 		{
 			PrintFormat("GC | Killed From | event=actor-clone result=skipped role=%1 reason=missing-capture prefab=%2 loadoutBytes=%3", role, prefab, loadout.Length(), level: LogLevel.WARNING);
 			return null;
@@ -280,12 +280,15 @@ class GC_SpectatorKilledFromVisualizer
 		}
 
 		JsonLoadContext loadoutContext = new JsonLoadContext();
-		bool loadoutApplied = loadoutContext.LoadFromString(loadout) && GC_KilledFromLoadoutApplicator.Apply(preview, loadoutContext, role);
-		if (!loadoutApplied)
+		if (!loadout.IsEmpty() && loadoutContext.LoadFromString(loadout) && !GC_KilledFromLoadoutApplicator.Apply(preview, loadoutContext, role))
 		{
-			PrintFormat("GC | Killed From | event=actor-clone result=failed role=%1 stage=loadout prefab=%2 loadoutBytes=%3", role, prefab, loadout.Length(), level: LogLevel.ERROR);
+			// A failed recursive restore can leave the inventory half replaced.
+			// Start clean with the authored gear and retain the captured pose.
+			PrintFormat("GC | Killed From | event=actor-clone result=authored-gear role=%1 prefab=%2", role, prefab, level: LogLevel.WARNING);
 			delete preview;
-			return null;
+			preview = GetGame().SpawnEntityPrefabLocal(resource, m_World, params);
+			if (!preview)
+				return null;
 		}
 
 		AIControlComponent aiControl = AIControlComponent.Cast(preview.FindComponent(AIControlComponent));
@@ -437,9 +440,8 @@ class GC_SpectatorKilledFromVisualizer
 				correctWeapon = inventoryWeapons.Find(weapon) == weaponState.GetManagedWeaponIndex() && SCR_ResourceNameUtils.GetPrefabName(weapon) == weaponState.GetPrefab();
 			if (!correctWeapon)
 			{
-				PrintFormat("GC | Killed From | event=pose-frozen role=%1 result=failed reason=weapon-not-ready", role, level: LogLevel.ERROR);
-				delete actor;
-				return;
+				PrintFormat("GC | Killed From | event=weapon-transform role=%1 result=skipped reason=weapon-not-ready", role, level: LogLevel.WARNING);
+				weapon = null;
 			}
 		}
 		IsolatePhysicsHierarchy(actor);

@@ -82,19 +82,17 @@ class GC_KilledFromLoadoutApplicator : SCR_PlayerArsenalLoadout
 					return false;
 				}
 
-				if (!manager.TryInsertItemInStorage(spawnedItem, parentStorage, slotId))
+				// A local storage can reject a magazine or remap an attachment.
+				// End this slot's object in the caller and continue with its siblings.
+				bool inserted = manager.TryInsertItemInStorage(spawnedItem, parentStorage, slotId);
+				if (!inserted || !spawnedItem || parentStorage.Get(slotId) != spawnedItem)
 				{
-					PrintFormat("GC | Killed From | event=preview-loadout result=failed role=%1 stage=insert path=%2 slot=%3 prefab=%4", role, path, slotId, prefab, level: LogLevel.ERROR);
-					delete spawnedItem;
-					return false;
+					PrintFormat("GC | Killed From | event=preview-item result=skipped role=%1 inserted=%2 path=%3 prefab=%4", role, inserted, path, prefab, level: LogLevel.WARNING);
+					if (spawnedItem)
+						delete spawnedItem;
+					return true;
 				}
-
-				owner = parentStorage.Get(slotId);
-				if (!owner)
-				{
-					PrintFormat("GC | Killed From | event=preview-loadout result=failed role=%1 stage=insert-readback path=%2 slot=%3 prefab=%4", role, path, slotId, prefab, level: LogLevel.ERROR);
-					return false;
-				}
+				owner = spawnedItem;
 			}
 		}
 

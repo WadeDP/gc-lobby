@@ -255,6 +255,16 @@ class GC_KilledFromSnapshot
 	{
 		m_bHasDamageCapture = true;
 		m_vHitPosition = damageContext.hitPosition;
+		// Some kinetic notifications carry the instigator but no world impact.
+		// Resolve the endpoint before projecting any weapon onto the shot ray.
+		if (victim && damageContext.damageType == EDamageType.KINETIC && m_vHitPosition.LengthSq() < 0.0001)
+		{
+			vector mins, maxs;
+			victim.GetWorldBounds(mins, maxs);
+			m_vHitPosition = (mins + maxs) * 0.5;
+			if (m_vHitPosition.LengthSq() < 0.0001)
+				m_vHitPosition = victim.GetOrigin();
+		}
 		IEntity killer;
 		if (damageContext.instigator)
 		{
@@ -505,8 +515,8 @@ class GC_KilledFromSnapshot
 		float bestDistanceSq = 1.0e30;
 		foreach (vector shotAnchor : shotAnchors)
 		{
-			float distanceAlongTrajectory = vector.Dot(shotAnchor - damageContext.hitPosition, trajectory);
-			vector projectedAnchor = damageContext.hitPosition + trajectory * distanceAlongTrajectory;
+			float distanceAlongTrajectory = vector.Dot(shotAnchor - m_vHitPosition, trajectory);
+			vector projectedAnchor = m_vHitPosition + trajectory * distanceAlongTrajectory;
 			float distanceSq = (shotAnchor - projectedAnchor).LengthSq();
 			if (distanceSq >= bestDistanceSq)
 				continue;
@@ -778,9 +788,15 @@ class GC_KilledFromDamageTracker
 		// Ignore only a paired, incomplete notification of this same hit.
 		// A later hit or a different source must replace the retained scene.
 		int damageFrame = GetGame().GetWorld().GetFrameNumber();
-		bool emptyImpact = damageContext.hitPosition.LengthSq() < 0.0001 && damageContext.hitDirection.LengthSq() < 0.0001 && damageContext.impactVelocity.LengthSq() < 0.0001;
-		if (!passiveDamage && emptyImpact && m_Snapshot && m_Snapshot.HasKillerPreview() && !selfAttributed && sameInstigator && damageFrame == m_iLastDamageFrame && damageContext.damageType == m_eLastDamageType)
-			return;
+		bool paired = damageFrame == m_iLastDamageFrame && damageContext.damageType == m_eLastDamageType;
+		if (paired && !passiveDamage && !selfAttributed && m_Snapshot && m_Snapshot.HasKillerPreview() && damageContext.hitPosition.LengthSq() < 0.0001)
+		{
+			bool samePlayer = rawInstigatorPlayerId > 0 && rawInstigatorPlayerId == m_iLastInstigatorPlayerId;
+			if (damageContext.damageType == EDamageType.KINETIC && (sameInstigator || samePlayer))
+				return;
+			if (sameInstigator && damageContext.hitDirection.LengthSq() < 0.0001 && damageContext.impactVelocity.LengthSq() < 0.0001)
+				return;
+		}
 
 		int captureStart = System.GetTickCount();
 		GC_KilledFromSnapshot snapshot = new GC_KilledFromSnapshot();
