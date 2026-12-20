@@ -274,6 +274,15 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! Native VON registers one entry per transceiver. The first successful
+	//! spectator binding already tuned every receiver on this radio.
+	void OnLobbyRadioRegistered(BaseRadioComponent radio)
+	{
+		if (radio != m_SpectatorRadio)
+			ApplyLobbyRadio();
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void ApplyLobbyRadio()
 	{
 		if (!GC_LobbyGameMode.GetGameMode())

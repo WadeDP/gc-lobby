@@ -41,7 +41,7 @@ modded class SCR_VONController
 			GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetOwner());
 			if (controller && lobbyRadio && lobbyRadio.GetOwner() && lobbyRadio.GetOwner().GetPrefabData() && lobbyRadio.GetOwner().GetPrefabData().GetPrefabName() == GC_LobbyRadio.PREFAB)
 			{
-				controller.ApplyLobbyRadio();
+				controller.OnLobbyRadioRegistered(lobbyRadio);
 				return;
 			}
 		}
