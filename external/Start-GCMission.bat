@@ -772,10 +772,41 @@ foreach ($entry in $template.game.mods) {
     $entry.PSObject.Properties.Remove('version')
     $entries[$id] = $entry
 }
+$selection = if ($WorkerDirectory) { $assignment.modSelection }
+$omitted = @()
+$optionalMods = @()
+if ($selection) {
+    if ($selection.standard -isnot [bool]) { throw 'Invalid server pack selection.' }
+    if (!$selection.standard) { $entries.Clear() }
+    $protected = @($stock) + @($metadata.ownerId) + @($metadata.githubOwnerDependencies)
+    foreach ($id in $selection.protectedIds) { $protected += Get-AddonGuid $id }
+    $omitted = @(foreach ($id in $selection.exclude) { Get-AddonGuid $id })
+    $optionalMods = @(foreach ($id in $selection.optional) { Get-AddonGuid $id })
+    foreach ($id in ($omitted + $optionalMods)) {
+        if ($id -in $protected) { throw "Cannot skip mission infrastructure $id." }
+        if ($versionPins) { $versionPins.Remove($id) }
+    }
+    foreach ($id in $omitted) { $entries.Remove($id) }
+    $required = @($required | Where-Object { $_ -notin $omitted })
+    foreach ($value in $selection.include) {
+        $id = Get-AddonGuid $value
+        if ($id -in $stock -or $id -in $omitted) { throw "Invalid included addon $id." }
+        $required += $id
+    }
+    if ($metadata.githubOwner) {
+        # The exact mounted set is still checked against the native dependency graph.
+        $metadata.requiredAddonIds = @($metadata.requiredAddonIds | Where-Object { $_ -notin $omitted -and $_ -notin $optionalMods })
+    }
+    if ($omitted.Count) { Write-Warning "Excluded launch mods: $($omitted -join ', '). Gear or scripts may be missing." }
+}
 $baseline = @($entries.Keys)
 foreach ($id in $required) {
     if (!$entries.Contains($id)) { $entries[$id] = [pscustomobject]@{modId=$id} }
     Set-Field $entries[$id] required $true
+}
+foreach ($id in $optionalMods) {
+    if (!$entries.Contains($id)) { throw "Optional addon $id is not selected." }
+    Set-Field $entries[$id] required $false
 }
 Set-Field $template.game scenarioId $scenario
 Set-Field $template.game mods @($entries.Values)
@@ -907,7 +938,7 @@ if ($Local) {
     $selected = Get-Dependencies $installed $entries.Keys
     foreach ($id in $versionPins.Keys) { Assert-AddonVersion $selected[$id] $id $versionPins[$id] }
 }
-$plan = [pscustomobject]@{scenario=$scenario; world=$world; worldFile=$knownWorldFile; coverage=$coverage; mods=@($entries.Values); baseline=$baseline}
+$plan = [pscustomobject]@{scenario=$scenario; world=$world; worldFile=$knownWorldFile; coverage=$coverage; mods=@($entries.Values); baseline=$baseline; excluded=$omitted; optional=$optionalMods}
 if ($Local) { Set-Field $plan localAddonIds @($selected.Keys | Sort-Object) }
 if ($PlanOnly -and !$Local -and $coverage -eq 'reviewed mission runtime requirements' -and $metadata.ownerId -eq '62D55563549DA97C') {
     $review = Get-WorkshopReview $entries $template.game.modsRequiredByDefault
@@ -1130,7 +1161,13 @@ try {
     Write-Output "Ready: $scenario ($($selected.Count) addons), PID $($child.Id)"
     if ($WorkerDirectory) {
         $readyTemp = Join-Path $WorkerDirectory 'ready.tmp'
-        [IO.File]::WriteAllText($readyTemp,(@{processId=$child.Id; scenario=$scenario} | ConvertTo-Json))
+        $skipped = @()
+        $forced = @()
+        if (!$NativeScenario) {
+            $skipped = @($optionalMods | Where-Object { $_ -notin $actual })
+            $forced = @($omitted | Where-Object { $_ -in $actual })
+        }
+        [IO.File]::WriteAllText($readyTemp,(@{processId=$child.Id; scenario=$scenario; skipped=$skipped; forced=$forced} | ConvertTo-Json))
         [IO.File]::Move($readyTemp,(Join-Path $WorkerDirectory 'ready.json'))
     }
     if (!$StopAfterReceipt) {

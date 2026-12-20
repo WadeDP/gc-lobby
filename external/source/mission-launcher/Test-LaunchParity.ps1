@@ -40,6 +40,20 @@ try {
         if ($managed.mods | Where-Object { $_.PSObject.Properties['version'] }) { throw 'Workshop launch pinned a mod version.' }
     }
     Write-Output 'Manual and managed plans match before and after editing the server baseline.'
+    $extra='CCCCCCCCCCCCCCCC'
+    $choice=@{standard=$false;exclude=@($csi);include=@($extra);optional=@($extra)}
+    $job=@{scenario=$metadata.scenario;world=$metadata.world;modSelection=$choice}
+    $job | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $root 'assignment.json')
+    $custom=& $launcher @options -WorkerDirectory $root
+    if (($custom.mods.modId -join ',') -ne "$owner,$extra" -or $custom.mods[1].required -ne $false) {
+        throw 'Mod overrides did not replace baseline, omit the header root and add an optional root.'
+    }
+    $choice.exclude=@($owner)
+    $job | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $root 'assignment.json')
+    try {
+        & $launcher @options -WorkerDirectory $root
+        throw 'Mission owner could be excluded.'
+    } catch { if ($_.Exception.Message -notlike 'Cannot skip mission infrastructure*') { throw } }
 
     # Stand-ins exercise the real launch path without downloading or starting Reforger.
     $server = [IO.Directory]::CreateDirectory((Join-Path $root 'Test Server')).FullName
