@@ -23,6 +23,7 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 	protected int m_iRespawnTickets;
 	protected float m_fRespawnRefresh;
 	protected bool m_bTeamView;
+	protected bool m_bOutlinesEnabled;
 	protected ref array<GC_SpectatorOptionButtonComponent> m_aOptions = {};
 	protected Widget m_wOptionTooltipLayer;
 	protected Widget m_wOptionTooltip;
@@ -63,6 +64,7 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 		{
 			m_InputManager.AddActionListener("GC_ToggleSpectatorInterface", EActionTrigger.DOWN, OnToggleSpectatorInterface);
 			m_InputManager.AddActionListener("GC_ToggleSpectatorProjectileTracers", EActionTrigger.DOWN, OnToggleProjectileTracers);
+			m_InputManager.AddActionListener("GC_ToggleSpectatorOutlines", EActionTrigger.DOWN, OnToggleOutlines);
 			m_InputManager.AddActionListener("GC_ToggleSpectatorKilledFrom", EActionTrigger.DOWN, OnToggleKilledFrom);
 			m_InputManager.AddActionListener("GC_ToggleSpectatorMap", EActionTrigger.DOWN, OnToggleSpectatorMap);
 			m_InputManager.AddActionListener("MapSelect", EActionTrigger.DOWN, OnSpectatorMapSelect);
@@ -97,6 +99,7 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 		if (m_InputManager)
 			m_InputManager.AddActionListener("GC_ToggleSpectatorWorldHealth", EActionTrigger.DOWN, OnToggleWorldHealth);
 		RefreshHealthOptions();
+		UpdateBooleanOption("Outlines", m_bOutlinesEnabled);
 		Widget eventPanel = root.FindAnyWidget("SpectatorEventLog");
 		m_wEventPanel = eventPanel;
 		m_OptionsDrawer = InitializeDrawer(root.FindAnyWidget("SpectatorOptionsSlideOut"));
@@ -217,6 +220,7 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 		{
 			m_InputManager.RemoveActionListener("GC_ToggleSpectatorInterface", EActionTrigger.DOWN, OnToggleSpectatorInterface);
 			m_InputManager.RemoveActionListener("GC_ToggleSpectatorProjectileTracers", EActionTrigger.DOWN, OnToggleProjectileTracers);
+			m_InputManager.RemoveActionListener("GC_ToggleSpectatorOutlines", EActionTrigger.DOWN, OnToggleOutlines);
 			m_InputManager.RemoveActionListener("GC_ToggleSpectatorKilledFrom", EActionTrigger.DOWN, OnToggleKilledFrom);
 			m_InputManager.RemoveActionListener("GC_ToggleSpectatorMap", EActionTrigger.DOWN, OnToggleSpectatorMap);
 			m_InputManager.RemoveActionListener("MapSelect", EActionTrigger.DOWN, OnSpectatorMapSelect);
@@ -260,7 +264,7 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 			UpdateSpectatorHover();
 		}
 		if (m_SpectatorMarkerOverlay)
-			m_SpectatorMarkerOverlay.Update();
+			m_SpectatorMarkerOverlay.Update(m_bOutlinesEnabled && !m_bTeamView && !m_bSpectatorMapOpen && IsFocused());
 		if (!m_bSpectatorMapOpen || !IsFocused())
 			return;
 
@@ -612,6 +616,9 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 			case "SpectatorProjectileTracersOptionButton":
 				OnToggleProjectileTracers();
 				break;
+			case "SpectatorOutlinesOptionButton":
+				OnToggleOutlines();
+				break;
 			case "SpectatorKilledFromOptionButton":
 				OnToggleKilledFrom();
 				break;
@@ -633,6 +640,17 @@ class GC_Lobby_SpectatorMenu : EditorMenuUI
 			playerController.ToggleSpectatorProjectileTracers();
 	}
 
+	//------------------------------------------------------------------------------------------------
+	protected void OnToggleOutlines()
+	{
+		if (m_bTeamView)
+			return;
+
+		m_bOutlinesEnabled = !m_bOutlinesEnabled;
+		UpdateBooleanOption("Outlines", m_bOutlinesEnabled);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void OnToggleNightMode()
 	{
 		GC_LobbyPlayerController playerController = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());

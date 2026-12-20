@@ -746,10 +746,13 @@ class GC_SpectatorEditableEntityMarker
 {
 	protected static const float DEAD_CHARACTER_MAX_DISTANCE = 200.0;
 	protected static const float VIEWPORT_ACTIVATION_MARGIN = 160.0;
+	protected static const float OUTLINE_DISTANCE = 500.0;
 	protected static const float VIEWPORT_DEACTIVATION_MARGIN = 240.0;
 
 	protected SCR_EditableEntityComponent m_Entity;
 	protected CharacterControllerComponent m_CharacterController;
+	protected Faction m_OutlineFaction;
+	protected ref Color m_OutlineColor;
 	protected SCR_EditableEntitySceneSlotUIComponent m_Slot;
 	protected Widget m_wSlotWidget;
 	protected GC_SpectatorCharacterEditableEntityUIComponent m_CharacterUI;
@@ -780,6 +783,56 @@ class GC_SpectatorEditableEntityMarker
 		return m_Slot != null;
 	}
 
+	//------------------------------------------------------------------------------------------------
+	void DrawOutline(vector cameraPosition, WorkspaceWidget workspace, World world, int screenWidth, int screenHeight)
+	{
+		if (!m_CharacterController || !m_Entity)
+			return;
+
+		IEntity owner = m_Entity.GetOwner();
+		if (!owner || owner.IsDeleted() || vector.DistanceSq(owner.GetOrigin(), cameraPosition) > OUTLINE_DISTANCE * OUTLINE_DISTANCE)
+			return;
+		if (m_CharacterController.IsDead())
+			return;
+
+		Animation animation = owner.GetAnimation();
+		if (!animation)
+			return;
+		int head = animation.GetBoneIndex("Head");
+		vector bone[4];
+		if (head < 0 || !animation.GetBoneMatrix(head, bone))
+			return;
+
+		// At high zoom the head can leave the viewport while the body is still visible.
+		vector anchor = workspace.ProjWorldToScreen(owner.CoordToParent(bone[3]) + "0 0.3 0", world);
+		if (anchor[2] <= 0 || anchor[1] > screenHeight)
+			return;
+		if (anchor[1] < 32)
+		{
+			vector feet = workspace.ProjWorldToScreen(owner.GetOrigin(), world);
+			if (feet[2] <= 0 || feet[1] < 0)
+				return;
+			float fraction = Math.Max(0, -anchor[1]) / Math.Max(1, feet[1] - anchor[1]);
+			float x = anchor[0] + (feet[0] - anchor[0]) * fraction;
+			if (x < 0 || x >= screenWidth)
+				return;
+		}
+		else if (anchor[0] < 16 || anchor[0] > screenWidth - 16)
+			return;
+
+		Faction faction = m_Entity.GetFaction();
+		if (!faction)
+			return;
+		if (faction != m_OutlineFaction)
+		{
+			m_OutlineFaction = faction;
+			Color tint = faction.GetFactionColor();
+			m_OutlineColor = new Color(tint.R(), tint.G(), tint.B(), 0.38);
+		}
+		world.OutlineEntity(owner, m_OutlineColor, 0.45, 0.05, true, 1);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	bool ShouldBeActive(vector cameraPosition, WorkspaceWidget workspace, BaseWorld world, int screenWidth, int screenHeight, out vector screenPosition)
 	{
 		screenPosition = vector.Zero;
@@ -950,7 +1003,7 @@ class GC_SpectatorMarkerOverlay
 
 	protected Widget m_wRoot;
 	protected WorkspaceWidget m_Workspace;
-	protected BaseWorld m_World;
+	protected World m_World;
 	protected SCR_EditableEntityCore m_EditableEntityCore;
 	protected GC_LobbyManager m_LobbyManager;
 	protected bool m_bInterfaceVisible = true;
@@ -1216,7 +1269,7 @@ class GC_SpectatorMarkerOverlay
 			marker.RefreshSlotPresentation(slot);
 	}
 
-	void Update()
+	void Update(bool outlinesEnabled = false)
 	{
 		if (!m_wRoot || !m_Workspace || !m_World || !m_bInterfaceVisible)
 			return;
@@ -1237,6 +1290,9 @@ class GC_SpectatorMarkerOverlay
 		bool rosterRead;
 		foreach (SCR_EditableEntityComponent entity, GC_SpectatorEditableEntityMarker marker : m_mMarkers)
 		{
+			if (outlinesEnabled)
+				marker.DrawOutline(cameraPosition, m_Workspace, m_World, screenWidth, screenHeight);
+
 			vector screenPosition;
 			if (!marker.ShouldBeActive(cameraPosition, m_Workspace, m_World, screenWidth, screenHeight, screenPosition))
 			{

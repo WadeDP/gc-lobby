@@ -81,6 +81,27 @@ SizeLayoutWidgetClass {
        }
       }
       ButtonWidgetClass : "{AE6ADE0290000000}UI/layouts/Spectator/Lobby_Spectator_Option.layout" {
+       Name "SpectatorOutlinesOptionButton"
+       components { GC_SpectatorOptionButtonComponent "{AE6ADE0290000001}" { m_sDescription "Outline living characters within 500 m of the camera in their faction colors." } }
+       {
+        SizeLayoutWidgetClass "{AE6ADE0290000002}" {
+         Prefab "{AE6ADE0290000002}"
+         {
+          OverlayWidgetClass "{AE6ADE0290000003}" {
+           Prefab "{AE6ADE0290000003}"
+           {
+            TextWidgetClass "{AE6ADE0290000004}" { Prefab "{AE6ADE0290000004}" Text "Outlines" }
+            ButtonWidgetClass "{AE6ADE0290000005}" {
+             Prefab "{AE6ADE0290000005}"
+             components { SCR_InputButtonComponent "{5D346C3DD81D95CD}" { m_sActionName "GC_ToggleSpectatorOutlines" } }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+      ButtonWidgetClass : "{AE6ADE0290000000}UI/layouts/Spectator/Lobby_Spectator_Option.layout" {
        Name "SpectatorKilledFromOptionButton"
        components { GC_SpectatorOptionButtonComponent "{AE6ADE0290000001}" { m_sDescription "Show where the fatal hit came from." } }
        {
@@ -147,4 +168,5 @@ SizeLayoutWidgetClass {
     }
    }
   }
+ }
 }
