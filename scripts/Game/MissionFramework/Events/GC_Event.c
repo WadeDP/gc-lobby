@@ -88,12 +88,10 @@ class GC_Event : GC_EventDefinition
 			GC_RuleAction action = definition.BuildAction();
 			if (!action)
 				return null;
-			if (definition.m_bScheduleAction)
-			{
-				if (!(definition.m_fActionDelay >= 0 && definition.m_fActionDelay <= 86400))
-					return null;
+			if (!(definition.m_fActionDelay >= 0 && definition.m_fActionDelay <= 86400))
+				return null;
+			if (definition.m_fActionDelay > 0 || definition.m_bScheduleAction || action.m_bScheduleFromStaging)
 				action.m_fActionDelay = definition.m_fActionDelay;
-			}
 			if (!action.IsValid())
 				return null;
 			rule.m_aThen.Insert(action);

@@ -10,7 +10,7 @@ For existing Workshop content use [mod selection](mods.md). Before changing a sh
 4. **Ownership and scope.** Identify the correct repository, why a shared change is justified, users beyond this mission or the severity of a narrow defect, the smallest compatible fix, defaults and rollback. Account for multiplayer ownership, JIP, performance, old missions, unrelated modes and optional dependencies. Coordinate architectural or ownership changes with the project before implementation.
 5. **Proof.** Add a focused regression check, compare before and after, test the mission and an unaffected control, and disclose outstanding risks. Keep fixtures out of production addons. Attach the case and evidence to the dependency PR. If evidence is weak, defer the shared change and proceed with viable mission work.
 
-For example, a delayed action firing immediately warrants checking `m_bScheduleAction` first. An objective needing persistent interaction credit can use a mission flag. Neither alone justifies changing Lobby. For normal shared Units contributions, explain why the variant belongs in the library, what existing options lack, and verify other consumers.
+For example, a delayed action firing immediately warrants checking the authored delay and active phase first. An objective needing persistent interaction credit can use a mission flag. Neither alone justifies changing Lobby. For normal shared Units contributions, explain why the variant belongs in the library, what existing options lack, and verify other consumers.
 
 ## Route and submit
 

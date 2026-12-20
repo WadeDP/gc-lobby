@@ -5,7 +5,7 @@ class GC_SpawnAction : GC_ActionBase
 	[Attribute("", UIWidgets.Object, "Choose the prefab, group or vehicle configuration. Spawns once each time this action runs. Use the event's conditions, repeatability and Delay to control when it happens.")]
 	ref GC_PrefabSpawn m_Spawn;
 
-	[Attribute("0", UIWidgets.CheckBox, "With Schedule Action enabled, queue this spawn during pregame, slotting or briefing. Once queued it stays due until this world ends.")]
+	[Attribute("0", UIWidgets.CheckBox, "Queue this spawn during pregame, slotting or briefing. Once queued it stays due until this world ends.")]
 	bool m_bScheduleFromStaging;
 
 	//------------------------------------------------------------------------------------------------
@@ -243,25 +243,13 @@ class GC_CrewedVehicleSpawn : GC_PrefabSpawn
 	//------------------------------------------------------------------------------------------------
 	override protected bool Configure(IEntity entity, GC_SpawnAttempt attempt)
 	{
-		SCR_BaseCompartmentManagerComponent manager = SCR_BaseCompartmentManagerComponent.Cast(entity.FindComponent(SCR_BaseCompartmentManagerComponent));
-		if (!manager)
+		GC_LobbyManager manager = GC_LobbyManager.GetManager();
+		if (!manager || !manager.GC_HasFrameworkSource(attempt.m_RuleSource))
 			return false;
-		array<BaseCompartmentSlot> slots = {};
-		manager.GetCompartments(slots);
-		if (slots.IsEmpty() || slots.Count() > 128)
-			return false;
-		attempt.m_bReserveNextCrewSeat = m_bReserveNextCrewSeat;
-		if (!m_aCrewGroups || m_aCrewGroups.IsEmpty())
-		{
-			GC_SpawnCrewGroup defaults = new GC_SpawnCrewGroup();
-			return defaults.Fill(slots, attempt) && attempt.HasCrew();
-		}
-		foreach (GC_SpawnCrewGroup crew : m_aCrewGroups)
-		{
-			if (!crew.Fill(slots, attempt))
-				return false;
-		}
-		return attempt.HasCrew();
+		GC_CrewJob job = new GC_CrewJob();
+		job.m_RuleSource = attempt.m_RuleSource;
+		job.m_bReserveNextCrewSeat = m_bReserveNextCrewSeat;
+		return job.Start(manager, entity, m_aCrewGroups);
 	}
 }
 
@@ -300,17 +288,15 @@ class GC_SpawnCrewStation
 	}
 
 	//------------------------------------------------------------------------------------------------
-	bool FillStation(array<BaseCompartmentSlot> slots, GC_SpawnAttempt attempt, inout AIGroup group,
+	bool FillStation(array<BaseCompartmentSlot> slots, GC_CrewJob attempt, inout AIGroup group,
 		bool seated, bool idleGunners, bool shareIdleGroup, inout AIGroup idleGroup, AIGroup existingGroup)
 	{
-		int characterIndex;
 		bool custom = m_aCharacters && !m_aCharacters.IsEmpty();
 		bool reserveNext = attempt.m_bPlacedCrew || attempt.m_bReserveNextCrewSeat;
-		array<BaseCompartmentSlot> available = {};
-		available.Copy(slots);
-		foreach (BaseCompartmentSlot slot : available)
+		for (int index; index < slots.Count(); index++)
 		{
-			if (custom && characterIndex >= m_aCharacters.Count() && !reserveNext)
+			BaseCompartmentSlot slot = slots[index];
+			if (custom && attempt.m_iCharacter >= m_aCharacters.Count() && !reserveNext)
 				break;
 			if (!slot || slot.IsOccupied() || !slot.IsCompartmentAccessible())
 				continue;
@@ -319,20 +305,21 @@ class GC_SpawnCrewStation
 				|| (type == ECompartmentType.CARGO && m_bPassengers)))
 				continue;
 			// Reserve the next eligible seat before moving to the following station.
-			if (custom && characterIndex >= m_aCharacters.Count())
+			if (custom && attempt.m_iCharacter >= m_aCharacters.Count())
 			{
-				slots.RemoveItemOrdered(slot);
+				slots.RemoveOrdered(index);
 				break;
 			}
 			ResourceName character;
 			if (custom)
-				character = m_aCharacters[characterIndex++];
+				character = m_aCharacters[attempt.m_iCharacter++];
 			else
 				character = slot.GetDefaultOccupantPrefab();
 			if (!custom && character.IsEmpty())
 				continue;
-			slots.RemoveItemOrdered(slot);
-			if (character.IsEmpty() || (attempt.m_bPlacedCrew && custom && m_aCharacters[0].IsEmpty()))
+			slots.RemoveOrdered(index);
+			index--;
+			if (character.IsEmpty() || (attempt.m_bPlacedCrew && !attempt.m_bSimple && custom && m_aCharacters[0].IsEmpty()))
 				continue;
 			bool idle = idleGunners && type == ECompartmentType.TURRET;
 			AIGroup seatGroup;
@@ -347,8 +334,9 @@ class GC_SpawnCrewStation
 			AIGroup previousGroup = seatGroup;
 			IEntity occupant = slot.SpawnCharacterInCompartment(character, seatGroup);
 			attempt.Track(occupant, seatGroup, previousGroup);
+			attempt.m_bYield = true;
 			if (!occupant || !seatGroup)
-				return false;
+				return attempt.m_bSimple;
 			if (!idle && existingGroup && seatGroup != existingGroup)
 				return false;
 			if (!idle)
@@ -361,6 +349,7 @@ class GC_SpawnCrewStation
 				if (combat)
 					combat.GC_KeepSpawnedGunnerSeated();
 			}
+			return true;
 		}
 		return true;
 	}
@@ -420,10 +409,10 @@ class GC_SpawnCrewGroup : GC_SpawnCrewStation
 		return true;
 	}
 
-	bool Fill(array<BaseCompartmentSlot> slots, GC_SpawnAttempt attempt)
+	bool Fill(array<BaseCompartmentSlot> slots, GC_CrewJob attempt)
 	{
-		AIGroup group;
-		AIGroup idleGroup;
+		AIGroup group = attempt.m_Group;
+		AIGroup idleGroup = attempt.m_IdleGroup;
 		SCR_AIGroup existingGroup;
 		IEntity shadowingAnchor;
 		if (!m_sGroupName.IsEmpty())
@@ -444,16 +433,25 @@ class GC_SpawnCrewGroup : GC_SpawnCrewStation
 			}
 		}
 		bool idle = m_bShareIdleGunnerGroup || (m_bSeparateOrderedGunners && m_aWaypoints && !m_aWaypoints.IsEmpty());
+		int stations = 1;
 		if (m_aStations && !m_aStations.IsEmpty())
+			stations = m_aStations.Count();
+		while (attempt.m_iStation < stations)
 		{
-			foreach (GC_SpawnCrewStation station : m_aStations)
+			GC_SpawnCrewStation station = this;
+			if (m_aStations && !m_aStations.IsEmpty())
+				station = m_aStations[attempt.m_iStation];
+			if (!station.FillStation(slots, attempt, group, m_bKeepGunnersSeated, idle, m_bShareIdleGunnerGroup, idleGroup, existingGroup))
+				return false;
+			if (attempt.m_bYield)
 			{
-				if (!station.FillStation(slots, attempt, group, m_bKeepGunnersSeated, idle, m_bShareIdleGunnerGroup, idleGroup, existingGroup))
-					return false;
+				attempt.m_Group = group;
+				attempt.m_IdleGroup = idleGroup;
+				return true;
 			}
+			attempt.m_iStation++;
+			attempt.m_iCharacter = 0;
 		}
-		else if (!FillStation(slots, attempt, group, m_bKeepGunnersSeated, idle, m_bShareIdleGunnerGroup, idleGroup, existingGroup))
-			return false;
 		if (group && !m_sGroupName.IsEmpty())
 		{
 			SCR_AIGroup namedGroup = SCR_AIGroup.Cast(group);
@@ -471,7 +469,9 @@ class GC_SpawnCrewGroup : GC_SpawnCrewStation
 			attempt.QueueInitialOrders(group, m_aWaypoints, m_fWaypointDelay, m_bUseAvailableInitialWaypoints);
 			return true;
 		}
-		return !group || attempt.AssignOrders(group, m_aWaypoints, m_fWaypointDelay);
+		if (group)
+			attempt.QueueInitialOrders(group, m_aWaypoints, m_fWaypointDelay, false, false);
+		return true;
 	}
 }
 
@@ -481,6 +481,7 @@ class GC_InitialCrewOrders
 	ref array<string> m_aWaypoints;
 	float m_fDelay;
 	bool m_bSkipUnavailable;
+	bool m_bInitialOnly;
 }
 
 //! Local attempt bookkeeping only; native groups own members after success.
@@ -524,12 +525,13 @@ class GC_SpawnAttempt
 		return true;
 	}
 
-	void QueueInitialOrders(AIGroup group, array<string> waypoints, float delay, bool skipUnavailable = false)
+	void QueueInitialOrders(AIGroup group, array<string> waypoints, float delay, bool skipUnavailable = false, bool initialOnly = true)
 	{
 		if (!waypoints || waypoints.IsEmpty())
 			return;
 		GC_InitialCrewOrders orders = new GC_InitialCrewOrders();
 		orders.m_Group = group;
+		orders.m_bInitialOnly = initialOnly;
 		orders.m_aWaypoints = waypoints;
 		orders.m_fDelay = delay;
 		orders.m_bSkipUnavailable = skipUnavailable;
@@ -541,18 +543,25 @@ class GC_SpawnAttempt
 		return m_aInitialOrders;
 	}
 
-	void Commit()
+	bool Commit()
 	{
 		if (m_aInitialOrders.IsEmpty())
-			return;
+			return true;
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
 		if (!manager || !manager.GC_HasFrameworkSource(m_RuleSource))
-			return;
+			return false;
 		foreach (GC_InitialCrewOrders orders : m_aInitialOrders)
 		{
+			if (!orders.m_bInitialOnly)
+			{
+				if (!AssignOrders(orders.m_Group, orders.m_aWaypoints, orders.m_fDelay))
+					return false;
+				continue;
+			}
 			GetGame().GetCallqueue().CallLater(ApplyDelayedOrders, Math.Round(orders.m_fDelay * 1000), false,
 				manager, m_RuleSource, orders.m_Group, orders.m_aWaypoints, true, orders.m_bSkipUnavailable);
 		}
+		return true;
 	}
 
 	protected static void ApplyDelayedOrders(GC_LobbyManager manager, GC_MissionRuleEngine source, AIGroup group,

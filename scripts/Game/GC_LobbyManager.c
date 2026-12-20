@@ -315,6 +315,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			casualties = m_MissionCasualties.GetSnapshot();
 		m_MissionRuleEngine.Start(runtimeRules, m_aMissionFlags, GetLobbyPhase(), eventNames, casualties, GetGame().GetWorld(), this,
 			m_aAreaFlagObservers, m_aDerivedMissionFlags);
+		GC_LobbyManager.Cast(this).GC_PrepareCrews(runtimeRules);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -5600,6 +5601,7 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 			return;
 
 		m_bShutdown = true;
+		GC_LobbyManager.Cast(this).GC_StopCrew();
 		GetGame().GetCallqueue().Remove(RecordStatusFPS);
 		if (Replication.IsServer())
 			SCR_VoNComponent.GetOnVoNUsed().Remove(ObserveLobbyVoiceTransmission);
