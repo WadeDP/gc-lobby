@@ -1,6 +1,9 @@
 //! Reuse the player's bindings. The native pilot keeps exclusive control whenever seated.
 modded class GC_LobbyPlayerController
 {
+	[RplProp(condition: RplCondition.OwnerOnly)]
+	protected RplId m_GC_DriveVehicle = RplId.Invalid();
+	protected float m_fGC_DriveBusyUntil;
 	protected float m_fGC_DriveNextSend;
 	protected vector m_vGC_LastDriveAxes;
 	protected float m_fGC_LastClutch;
@@ -8,6 +11,53 @@ modded class GC_LobbyPlayerController
 	protected int m_iGC_LastShift;
 	protected bool m_bGC_DriveTurbo;
 	protected bool m_bGC_SentDrive;
+
+	//------------------------------------------------------------------------------------------------
+	bool GC_HasSeatDrive()
+	{
+		return m_GC_DriveVehicle.IsValid();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void GC_SetDriveVehicle(RplId vehicleId)
+	{
+		if (!Replication.IsServer() || m_GC_DriveVehicle == vehicleId)
+			return;
+		m_GC_DriveVehicle = vehicleId;
+		Replication.BumpMe();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool GC_SeatDriveBusy()
+	{
+		return !GC_HasSeatDrive() && GetGame().GetWorld().GetWorldTime() < m_fGC_DriveBusyUntil;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
+	protected void GC_RpcDoDriveBusy(RplId vehicleId)
+	{
+		CarControllerComponent car = GC_GetSeatCar();
+		if (car && Replication.FindItemId(car.GetOwner()) == vehicleId)
+			m_fGC_DriveBusyUntil = GetGame().GetWorld().GetWorldTime() + 2000;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
+	protected void GC_RpcAskDriveControl(RplId vehicleId, bool take)
+	{
+		if (!Replication.IsServer() || !vehicleId.IsValid())
+			return;
+		CarControllerComponent car = GC_GetSeatCar();
+		if (!car || Replication.FindItemId(car.GetOwner()) != vehicleId)
+			return;
+		if (GC_LobbyGameMode.GetGameMode().GC_RequestDriveControl(this, car, take))
+			return;
+		if (GetGame().GetPlayerController() == this)
+			GC_RpcDoDriveBusy(vehicleId);
+		else
+			Rpc(GC_RpcDoDriveBusy, vehicleId);
+	}
 
 	//------------------------------------------------------------------------------------------------
 	CarControllerComponent GC_GetSeatCar()
@@ -59,7 +109,23 @@ modded class GC_LobbyPlayerController
 
 		CarControllerComponent car = GC_GetSeatCar();
 		ActionManager input = GetActionManager();
-		if (!car || !input || GetGame().GetMenuManager().GetTopMenu())
+		bool driving;
+		if (car && input && !GetGame().GetMenuManager().GetTopMenu())
+		{
+			GetGame().GetInputManager().ActivateContext("GC_SeatDriveContext");
+			RplId id = Replication.FindItemId(car.GetOwner());
+			driving = id.IsValid() && id == m_GC_DriveVehicle;
+			if (id.IsValid() && input.GetActionTriggered("GC_ToggleSeatDrive"))
+			{
+				if (Replication.IsServer())
+					GC_RpcAskDriveControl(id, !driving);
+				else
+					Rpc(GC_RpcAskDriveControl, id, !driving);
+				driving = false;
+			}
+		}
+
+		if (!driving)
 		{
 			m_bGC_SentDrive = false;
 			m_iGC_LastDriveButtons = 0;
@@ -154,7 +220,7 @@ modded class GC_LobbyPlayerController
 	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
 	protected void GC_RpcAskSeatDrive(RplId vehicleId, vector axes, int buttons, int change, int assist, float clutch)
 	{
-		if (!Replication.IsServer() || vehicleId == RplId.Invalid() || !(clutch >= 0 && clutch <= 1))
+		if (!Replication.IsServer() || !vehicleId.IsValid() || vehicleId != m_GC_DriveVehicle || !(clutch >= 0 && clutch <= 1))
 			return;
 		if (!(axes[0] >= 0 && axes[0] <= 1 && axes[1] >= 0 && axes[1] <= 1 && axes[2] >= -1 && axes[2] <= 1))
 			return;
@@ -166,5 +232,35 @@ modded class GC_LobbyPlayerController
 			return;
 
 		GC_LobbyGameMode.GetGameMode().GC_ReceiveDrive(this, car, axes, buttons, change, assist, clutch);
+	}
+}
+
+[BaseContainerProps()]
+class GC_TakeDrivingControlsAvailable : SCR_AvailableActionCondition
+{
+	override bool IsAvailable(notnull SCR_AvailableActionsConditionData data)
+	{
+		GC_LobbyPlayerController player = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		return player && !player.GC_HasSeatDrive() && !player.GC_SeatDriveBusy() && player.GC_GetSeatCar();
+	}
+}
+
+[BaseContainerProps()]
+class GC_ReleaseDrivingControlsAvailable : SCR_AvailableActionCondition
+{
+	override bool IsAvailable(notnull SCR_AvailableActionsConditionData data)
+	{
+		GC_LobbyPlayerController player = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		return player && player.GC_HasSeatDrive() && player.GC_GetSeatCar();
+	}
+}
+
+[BaseContainerProps()]
+class GC_DrivingControlsBusy : SCR_AvailableActionCondition
+{
+	override bool IsAvailable(notnull SCR_AvailableActionsConditionData data)
+	{
+		GC_LobbyPlayerController player = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		return player && player.GC_SeatDriveBusy() && player.GC_GetSeatCar();
 	}
 }
