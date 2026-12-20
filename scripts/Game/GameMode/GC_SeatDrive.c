@@ -22,6 +22,9 @@ class GC_SeatDrive
 	protected int m_iPendingGear = -1;
 	protected bool m_bRecoupling;
 	protected float m_fDirectionHeld;
+	protected float m_fBrakeHoldUntil;
+	protected float m_fHandbrakeTime;
+	protected float m_fHandbrakeTravel;
 	protected float m_fStartAt;
 	protected float m_fSteer;
 	protected float m_fClutch;
@@ -54,6 +57,9 @@ class GC_SeatDrive
 			controller.Get("ClutchCoupleTime", m_fCoupleSeconds);
 			controller.Get("ClutchUncoupleTime", m_fUncoupleSeconds);
 			controller.Get("Latency", m_fShiftSeconds);
+			controller.Get("HandbrakeTime", m_fHandbrakeTime);
+			if (sim.IsHandbrakeOn())
+				m_fHandbrakeTravel = m_fHandbrakeTime;
 			controller.Get("MaxSteeringSpeed", m_fSteerDegrees);
 			controller.Get("UpShiftRpm", m_fUpRpm);
 			controller.Get("DownShiftRpm", m_fDownRpm);
@@ -256,17 +262,18 @@ class GC_SeatDrive
 			}
 		}
 
-		if (m_iAssist != EVehicleDrivingAssistanceMode.NONE && gas > 0)
-		{
-			if (m_Car.GetPersistentHandBrake())
-				m_Car.SetPersistentHandBrake(false);
-			if (sim.GetGear() == 1 && m_iAssist != EVehicleDrivingAssistanceMode.FULL)
-				Shift(sim, 2, now);
-		}
+		if (m_iAssist == EVehicleDrivingAssistanceMode.PARTIAL && gas > 0 && sim.GetGear() == 1)
+			Shift(sim, 2, now);
 
+		// Wait for drive torque before releasing the parking brake in assisted modes.
+		if (m_iAssist != EVehicleDrivingAssistanceMode.NONE && m_Car.GetPersistentHandBrake()
+			&& sim.EngineIsOn() && gear != 1 && sim.GetThrottle() > 0.03125 && sim.GetClutch() > 0.0625)
+			m_Car.SetPersistentHandBrake(false);
 		bool hand = m_Car.GetPersistentHandBrake() || (m_iButtons & BRAKE);
-		if (!sim.EngineIsOn() || brake > 0)
+		if (!sim.EngineIsOn())
 			gas = 0;
+		else if (m_iAssist != EVehicleDrivingAssistanceMode.NONE && brake <= 0.03125 && ShouldHoldBrake(sim, gear, gas, speed * 3.6, hand, now))
+			brake = 1;
 		if (m_iPendingGear < 0 && sim.GetGear() >= 2 && now >= m_fShiftReady && (m_Car.HasAutomaticGearbox() || m_iAssist != EVehicleDrivingAssistanceMode.NONE))
 			AutoShift(sim, gas, speed, now);
 
@@ -278,10 +285,17 @@ class GC_SeatDrive
 		if (m_iPendingGear < 0 && gear == sim.GetGear() && gear != 1)
 		{
 			float idle = Math.Max(1, sim.EngineGetRPMIdle());
-			if (Math.AbsFloat(sim.EngineGetRPMFeedback()) >= idle && sim.EngineGetRPM() >= idle)
+			float shaft = Math.AbsFloat(sim.EngineGetRPMFeedback());
+			// Near idle, full coupling can make the simulation disengage repeatedly.
+			// Blend through the slip region as the wheels catch up to the engine.
+			if (gas > 0)
+			{
+				float launch = (sim.EngineGetRPM() / idle - 1) * 1.6;
+				float rolling = (shaft / idle - 1) * 4;
+				clutch = Math.Clamp(Math.Max(launch, rolling), 0.35, 1);
+			}
+			else if (shaft >= idle && sim.EngineGetRPM() >= idle)
 				clutch = 1;
-			else if (gas > 0)
-				clutch = Math.Clamp((sim.EngineGetRPM() / idle - 1) * 1.6, 0.35, 1);
 		}
 		m_fClutch += Math.Clamp(clutch - m_fClutch, -dt / Math.Max(0.001, m_fUncoupleSeconds), dt / Math.Max(0.001, m_fCoupleSeconds));
 		if (m_fClutch >= 1 || clutch == 0)
@@ -293,8 +307,42 @@ class GC_SeatDrive
 
 		sim.SetSteering(m_fSteer);
 		sim.SetThrottle(gas);
-		sim.SetBreak(brake, hand);
+		// The script API accepts a boolean. Keep braking through the lever's
+		// return travel, including when assistance releases the parking brake.
+		if (hand)
+			m_fHandbrakeTravel = Math.Min(m_fHandbrakeTime, m_fHandbrakeTravel + dt);
+		else
+			m_fHandbrakeTravel = Math.Max(0, m_fHandbrakeTravel - dt);
+		sim.SetBreak(brake, hand || m_fHandbrakeTravel > 0);
 		sim.SetClutch(m_fClutch * (1 - m_fPedal));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! The service brake stays applied briefly while the clutch takes up drive.
+	protected bool ShouldHoldBrake(VehicleWheeledSimulation sim, int gear, float gas, float kmh, bool hand, float now)
+	{
+		if (now < m_fBrakeHoldUntil)
+			return true;
+
+		bool rollback = (gear > 1 && kmh < -0.5) || (gear == 0 && kmh > 0.5);
+		bool pulling = gear != 1 && gas > 0.03125 && sim.GetClutch() > 0.0625;
+		if (pulling)
+		{
+			if (!rollback)
+				return false;
+		}
+		else
+		{
+			if (m_iAssist != EVehicleDrivingAssistanceMode.FULL || Math.AbsFloat(kmh) >= 1)
+				return false;
+			// The chassis can rock on its suspension with the drivetrain stationary.
+			bool stopped = Math.AbsFloat(kmh) < 0.03125 || (gear != 1 && Math.AbsFloat(sim.EngineGetRPMFeedback()) < 1);
+			if (!rollback && (hand || !stopped))
+				return false;
+		}
+
+		m_fBrakeHoldUntil = now + 125;
+		return true;
 	}
 
 	//------------------------------------------------------------------------------------------------
