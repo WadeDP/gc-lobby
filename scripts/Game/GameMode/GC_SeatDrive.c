@@ -6,12 +6,16 @@ class GC_SeatDrive
 	static const int BRAKE = 4;
 	static const int PARK = 8;
 	static const int TURBO = 16;
+	static const int HOVER = 32;
 	//! -1 and +1 are relative shifts. Larger commands address a native gear index directly.
 	static const int DIRECT = 2;
 
 	GC_LobbyPlayerController m_Player;
+	VehicleControllerComponent m_Controller;
 	CarControllerComponent m_Car;
+	HelicopterControllerComponent m_Helicopter;
 	BaseCompartmentSlot m_Seat;
+	// Ground axes are throttle, brake and steering. Flight axes are pitch, roll and yaw.
 	protected vector m_vAxes;
 	protected int m_iButtons;
 	protected int m_iAssist;
@@ -19,7 +23,7 @@ class GC_SeatDrive
 	protected float m_fShiftReady;
 	protected int m_iTargetGear = 1;
 	protected float m_fDirectionHeld;
-	protected float m_fPedal;
+	protected float m_fClutchOrCollective;
 	protected bool m_bStarting;
 	protected float m_fShiftSeconds = 0.35;
 	protected float m_fUpRpm;
@@ -61,7 +65,7 @@ class GC_SeatDrive
 		if (affiliation && faction)
 			affiliation.SetAffiliatedFactionByKey(faction.GetFactionKey());
 
-		PilotCompartmentSlot pilot = m_Car.GetPilotCompartmentSlot();
+		PilotCompartmentSlot pilot = m_Controller.GetPilotCompartmentSlot();
 		CompartmentAccessComponent access = m_Driver.GetCompartmentAccessComponent();
 		if (!pilot || pilot.IsOccupied() || pilot.IsReserved() || !access || !Replication.FindItemId(m_Driver).IsValid())
 			return false;
@@ -124,25 +128,34 @@ class GC_SeatDrive
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void Receive(vector axes, int buttons, int change, int assist, float pedal, float now)
+	void Receive(vector axes, int buttons, int change, int assist, float clutchOrCollective, float now)
 	{
-		m_fPedal = pedal;
+		m_fClutchOrCollective = clutchOrCollective;
 		m_fExpiry = now + 250;
 		m_vAxes = axes;
 		m_iAssist = assist;
 		int pressed = buttons & ~m_iButtons;
 		m_iButtons = buttons;
-		VehicleWheeledSimulation sim = m_Car.GetSimulation();
-		m_Car.GetOwner().GetPhysics().SetActive(ActiveState.ACTIVE);
-
-		if (pressed & PARK)
-			m_Car.SetPersistentHandBrake(!m_Car.GetPersistentHandBrake());
-
+		m_Controller.GetOwner().GetPhysics().SetActive(ActiveState.ACTIVE);
 		if (pressed & STOP)
 		{
 			FinishStarter();
-			m_Car.StopEngine(false);
+			m_Controller.StopEngine(false);
 		}
+
+		if (m_Helicopter)
+		{
+			if (pressed & PARK)
+				m_Helicopter.SetPersistentWheelBrake(!m_Helicopter.GetPersistentWheelBrake());
+			if (pressed & HOVER)
+				m_Helicopter.SetAutohoverEnabled(!m_Helicopter.GetAutohoverEnabled());
+			return;
+		}
+
+		VehicleWheeledSimulation sim = m_Car.GetSimulation();
+
+		if (pressed & PARK)
+			m_Car.SetPersistentHandBrake(!m_Car.GetPersistentHandBrake());
 
 		if (change && (now >= m_fShiftReady || change >= DIRECT))
 		{
@@ -168,31 +181,30 @@ class GC_SeatDrive
 	//------------------------------------------------------------------------------------------------
 	bool Update(float now, float dt)
 	{
-		if (!DriverAlive() || !m_Car || !m_Player || !m_Seat || m_Seat.GetOccupant() != m_Player.GetControlledEntity())
+		if (!DriverAlive() || !m_Controller || !m_Player || !m_Seat || m_Seat.GetOccupant() != m_Player.GetControlledEntity())
 			return false;
 
 		// Teleport boarding completes on a later frame. No driving inputs until then.
-		PilotCompartmentSlot pilot = m_Car.GetPilotCompartmentSlot();
+		PilotCompartmentSlot pilot = m_Controller.GetPilotCompartmentSlot();
 		if (pilot && !pilot.IsOccupied() && now < m_fBoardUntil)
 			return true;
 		m_fBoardUntil = 0;
-		if (m_Player.GC_GetSeatCar() != m_Car || GetGame().GetPlayerManager().GetPlayerIdFromControlledEntity(m_Driver) > 0)
+		if (m_Player.GC_GetSeatController() != m_Controller || GetGame().GetPlayerManager().GetPlayerIdFromControlledEntity(m_Driver) > 0)
 			return false;
 
 		if (m_fExpiry == 0)
 			return true;
 
-		VehicleWheeledSimulation sim = m_Car.GetSimulation();
-
 		if (now >= m_fExpiry)
 		{
 			m_vAxes = vector.Zero;
 			m_iButtons = 0;
-			m_fPedal = 0;
+			m_fClutchOrCollective = 0;
 		}
 
-		UpdateStarter(sim);
-		UpdateGear(sim, now, dt);
+		UpdateStarter();
+		if (m_Car)
+			UpdateGear(m_Car.GetSimulation(), now, dt);
 		return true;
 	}
 
@@ -202,20 +214,20 @@ class GC_SeatDrive
 		if (!m_bStarting)
 			return;
 		m_bStarting = false;
-		if (m_Car.GetPilotCompartmentSlot() && m_Car.GetPilotCompartmentSlot().GetOccupant() == m_Driver)
-			m_Car.CancelStart();
+		if (m_Controller.GetPilotCompartmentSlot() && m_Controller.GetPilotCompartmentSlot().GetOccupant() == m_Driver)
+			m_Controller.CancelStart();
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void UpdateStarter(VehicleWheeledSimulation sim)
+	protected void UpdateStarter()
 	{
 		bool request = (m_iButtons & START) != 0;
-		if (m_iAssist != EVehicleDrivingAssistanceMode.NONE && m_vAxes[0] > 0.03125)
+		if (m_Car && m_iAssist != EVehicleDrivingAssistanceMode.NONE && m_vAxes[0] > 0.03125)
 			request = true;
-		if (m_iAssist == EVehicleDrivingAssistanceMode.FULL && m_vAxes[1] > 0.03125 && Math.AbsFloat(sim.GetVelocityLocal()[2]) * 3.6 <= 1.5)
+		if (m_Car && m_iAssist == EVehicleDrivingAssistanceMode.FULL && m_vAxes[1] > 0.03125 && Math.AbsFloat(m_Car.GetSimulation().GetVelocityLocal()[2]) * 3.6 <= 1.5)
 			request = true;
 
-		if (!request || (m_iButtons & STOP) || sim.EngineIsOn())
+		if (!request || (m_iButtons & STOP) || m_Controller.IsEngineOn())
 		{
 			FinishStarter();
 			return;
@@ -223,7 +235,7 @@ class GC_SeatDrive
 
 		if (!m_bStarting)
 		{
-			m_Car.TryStartEngine();
+			m_Controller.TryStartEngine();
 			m_bStarting = true;
 		}
 	}
@@ -268,11 +280,25 @@ class GC_SeatDrive
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Only the assigned driver's own control pass reaches the native gearbox.
+	//! Feed the assigned pilot's own control pass so the native controller simulates the vehicle.
 	void PreparePilot(IEntity owner, ActionManager input)
 	{
-		if (owner != m_Driver || !m_Player || !DriverAlive() || !m_Car || m_Player.GC_GetSeatCar() != m_Car)
+		if (owner != m_Driver || !m_Player || !DriverAlive() || !m_Controller || m_Player.GC_GetSeatController() != m_Controller)
 			return;
+
+		if (m_Helicopter)
+		{
+			input.SetActionValue("HelicopterCyclicForward", Math.Max(0, m_vAxes[0]));
+			input.SetActionValue("HelicopterCyclicBack", Math.Max(0, -m_vAxes[0]));
+			input.SetActionValue("HelicopterCyclicLeft", Math.Max(0, m_vAxes[1]));
+			input.SetActionValue("HelicopterCyclicRight", Math.Max(0, -m_vAxes[1]));
+			input.SetActionValue("HelicopterAntiTorqueLeft", Math.Max(0, m_vAxes[2]));
+			input.SetActionValue("HelicopterAntiTorqueRight", Math.Max(0, -m_vAxes[2]));
+			input.SetActionValue("HelicopterCollectiveIncrease", Math.Max(0, m_fClutchOrCollective));
+			input.SetActionValue("HelicopterCollectiveDecrease", Math.Max(0, -m_fClutchOrCollective));
+			input.SetActionValue("HelicopterWheelBrake", (m_iButtons & BRAKE) != 0);
+			return;
+		}
 
 		float gas = m_vAxes[0];
 		float brake = m_vAxes[1];
@@ -285,7 +311,7 @@ class GC_SeatDrive
 		input.SetActionValue("CarThrust", gas);
 		input.SetActionValue("CarBrake", brake);
 		input.SetActionValue("CarSteering", m_vAxes[2]);
-		input.SetActionValue("CarClutch", m_fPedal);
+		input.SetActionValue("CarClutch", m_fClutchOrCollective);
 		input.SetActionValue("CarHandBrake", (m_iButtons & BRAKE) != 0);
 		input.SetActionValue("CarTurbo", (m_iButtons & TURBO) != 0);
 		input.SetActionValue("CarShift", 0);
@@ -309,7 +335,7 @@ class GC_SeatDrive
 			up = Math.Max(up, m_fUpRpm * m_aForward[gear - 2] / m_aForward[gear - 1]);
 		if (m_iButtons & TURBO)
 			up = sim.EngineGetRPMRedline();
-		if (gas > 0 && sim.GetClutch() > 0.95 && m_fPedal == 0 && speed > 1 && rpm >= up && gear + 1 < sim.GearboxGearsCount())
+		if (gas > 0 && sim.GetClutch() > 0.95 && m_fClutchOrCollective == 0 && speed > 1 && rpm >= up && gear + 1 < sim.GearboxGearsCount())
 			Shift(gear + 1, now);
 		else if (gear > 2 && rpm < Math.Max(m_fDownRpm, sim.EngineGetRPMIdle()))
 		{
@@ -357,11 +383,11 @@ class GC_SeatDrive
 	//------------------------------------------------------------------------------------------------
 	protected void ResetInputs()
 	{
-		if (m_Car)
+		if (m_Controller)
 			FinishStarter();
 		if (!m_Car)
 			return;
-		PilotCompartmentSlot pilot = m_Car.GetPilotCompartmentSlot();
+		PilotCompartmentSlot pilot = m_Controller.GetPilotCompartmentSlot();
 		if (!pilot || (pilot.IsOccupied() && pilot.GetOccupant() != m_Driver))
 			return;
 
@@ -378,7 +404,7 @@ modded class GC_LobbyGameMode
 {
 	protected ref array<ref GC_SeatDrive> m_aGC_SeatDrives = {};
 	// Weak references bind the spent life to this vehicle instance, even after body removal.
-	protected ref array<CarControllerComponent> m_aGC_LostDrivers = {};
+	protected ref array<VehicleControllerComponent> m_aGC_LostDrivers = {};
 
 	//------------------------------------------------------------------------------------------------
 	protected void GC_EndSeatDrive(int index)
@@ -388,19 +414,19 @@ modded class GC_LobbyGameMode
 		drive.Release();
 		if (drive.DriverAlive())
 			drive.RemoveDriver();
-		else if (drive.m_Car)
-			m_aGC_LostDrivers.Insert(drive.m_Car);
+		else if (drive.m_Controller)
+			m_aGC_LostDrivers.Insert(drive.m_Controller);
 	}
 
 	//------------------------------------------------------------------------------------------------
-	bool GC_RequestDriveControl(GC_LobbyPlayerController player, CarControllerComponent car, bool take)
+	bool GC_RequestDriveControl(GC_LobbyPlayerController player, VehicleControllerComponent controller, bool take)
 	{
-		if (!Replication.IsServer() || GetGameMode() != this || !player || !car || player.GC_GetSeatCar() != car)
+		if (!Replication.IsServer() || GetGameMode() != this || !player || !controller || player.GC_GetSeatController() != controller)
 			return false;
 
 		foreach (int index, GC_SeatDrive current : m_aGC_SeatDrives)
 		{
-			if (current.m_Car != car)
+			if (current.m_Controller != controller)
 				continue;
 			if (current.m_Player != player)
 				return false;
@@ -414,34 +440,37 @@ modded class GC_LobbyGameMode
 			if (!m_aGC_LostDrivers[i])
 				m_aGC_LostDrivers.Remove(i);
 		}
-		if (!take || player.GC_HasSeatDrive() || m_aGC_LostDrivers.Contains(car))
+		if (!take || player.GC_HasSeatDrive() || m_aGC_LostDrivers.Contains(controller))
 			return false;
 
 		ChimeraCharacter body = ChimeraCharacter.Cast(player.GetControlledEntity());
 		GC_SeatDrive drive = new GC_SeatDrive();
 		drive.m_Player = player;
-		drive.m_Car = car;
+		drive.m_Controller = controller;
 		drive.m_Seat = body.GetCompartmentAccessComponent().GetCompartment();
 		if (!drive.SeatDriver(body))
 		{
 			drive.RemoveDriver();
 			return false;
 		}
-		drive.ReadTuning();
+		drive.m_Car = CarControllerComponent.Cast(controller);
+		drive.m_Helicopter = HelicopterControllerComponent.Cast(controller);
+		if (drive.m_Car)
+			drive.ReadTuning();
 		m_aGC_SeatDrives.Insert(drive);
-		player.GC_SetDriveVehicle(Replication.FindItemId(car.GetOwner()), Replication.FindItemId(drive.m_Driver));
+		player.GC_SetDriveVehicle(Replication.FindItemId(controller.GetOwner()), Replication.FindItemId(drive.m_Driver));
 		return true;
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void GC_ReceiveDrive(GC_LobbyPlayerController player, CarControllerComponent car, vector axes, int buttons, int change, int assist, float pedal)
+	void GC_ReceiveDrive(GC_LobbyPlayerController player, VehicleControllerComponent controller, vector axes, int buttons, int change, int assist, float clutchOrCollective)
 	{
 		foreach (GC_SeatDrive current : m_aGC_SeatDrives)
 		{
-			if (current.m_Car == car && current.m_Player == player && current.DriverAlive()
+			if (current.m_Controller == controller && current.m_Player == player && current.DriverAlive()
 				&& current.m_Seat && current.m_Seat.GetOccupant() == player.GetControlledEntity())
 			{
-				current.Receive(axes, buttons, change, assist, pedal, GetWorld().GetWorldTime());
+				current.Receive(axes, buttons, change, assist, clutchOrCollective, GetWorld().GetWorldTime());
 				return;
 			}
 		}

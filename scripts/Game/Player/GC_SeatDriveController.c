@@ -6,7 +6,7 @@ modded class GC_LobbyPlayerController
 	protected float m_fGC_DriveBusyUntil;
 	protected float m_fGC_DriveNextSend;
 	protected vector m_vGC_LastDriveAxes;
-	protected float m_fGC_LastClutch;
+	protected float m_fGC_LastClutchOrCollective;
 	protected int m_iGC_LastDriveButtons;
 	protected int m_iGC_LastShift;
 	protected bool m_bGC_DriveTurbo;
@@ -40,8 +40,8 @@ modded class GC_LobbyPlayerController
 	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
 	protected void GC_RpcDoDriveBusy(RplId vehicleId)
 	{
-		CarControllerComponent car = GC_GetSeatCar();
-		if (car && Replication.FindItemId(car.GetOwner()) == vehicleId)
+		VehicleControllerComponent controller = GC_GetSeatController();
+		if (controller && Replication.FindItemId(controller.GetOwner()) == vehicleId)
 			m_fGC_DriveBusyUntil = GetGame().GetWorld().GetWorldTime() + 2000;
 	}
 
@@ -51,10 +51,10 @@ modded class GC_LobbyPlayerController
 	{
 		if (!Replication.IsServer() || !vehicleId.IsValid())
 			return;
-		CarControllerComponent car = GC_GetSeatCar();
-		if (!car || Replication.FindItemId(car.GetOwner()) != vehicleId)
+		VehicleControllerComponent controller = GC_GetSeatController();
+		if (!controller || Replication.FindItemId(controller.GetOwner()) != vehicleId)
 			return;
-		if (GC_LobbyGameMode.GetGameMode().GC_RequestDriveControl(this, car, take))
+		if (GC_LobbyGameMode.GetGameMode().GC_RequestDriveControl(this, controller, take))
 			return;
 		if (GetGame().GetPlayerController() == this)
 			GC_RpcDoDriveBusy(vehicleId);
@@ -63,7 +63,7 @@ modded class GC_LobbyPlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
-	CarControllerComponent GC_GetSeatCar()
+	VehicleControllerComponent GC_GetSeatController()
 	{
 		GC_LobbyGameMode mode = GC_LobbyGameMode.GetGameMode();
 		if (!mode || mode.GetState() != SCR_EGameModeState.GAME || GetLobbyPlayerState() != GC_ELobbyPlayerState.PLAYING)
@@ -93,11 +93,11 @@ modded class GC_LobbyPlayerController
 			&& !vehicle.FindComponent(GC_StagingVehicleExemptionComponent))
 			return null;
 
-		CarControllerComponent car = CarControllerComponent.Cast(vehicle.GetVehicleController());
-		if (!car || car.ArePilotControlsLocked())
+		VehicleControllerComponent controller = VehicleControllerComponent.Cast(vehicle.GetVehicleController());
+		if (!controller || controller.ArePilotControlsLocked() || (!CarControllerComponent.Cast(controller) && !HelicopterControllerComponent.Cast(controller)))
 			return null;
 
-		PilotCompartmentSlot pilot = car.GetPilotCompartmentSlot();
+		PilotCompartmentSlot pilot = controller.GetPilotCompartmentSlot();
 		if (!pilot)
 			return null;
 		if (GC_HasSeatDrive())
@@ -111,10 +111,10 @@ modded class GC_LobbyPlayerController
 		else if (pilot.IsOccupied() || pilot.IsReserved() || pilot.IsGetInLockedFor(body) || !pilot.IsCompartmentAccessible())
 			return null;
 
-		if (!car.GetSimulation() || !car.GetSimulation().IsValid() || !car.CanMove())
+		if (!controller.GetBaseSimulation() || !controller.GetBaseSimulation().IsValid() || !controller.CanMove())
 			return null;
 
-		return car;
+		return controller;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -124,13 +124,13 @@ modded class GC_LobbyPlayerController
 		if (GetGame().GetPlayerController() != this)
 			return;
 
-		CarControllerComponent car = GC_GetSeatCar();
+		VehicleControllerComponent controller = GC_GetSeatController();
 		ActionManager input = GetActionManager();
 		bool driving;
-		if (car && input && !GetGame().GetMenuManager().GetTopMenu())
+		if (controller && input && !GetGame().GetMenuManager().GetTopMenu())
 		{
 			GetGame().GetInputManager().ActivateContext("GC_SeatDriveContext");
-			RplId id = Replication.FindItemId(car.GetOwner());
+			RplId id = Replication.FindItemId(controller.GetOwner());
 			driving = id.IsValid() && id == m_GC_DriveVehicle;
 			if (id.IsValid() && input.GetActionTriggered("GC_ToggleSeatDrive"))
 			{
@@ -151,8 +151,16 @@ modded class GC_LobbyPlayerController
 			return;
 		}
 
-		GetGame().GetInputManager().ActivateContext("CarContext");
-		GC_ReadSeatDrive(car, input);
+		if (HelicopterControllerComponent.Cast(controller))
+		{
+			GetGame().GetInputManager().ActivateContext("HelicopterContext");
+			GC_ReadFlight(controller, input);
+		}
+		else
+		{
+			GetGame().GetInputManager().ActivateContext("CarContext");
+			GC_ReadSeatDrive(controller, input);
+		}
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -162,8 +170,8 @@ modded class GC_LobbyPlayerController
 	{
 		if (!m_GC_DriveVehicle.IsValid() || GetGame().GetPlayerController() != this)
 			return;
-		CarControllerComponent car = GC_GetSeatCar();
-		if (car && Replication.FindItemId(car.GetOwner()) == m_GC_DriveVehicle)
+		VehicleControllerComponent controller = GC_GetSeatController();
+		if (controller && Replication.FindItemId(controller.GetOwner()) == m_GC_DriveVehicle)
 			GC_FilterTurretInput(input);
 	}
 
@@ -180,7 +188,42 @@ modded class GC_LobbyPlayerController
 		input.SetActionValue("TurretRotateRight", 0);
 	}
 
-	protected void GC_ReadSeatDrive(CarControllerComponent car, ActionManager input)
+	// Mouse motion belongs to the gunner. Leave the pilot's keyboard and stick bindings intact.
+	protected float GC_CyclicInput(ActionManager input, string action)
+	{
+		if (input.GetActionInputType(action) == EActionValueType.ANALOG_RELATIVE)
+			return 0;
+		return input.GetActionValue(action);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_ReadFlight(VehicleControllerComponent controller, ActionManager input)
+	{
+		GC_FilterTurretInput(input);
+		float pitch = GC_CyclicInput(input, "HelicopterCyclicForward") - GC_CyclicInput(input, "HelicopterCyclicBack");
+		float roll = GC_CyclicInput(input, "HelicopterCyclicLeft") - GC_CyclicInput(input, "HelicopterCyclicRight");
+		float yaw = input.GetActionValue("HelicopterAntiTorqueLeft") - input.GetActionValue("HelicopterAntiTorqueRight");
+		float collective = input.GetActionValue("HelicopterCollectiveIncrease") - input.GetActionValue("HelicopterCollectiveDecrease");
+		int buttons;
+		if (input.GetActionTriggered("HelicopterEngineStart"))
+			buttons |= GC_SeatDrive.START;
+		if (input.GetActionTriggered("HelicopterEngineStop"))
+		{
+			input.SetActionValue("TurretReload", 0);
+			buttons |= GC_SeatDrive.STOP;
+		}
+		if (input.GetActionTriggered("HelicopterWheelBrake"))
+			buttons |= GC_SeatDrive.BRAKE;
+		if (input.GetActionTriggered("HelicopterWheelBrakePersistent"))
+			buttons |= GC_SeatDrive.PARK;
+		if (input.GetActionTriggered("HelicopterAutohoverToggle"))
+			buttons |= GC_SeatDrive.HOVER;
+
+		GC_SendSeatDrive(controller, Vector(pitch, roll, yaw), buttons, 0, collective);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_ReadSeatDrive(VehicleControllerComponent controller, ActionManager input)
 	{
 		GC_FilterTurretInput(input);
 		vector axes = Vector(input.GetActionValue("CarThrust"), input.GetActionValue("CarBrake"), input.GetActionValue("CarSteering"));
@@ -191,7 +234,7 @@ modded class GC_LobbyPlayerController
 		if (input.GetActionTriggered("VehicleEngineStop"))
 		{
 			// The stock turret reload and engine stop both use a tap of R.
-			if (car.IsEngineOn())
+			if (controller.IsEngineOn())
 				input.SetActionValue("TurretReload", 0);
 			buttons |= GC_SeatDrive.STOP;
 		}
@@ -210,27 +253,32 @@ modded class GC_LobbyPlayerController
 			change = shift;
 		m_iGC_LastShift = shift;
 
-		float clutch = input.GetActionValue("CarClutch");
-		bool active = axes.LengthSq() > 0.0001 || (buttons & ~GC_SeatDrive.TURBO) != 0 || change != 0 || clutch > 0;
+		GC_SendSeatDrive(controller, axes, buttons, change, input.GetActionValue("CarClutch"));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_SendSeatDrive(VehicleControllerComponent controller, vector axes, int buttons, int change, float clutchOrCollective)
+	{
+		bool active = axes.LengthSq() > 0.0001 || (buttons & ~GC_SeatDrive.TURBO) != 0 || change != 0 || clutchOrCollective != 0;
 		float now = GetGame().GetWorld().GetWorldTime();
 		if (!active && !m_bGC_SentDrive)
 			return;
-		bool held = axes == m_vGC_LastDriveAxes && clutch == m_fGC_LastClutch;
+		bool held = axes == m_vGC_LastDriveAxes && clutchOrCollective == m_fGC_LastClutchOrCollective;
 		if (active && m_bGC_SentDrive && buttons == m_iGC_LastDriveButtons && !change
 			&& (now < m_fGC_DriveNextSend || (held && now < m_fGC_DriveNextSend + 67)))
 			return;
 
 		m_bGC_SentDrive = active;
 		m_vGC_LastDriveAxes = axes;
-		m_fGC_LastClutch = clutch;
+		m_fGC_LastClutchOrCollective = clutchOrCollective;
 		m_iGC_LastDriveButtons = buttons;
 		m_fGC_DriveNextSend = now + 33;
 		int assist = BaseVehicleControllerComponent.GetDrivingAssistanceMode();
-		RplId id = Replication.FindItemId(car.GetOwner());
+		RplId id = Replication.FindItemId(controller.GetOwner());
 		if (Replication.IsServer())
-			GC_RpcAskSeatDrive(id, axes, buttons, change, assist, clutch);
+			GC_RpcAskSeatDrive(id, axes, buttons, change, assist, clutchOrCollective);
 		else
-			Rpc(GC_RpcAskSeatDrive, id, axes, buttons, change, assist, clutch);
+			Rpc(GC_RpcAskSeatDrive, id, axes, buttons, change, assist, clutchOrCollective);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -251,20 +299,28 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	// Keep single-frame engine, parking and gear commands ordered with pedal releases.
 	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
-	protected void GC_RpcAskSeatDrive(RplId vehicleId, vector axes, int buttons, int change, int assist, float clutch)
+	protected void GC_RpcAskSeatDrive(RplId vehicleId, vector axes, int buttons, int change, int assist, float clutchOrCollective)
 	{
-		if (!Replication.IsServer() || !vehicleId.IsValid() || vehicleId != m_GC_DriveVehicle || !(clutch >= 0 && clutch <= 1))
+		if (!Replication.IsServer() || !vehicleId.IsValid() || vehicleId != m_GC_DriveVehicle || !(clutchOrCollective >= -1 && clutchOrCollective <= 1))
 			return;
-		if (!(axes[0] >= 0 && axes[0] <= 1 && axes[1] >= 0 && axes[1] <= 1 && axes[2] >= -1 && axes[2] <= 1))
+		if (!(axes[0] >= -1 && axes[0] <= 1 && axes[1] >= -1 && axes[1] <= 1 && axes[2] >= -1 && axes[2] <= 1))
 			return;
-		if (buttons < 0 || buttons > 31 || change < -1 || change > GC_SeatDrive.DIRECT + 10 || assist < 0 || assist > EVehicleDrivingAssistanceMode.FULL)
-			return;
-
-		CarControllerComponent car = GC_GetSeatCar();
-		if (!car || Replication.FindItemId(car.GetOwner()) != vehicleId)
+		if (buttons < 0 || buttons >= 2 * GC_SeatDrive.HOVER || change < -1 || change > GC_SeatDrive.DIRECT + 10 || assist < 0 || assist > EVehicleDrivingAssistanceMode.FULL)
 			return;
 
-		GC_LobbyGameMode.GetGameMode().GC_ReceiveDrive(this, car, axes, buttons, change, assist, clutch);
+		VehicleControllerComponent controller = GC_GetSeatController();
+		if (!controller || Replication.FindItemId(controller.GetOwner()) != vehicleId)
+			return;
+
+		if (HelicopterControllerComponent.Cast(controller))
+		{
+			if (change || (buttons & GC_SeatDrive.TURBO))
+				return;
+		}
+		else if (axes[0] < 0 || axes[1] < 0 || clutchOrCollective < 0 || (buttons & GC_SeatDrive.HOVER))
+			return;
+
+		GC_LobbyGameMode.GetGameMode().GC_ReceiveDrive(this, controller, axes, buttons, change, assist, clutchOrCollective);
 	}
 }
 
@@ -274,7 +330,7 @@ class GC_TakeDrivingControlsAvailable : SCR_AvailableActionCondition
 	override bool IsAvailable(notnull SCR_AvailableActionsConditionData data)
 	{
 		GC_LobbyPlayerController player = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
-		return player && !player.GC_HasSeatDrive() && !player.GC_SeatDriveBusy() && player.GC_GetSeatCar();
+		return player && !player.GC_HasSeatDrive() && !player.GC_SeatDriveBusy() && player.GC_GetSeatController();
 	}
 }
 
@@ -284,7 +340,7 @@ class GC_ReleaseDrivingControlsAvailable : SCR_AvailableActionCondition
 	override bool IsAvailable(notnull SCR_AvailableActionsConditionData data)
 	{
 		GC_LobbyPlayerController player = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
-		return player && player.GC_HasSeatDrive() && player.GC_GetSeatCar();
+		return player && player.GC_HasSeatDrive() && player.GC_GetSeatController();
 	}
 }
 
@@ -294,6 +350,6 @@ class GC_DrivingControlsBusy : SCR_AvailableActionCondition
 	override bool IsAvailable(notnull SCR_AvailableActionsConditionData data)
 	{
 		GC_LobbyPlayerController player = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
-		return player && player.GC_SeatDriveBusy() && player.GC_GetSeatCar();
+		return player && player.GC_SeatDriveBusy() && player.GC_GetSeatController();
 	}
 }
