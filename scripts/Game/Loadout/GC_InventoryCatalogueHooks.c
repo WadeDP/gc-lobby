@@ -51,6 +51,7 @@ modded class SCR_InventoryMenuUI
 {
 	protected ref GC_InventoryCataloguePanel m_GCCataloguePanel;
 	protected float m_fGCPreviewRefresh;
+	protected bool m_bGCRefreshWeaponSlots;
 	protected GC_ItemCatalogueEntry m_GCGestureItem;
 	protected IEntity m_GCRoleDrag;
 	protected SCR_InventorySlotUI m_GCExistingGestureSlot;
@@ -253,10 +254,39 @@ modded class SCR_InventoryMenuUI
 		GC_UpdateDeleteButton();
 		// The native animated preview expires while idle in Workbench. Renew through its owner.
 		m_fGCPreviewRefresh += tDelta;
-		if (m_fGCPreviewRefresh >= 10 && !m_InspectionScreen && GC_GearSession.IsWorkbench(m_Player))
+		if (m_fGCPreviewRefresh >= 10 && !m_InspectionScreen)
 		{
-			UpdatePreview();
+			if (GC_GearSession.IsWorkbench(m_Player))
+				UpdatePreview();
+			m_bGCRefreshWeaponSlots = true;
 			m_fGCPreviewRefresh = 0;
+		}
+		if (m_bGCRefreshWeaponSlots && !m_bDraggingEnabled && !m_GCGestureItem)
+			GC_RefreshWeaponPreviews();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Native storage refresh can replace the slot widgets. Resolve them after the menu consumes it.
+	protected void GC_RefreshWeaponPreviews()
+	{
+		m_bGCRefreshWeaponSlots = false;
+		if (!m_pWeaponStorage || !m_pPreviewManager)
+			return;
+		array<SCR_InventorySlotUI> slots = {};
+		m_pWeaponStorage.GetSlots(slots);
+		foreach (SCR_InventorySlotUI slot : slots)
+		{
+			if (!slot || !slot.GetWidget() || !slot.GetWidget().IsVisibleInHierarchy() || !slot.GetInventoryItemComponent())
+				continue;
+			IEntity item = slot.GetInventoryItemComponent().GetOwner();
+			if (!item || !item.FindComponent(BaseWeaponComponent))
+				continue;
+			ItemPreviewWidget preview = ItemPreviewWidget.Cast(slot.GetWidget().FindAnyWidget("item"));
+			if (preview)
+			{
+				preview.SetVisible(true);
+				m_pPreviewManager.SetPreviewItem(preview, item, null, true);
+			}
 		}
 	}
 
@@ -319,6 +349,7 @@ modded class SCR_InventoryMenuUI
 		}
 		m_bGCShortcutBound = false;
 		m_bGCCatalogueInspecting = false;
+		m_bGCRefreshWeaponSlots = false;
 		if (m_GCCataloguePanel)
 			m_GCCataloguePanel.Detach();
 		m_GCCataloguePanel = null;
@@ -668,16 +699,12 @@ modded class SCR_InventoryMenuUI
 				GC_CatalogueTransferResult(false);
 			return;
 		}
-		if (m_GCCataloguePanel && m_GCCataloguePanel.HasInspectionContext())
+		IEntity weapon = GC_InspectedWeapon();
+		if (m_GCCataloguePanel && (weapon || m_GCCataloguePanel.HasWeaponContext()))
 		{
-			InventoryStorageSlot target = m_GCCataloguePanel.GetInspectionTarget();
-			if (!target || !GC_CatalogueTransfer.Insert(entry, m_Player, this, target.GetStorage(), target.GetID(), false))
-				GC_CatalogueTransferResult(false);
-			return;
-		}
-		if (m_GCCataloguePanel && m_GCCataloguePanel.HasWeaponContext())
-		{
-			if (!GC_CatalogueTransfer.InsertWeapon(entry, m_Player, this, m_GCCataloguePanel.GetWeaponTarget()))
+			if (!weapon)
+				weapon = m_GCCataloguePanel.GetWeaponTarget();
+			if (!GC_CatalogueTransfer.InsertWeapon(entry, m_Player, this, weapon, m_GCCataloguePanel.GetInspectionTarget()))
 				GC_CatalogueTransferResult(false);
 			return;
 		}
@@ -714,7 +741,10 @@ modded class SCR_InventoryMenuUI
 			return;
 		m_GCCataloguePanel.TransferResult(success, deleting);
 		if (success)
+		{
 			UpdatePreview();
+			m_bGCRefreshWeaponSlots = true;
+		}
 		else
 			SCR_UISoundEntity.SoundEvent(SCR_SoundEvent.SOUND_INV_DROP_ERROR);
 	}
@@ -769,7 +799,8 @@ modded class SCR_InventoryMenuUI
 				return;
 			}
 		}
-		if (action == "Inventory_Drop" && m_GCCataloguePanel && GC_GearSession.IsActive(m_Player) && (GC_GearSession.IsWorkbench(m_Player) || m_GCCataloguePanel.EntryAt(WidgetManager.GetWidgetUnderCursor())))
+		if (action == "Inventory_Drop" && m_GCCataloguePanel && GC_GearSession.IsActive(m_Player)
+			&& (m_pGearInspectionPointUI || GC_GearSession.IsWorkbench(m_Player) || m_GCCataloguePanel.EntryAt(WidgetManager.GetWidgetUnderCursor())))
 			return;
 		super.OnAction(comp, action, pParentStorage, traverseStorageIndex);
 	}
@@ -786,29 +817,43 @@ modded class SCR_InventoryMenuUI
 			GC_EquipCatalogueItem(entry);
 			return;
 		}
+		SCR_InventorySlotUI slot = GC_CatalogueSlotAt(cursor);
+		if (!slot || !slot.GetInventoryItemComponent() || SCR_InventoryStorageQuickSlotsUI.Cast(slot.GetStorageUI()))
+			return;
+		IEntity item = slot.GetInventoryItemComponent().GetOwner();
+		if (m_pGearInspectionPointUI && !GC_GearSession.s_bCrate && !GC_GearSession.s_bAllPlayers)
+		{
+			if (SCR_InventorySlotWeaponSlotsUI.Cast(slot))
+				return;
+			IEntity weapon = GC_InspectedWeapon();
+			if (SCR_InventorySlotGearInspectionUI.Cast(slot))
+				weapon = null;
+			Action_DeselectItem();
+			if (!GC_CatalogueTransfer.MoveAvailable(item, m_Player, this, weapon))
+				GC_CatalogueTransferResult(false);
+			return;
+		}
 		if (GC_RoleGearView.Active(m_Player))
 		{
-			GC_ReturnRoleSlot(GC_CatalogueSlotAt(cursor));
+			GC_ReturnRoleSlot(slot);
 			return;
 		}
 		if (!GC_GearSession.IsWorkbench(m_Player))
 			return;
-		SCR_InventorySlotUI slot = GC_CatalogueSlotAt(cursor);
-		if (!slot || SCR_InventoryStorageQuickSlotsUI.Cast(slot.GetStorageUI()))
-			return;
-		InventoryItemComponent inventory = slot.GetInventoryItemComponent();
-		if (!inventory)
-			return;
-		IEntity item = inventory.GetOwner();
 		Action_DeselectItem();
-		if (m_pGearInspectionPointUI && !SCR_InventorySlotWeaponSlotsUI.Cast(slot))
-		{
-			if (!GC_CatalogueTransfer.MoveAvailable(item, m_Player, this))
-				GC_CatalogueTransferResult(false);
-			return;
-		}
 		if (!GC_CatalogueTransfer.Delete(item, m_Player, this))
 			GC_CatalogueTransferResult(false, true);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected IEntity GC_InspectedWeapon()
+	{
+		if (!m_pInspectedSlot || !m_pInspectedSlot.GetInventoryItemComponent())
+			return null;
+		IEntity weapon = m_pInspectedSlot.GetInventoryItemComponent().GetOwner();
+		if (!weapon || !weapon.FindComponent(WeaponAttachmentsStorageComponent))
+			return null;
+		return weapon;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -837,6 +882,8 @@ modded class SCR_InventoryMenuUI
 	// Escape and native inventory refreshes can close inspection without our middle-click action.
 	protected void GC_SyncCatalogueInspection()
 	{
+		if (m_bGCCatalogueInspecting != (m_pInspectedSlot != null))
+			m_bGCRefreshWeaponSlots = true;
 		if (m_bGCCatalogueInspecting && !m_pInspectedSlot)
 		{
 			GC_CancelCatalogueDrag();
@@ -1145,7 +1192,12 @@ modded class SCR_InventoryMenuUI
 			return false;
 		Widget cursor = WidgetManager.GetWidgetUnderCursor();
 		if (cursor == m_wPlayerRender)
+		{
+			IEntity inspected = GC_InspectedWeapon();
+			if (inspected && !GC_GearSession.s_bCrate && !GC_GearSession.s_bAllPlayers)
+				return GC_CatalogueTransfer.InsertWeapon(entry, m_Player, this, inspected, null);
 			return GC_CatalogueTransfer.Insert(entry, m_Player, this);
+		}
 		SCR_InventorySlotUI slot = GC_CatalogueSlotAt(cursor);
 		SCR_InventoryStorageBaseUI storageUI = GC_CatalogueStorageAt(cursor);
 		if (slot)
@@ -1156,6 +1208,8 @@ modded class SCR_InventoryMenuUI
 		{
 			BaseInventoryStorageComponent inspectionStorage = storageUI.GetCurrentNavigationStorage();
 			int inspectionID = storageUI.GetSlotId(slot);
+			if (!inspectionStorage || inspectionID < 0 || inspectionID >= inspectionStorage.GetSlotsCount())
+				return false;
 			return GC_CatalogueTransfer.Insert(entry, m_Player, this, inspectionStorage, inspectionID, false);
 		}
 		SCR_InventorySlotWeaponSlotsUI weapon = SCR_InventorySlotWeaponSlotsUI.Cast(slot);

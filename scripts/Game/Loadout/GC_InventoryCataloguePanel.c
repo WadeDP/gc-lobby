@@ -63,7 +63,6 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 	protected BaseInventoryStorageComponent m_WeaponStorage;
 	protected IEntity m_WeaponEntity;
 	protected InventoryStorageSlot m_InspectionSlot;
-	protected bool m_bInspectionContext;
 	protected int m_iWeaponSlot;
 	protected string m_sWeaponSlotType;
 	protected string m_sWeaponSignature;
@@ -398,7 +397,6 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 		m_WeaponStorage = null;
 		m_WeaponEntity = null;
 		m_InspectionSlot = null;
-		m_bInspectionContext = false;
 		m_Query.m_bWeaponItems = false;
 		m_Query.m_aMagazineWells.Clear();
 		m_Query.m_aAttachmentTypes.Clear();
@@ -491,7 +489,6 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 		SetSlot(string.Empty);
 		m_iOffset = 0;
 		m_InspectionSlot = slot;
-		m_bInspectionContext = true;
 		m_Query.m_bWeaponItems = true;
 		m_sCategoryLabel = string.Empty;
 		if (type && type.IsInherited(BaseMagazineWell))
@@ -499,12 +496,6 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 		else if (type)
 			m_Query.m_aAttachmentTypes.Insert(type);
 		Refresh();
-	}
-
-	//------------------------------------------------------------------------------------------------
-	bool HasInspectionContext()
-	{
-		return m_bInspectionContext;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -1085,7 +1076,6 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 		m_WeaponStorage = null;
 		m_WeaponEntity = null;
 		m_InspectionSlot = null;
-		m_bInspectionContext = false;
 		m_Query = new GC_ItemCatalogueQuery();
 		m_Query.m_bPortableOnly = !enabled;
 		m_Query.m_bAlphabetical = true;

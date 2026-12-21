@@ -923,7 +923,7 @@ modded class GC_LobbyPlayerController
 			{
 				if (request != 0)
 					body = GC_ResolveGearView(request);
-				else if (deleting && !m_GC_ServerGearView)
+				else if (!m_GC_ServerGearView)
 					body = actor;
 			}
 			else if (request == 0 && deleting && ownerId == m_GC_ServerGearCrate && source)
@@ -968,7 +968,7 @@ modded class GC_LobbyPlayerController
 			if (valid && slot >= 0)
 				other = target.GetSlot(slot).GetAttachedEntity();
 			if (other)
-				valid = other != item && otherId.IsValid() && GC_GearEntityId(other) == otherId && manager.Contains(other) && manager.CanSwapItemStorages(item, other);
+				valid = request != 0 && other != item && otherId.IsValid() && GC_GearEntityId(other) == otherId && manager.Contains(other) && manager.CanSwapItemStorages(item, other);
 			else
 				valid = valid && !otherId.IsValid() && manager.CanMoveItemToStorage(item, target, slot);
 		}

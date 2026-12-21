@@ -8,14 +8,18 @@ class GC_GearPlacement
 	{
 		IEntity owner = manager.GetOwner();
 		ResourceName prefab = entry.m_sPrefab;
-		if (!toCrate && !automatic)
+		// A shortcut can suggest a weapon slot. Recheck it on authority before placing the item.
+		bool preferred = automatic && !toCrate && slot >= 0;
+		if (!toCrate && (!automatic || preferred))
 		{
 			target = BaseInventoryStorageComponent.Cast(Replication.FindItem(storageId));
 			array<BaseInventoryStorageComponent> ownedStorages = {};
 			manager.GetStorages(ownedStorages);
 			if (!target || !ownedStorages.Contains(target))
 			{
-				return "That slot is no longer available.";
+				if (!preferred)
+					return "That slot is no longer available.";
+				target = null;
 			}
 		}
 		// A real authority-owned item supplies native compatibility checks, including replacements.
@@ -38,6 +42,14 @@ class GC_GearPlacement
 			if (!stored)
 				SCR_EntityHelper.DeleteEntityAndChildren(item);
 			return "Item is not available in this session.";
+		}
+		if (preferred)
+		{
+			if (target && slot < target.GetSlotsCount() && !target.GetSlot(slot).GetAttachedEntity()
+				&& manager.CanInsertResourceInStorage(prefab, target, slot))
+				automatic = false;
+			else
+				depositOnly = true;
 		}
 		if (automatic && depositOnly)
 		{

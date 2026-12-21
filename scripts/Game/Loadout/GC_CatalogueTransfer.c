@@ -30,39 +30,76 @@ class GC_CatalogueTransfer
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Move an existing inspected item: empty weapon attachment slots first, then a deposit container.
-	static bool MoveAvailable(IEntity item, IEntity owner, SCR_InventoryMenuUI menu)
+	//! Search only the inspected weapon and its mounted accessories. Never displace an item on a shortcut.
+	protected static InventoryStorageSlot FindOpenWeaponSlot(SCR_InventoryStorageManagerComponent manager, IEntity weapon,
+		ResourceName prefab, IEntity moving = null, InventoryStorageSlot preferred = null)
 	{
-		if (!item || !GC_GearSession.IsWorkbench(owner))
-			return false;
-		SCR_InventoryStorageManagerComponent manager = SCR_InventoryStorageManagerComponent.Cast(owner.FindComponent(SCR_InventoryStorageManagerComponent));
-		if (!manager || manager.IsInventoryLocked() || !manager.Contains(item))
-			return false;
+		if (!weapon || !manager.Contains(weapon))
+			return null;
+
 		array<BaseInventoryStorageComponent> storages = {};
 		manager.GetStorages(storages);
-		BaseInventoryStorageComponent target;
-		int slotID = -1;
+		InventoryStorageSlot available;
 		foreach (BaseInventoryStorageComponent storage : storages)
 		{
-			if (!WeaponAttachmentsStorageComponent.Cast(storage))
+			IEntity parent = storage.GetOwner();
+			while (parent && parent != weapon)
+			{
+				InventoryItemComponent inventory = InventoryItemComponent.Cast(parent.FindComponent(InventoryItemComponent));
+				if (!inventory || !inventory.GetParentSlot())
+					break;
+				parent = inventory.GetParentSlot().GetStorage().GetOwner();
+			}
+			if (parent != weapon)
 				continue;
 			for (int i; i < storage.GetSlotsCount(); i++)
 			{
-				if (!storage.GetSlot(i).GetAttachedEntity() && manager.CanMoveItemToStorage(item, storage, i))
+				InventoryStorageSlot slot = storage.GetSlot(i);
+				if (!slot || slot.GetAttachedEntity() || (available && slot != preferred))
+					continue;
+				if (moving)
 				{
-					target = storage;
-					slotID = i;
-					break;
+					if (!manager.CanMoveItemToStorage(moving, storage, i))
+						continue;
 				}
+				else if (!manager.CanInsertResourceInStorage(prefab, storage, i))
+					continue;
+				if (!preferred || slot == preferred)
+					return slot;
+				available = slot;
 			}
-			if (target)
-				break;
 		}
-		if (!target)
-			target = manager.FindStorageForItem(item, EStoragePurpose.PURPOSE_DEPOSIT);
-		if (!target || !manager.CanMoveItemToStorage(item, target, slotID))
+		return available;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	static bool MoveAvailable(IEntity item, IEntity owner, SCR_InventoryMenuUI menu, IEntity weapon)
+	{
+		if (!item || !GC_GearSession.IsActive(owner))
 			return false;
-		return MoveTo(item, owner, menu, target, slotID);
+		SCR_InventoryStorageManagerComponent manager = menu.GetInventoryStorageManager();
+		if (!manager || manager.IsInventoryLocked() || !manager.Contains(item))
+			return false;
+		InventoryStorageSlot slot = FindOpenWeaponSlot(manager, weapon, string.Empty, item);
+		BaseInventoryStorageComponent target;
+		int id = -1;
+		if (slot)
+		{
+			target = slot.GetStorage();
+			id = slot.GetID();
+		}
+		else
+			target = manager.FindStorageForItem(item, EStoragePurpose.PURPOSE_DEPOSIT);
+		if (!target)
+			return false;
+		if (GC_GearSession.IsWorkbench(owner))
+			return MoveTo(item, owner, menu, target, id);
+		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		if (!controller)
+			return false;
+		if (GC_RoleGearView.Active(owner))
+			return controller.GC_MoveRoleGear(item, target, id, true);
+		return controller.GC_EditPlayerGear(item, target, id);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -107,49 +144,21 @@ class GC_CatalogueTransfer
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Only the selected weapon's attachment storage, never another weapon or a deposit container.
-	static bool InsertWeapon(GC_ItemCatalogueEntry entry, IEntity owner, SCR_InventoryMenuUI menu, IEntity weapon)
+	//! Resolve a free mount or a pocket before dispatching exactly one transfer.
+	static bool InsertWeapon(GC_ItemCatalogueEntry entry, IEntity owner, SCR_InventoryMenuUI menu, IEntity weapon, InventoryStorageSlot preferred)
 	{
-		if (!entry || !weapon || !GC_GearSession.IsActive(owner))
+		if (!entry || !GC_GearSession.IsActive(owner))
 			return false;
 		SCR_InventoryStorageManagerComponent manager = menu.GetInventoryStorageManager();
-		if (!manager || manager.IsInventoryLocked() || !manager.Contains(weapon))
+		if (!manager || manager.IsInventoryLocked())
 			return false;
-		array<BaseInventoryStorageComponent> ownedStorages = {};
-		manager.GetStorages(ownedStorages);
-		array<BaseInventoryStorageComponent> weaponStorages = {};
-		foreach (BaseInventoryStorageComponent candidate : ownedStorages)
-		{
-			IEntity parent = candidate.GetOwner();
-			while (parent && parent != weapon)
-			{
-				InventoryItemComponent inventory = InventoryItemComponent.Cast(parent.FindComponent(InventoryItemComponent));
-				if (!inventory || !inventory.GetParentSlot())
-					break;
-				parent = inventory.GetParentSlot().GetStorage().GetOwner();
-			}
-			if (parent == weapon)
-				weaponStorages.Insert(candidate);
-		}
-		ChimeraWorld world = GetGame().GetWorld();
-		IEntity preview = world.GetItemPreviewManager().ResolvePreviewEntityForPrefab(entry.m_sPrefab);
-		if (!preview)
-			return false;
-		for (int replace = 0; replace < 2; replace++)
-		{
-			foreach (BaseInventoryStorageComponent storage : weaponStorages)
-			{
-				for (int i; i < storage.GetSlotsCount(); i++)
-				{
-					bool occupied = storage.GetSlot(i).GetAttachedEntity() != null;
-					if (occupied != (replace == 1))
-						continue;
-					if ((!occupied && manager.CanInsertResourceInStorage(entry.m_sPrefab, storage, i)) || (occupied && manager.CanReplaceItem(preview, storage, i)))
-						return Insert(entry, owner, menu, storage, i, false);
-				}
-			}
-		}
-		return false;
+		InventoryStorageSlot slot = FindOpenWeaponSlot(manager, weapon, entry.m_sPrefab, null, preferred);
+		// Automatic with a slot is a preference. A drag sends an exact target instead.
+		if (slot)
+			return Insert(entry, owner, menu, slot.GetStorage(), slot.GetID(), true);
+
+		BaseInventoryStorageComponent pocket = manager.FindStorageForResource(entry.m_sPrefab, EStoragePurpose.PURPOSE_DEPOSIT);
+		return pocket && Insert(entry, owner, menu, pocket, -1, false);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -239,7 +248,7 @@ class GC_CatalogueTransfer
 		IEntity preview = world.GetItemPreviewManager().ResolvePreviewEntityForPrefab(entry.m_sPrefab);
 		if (!preview)
 			return false;
-		if (automatic && !FindSlot(entry, manager, preview, target, slotID))
+		if (automatic && !target && !FindSlot(entry, manager, preview, target, slotID))
 			return false;
 		array<BaseInventoryStorageComponent> ownedStorages = {};
 		manager.GetStorages(ownedStorages);

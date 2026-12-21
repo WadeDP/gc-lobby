@@ -228,7 +228,7 @@ modded class GC_LobbyPlayerController
 
 	//------------------------------------------------------------------------------------------------
 	//! No client-supplied inventory, refund count or destination outside the player's storages.
-	bool GC_MoveRoleGear(IEntity item, BaseInventoryStorageComponent target = null, int slot = -1)
+	bool GC_MoveRoleGear(IEntity item, BaseInventoryStorageComponent target = null, int slot = -1, bool shortcut = false)
 	{
 		GC_RoleGearView view = GC_RoleGearView.Active(GetControlledEntity());
 		RplId id = GC_GearEntityId(item);
@@ -246,13 +246,13 @@ modded class GC_LobbyPlayerController
 				return false;
 		}
 		view.m_bPending = true;
-		Rpc(GC_RpcAskRoleMove, m_iGC_RoleGearRequest, GC_GearEntityId(view.m_Body), view.m_iSlot, view.m_iRevision, id, destination, slot);
+		Rpc(GC_RpcAskRoleMove, m_iGC_RoleGearRequest, GC_GearEntityId(view.m_Body), view.m_iSlot, view.m_iRevision, id, destination, slot, shortcut);
 		return true;
 	}
 
 	//------------------------------------------------------------------------------------------------
 	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
-	protected void GC_RpcAskRoleMove(int request, RplId body, int role, int revision, RplId id, RplId destination, int slot)
+	protected void GC_RpcAskRoleMove(int request, RplId body, int role, int revision, RplId id, RplId destination, int slot, bool shortcut)
 	{
 		GC_LobbyManager lobby = GC_LobbyManager.GetManager();
 		GC_RoleGearOffer offer;
@@ -283,7 +283,16 @@ modded class GC_LobbyPlayerController
 			if (!target || !personal.Contains(target) || slot < -1 || slot >= target.GetSlotsCount())
 				target = null;
 			else if (slot >= 0)
+			{
 				swap = target.GetSlot(slot).GetAttachedEntity();
+				// A delayed shortcut must not swap out a newly mounted item.
+				if (shortcut && swap)
+				{
+					target = manager.FindStorageForItem(item, EStoragePurpose.PURPOSE_DEPOSIT);
+					slot = -1;
+					swap = null;
+				}
+			}
 		}
 		if (!target || (swap && (swap == item || !locker.Owns(swap))))
 		{
