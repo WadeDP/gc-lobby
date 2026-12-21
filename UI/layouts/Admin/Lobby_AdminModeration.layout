@@ -9,7 +9,7 @@ TextWidgetClass { Name "PlayerIdentityHeading" Slot FrameWidgetSlot { Anchor 0.4
 TextWidgetClass { Name "PlayerReasonHeading" Slot FrameWidgetSlot { Anchor 0.73 0.10 0.9 0.14 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Text "REASON" "Font Size" 18 "Ignore Cursor" 1 Wrap 1 }
 TextWidgetClass { Name "PlayerExpiryHeading" Slot FrameWidgetSlot { Anchor 0.9 0.10 1 0.14 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Text "EXPIRES" "Font Size" 18 "Ignore Cursor" 1 Wrap 1 }
 ScrollLayoutWidgetClass { Slot FrameWidgetSlot { Anchor 0 0.15 1 0.70 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } "Scrollbar Always Visible" 1 { VerticalLayoutWidgetClass { Name "ModerationRows" Slot AlignableSlot { HorizontalAlign 3 VerticalAlign 0 } } } }
-TextWidgetClass { Name "ModerationEmpty" Slot FrameWidgetSlot { Anchor 0 0.18 1 0.23 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Text "No session players match this search." "Font Size" 22 "Ignore Cursor" 1 Wrap 1 }
+TextWidgetClass { Name "ModerationEmpty" Slot FrameWidgetSlot { Anchor 0 0.18 1 0.23 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Text "No matching players." "Font Size" 22 "Ignore Cursor" 1 Wrap 1 }
 
 TextWidgetClass : "{E341A258BC700003}UI/layouts/Admin/Lobby_AdminFieldLabel.layout" { Name "ModerationIdentityLabel" Slot FrameWidgetSlot { Anchor 0 0.84 0.69 0.875 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Text "ARMA UID" "Ignore Cursor" 1 Wrap 1 }
 PanelWidgetClass { Slot FrameWidgetSlot { Anchor 0 0.88 0.69 0.95 OffsetLeft 0 OffsetTop 0 OffsetRight 0 OffsetBottom 0 } Color 0.02 0.02 0.02 0.45 style full "Ignore Cursor" 1 }

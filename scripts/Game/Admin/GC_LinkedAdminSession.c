@@ -176,6 +176,12 @@ class GC_LinkedAdminSession
 	}
 
 	//------------------------------------------------------------------------------------------------
+	bool HasActiveGrant()
+	{
+		return m_bGranted && IsCurrent() && GetGame().GetPlayerManager().HasPlayerRole(m_iPlayerId, EPlayerRole.SESSION_ADMINISTRATOR);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void Grant()
 	{
 		GetGame().GetCallqueue().Remove(RetryRevoke);

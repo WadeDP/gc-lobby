@@ -17,6 +17,8 @@ class GC_AdminBanService
 	protected bool m_bStopped;
 	protected string m_sReason;
 	protected int m_iExpiresAt;
+	// Display names for server-authorized clipboard requests only. Membership always comes from the API.
+	protected ref map<string, string> m_mObservedNames = new map<string, string>();
 
 	//------------------------------------------------------------------------------------------------
 	void GC_AdminBanService(GC_AdminSession manager)
@@ -109,7 +111,7 @@ class GC_AdminBanService
 			&& GetGame().GetPlayerManager().IsPlayerConnected(m_iRequester)
 			&& SCR_PlayerIdentityUtils.GetPlayerIdentityId(m_iRequester) == m_sRequesterIdentity
 			&& SCR_Global.IsAdmin(m_iRequester);
-		if (outcome == "applied" && m_sOperation == "player-ban" && requesterCurrent)
+		if (outcome == "applied" && m_sOperation == "player-ban" && requesterCurrent && m_Manager.CanManageBans(m_iRequester))
 		{
 			// Re-resolve the banned account, including manually entered identities that connected meanwhile.
 			array<int> players = {};
@@ -128,27 +130,46 @@ class GC_AdminBanService
 			controller = m_RequesterController;
 		if (controller)
 		{
-			if (outcome == "applied" && m_sOperation == "ban-list")
-				SendBanPage(controller);
-			controller.SendAdminActionResult(outcome, m_iRequestId);
+			if (m_sOperation == "ban-list")
+				SendBanPage(controller, outcome);
+			else
+				controller.SendAdminActionResult(outcome, m_iRequestId);
 		}
 		m_Callback = null;
 		m_PageParams = null;
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void SendBanPage(SCR_PlayerController controller)
+	protected void SendBanPage(SCR_PlayerController controller, string outcome)
 	{
+		array<string> rows = {};
+		if (outcome != "applied")
+		{
+			controller.SendAdminBanPage(rows, 0, 0, m_iRequestId, outcome);
+			return;
+		}
 		array<OnlineBanListData> bans = {};
 		m_Api.GetPageItems(bans);
-		array<string> identities = {};
-		array<string> labels = {};
 		foreach (OnlineBanListData ban : bans)
 		{
-			identities.Insert(ban.identityId);
-			labels.Insert(string.Format("%1 / %2 / %3 / expires: %4", ban.bannedName, ban.identityId, ban.reason, ban.expiresAt));
+			string name = ban.bannedName;
+			if (name.IsEmpty())
+				name = ban.currentName;
+			m_mObservedNames.Set(ban.identityId, name);
+			rows.Insert(ban.identityId);
+			rows.Insert(ban.bannedName);
+			rows.Insert(ban.currentName);
+			rows.Insert(ban.reason);
+			rows.Insert(ban.createdAt.ToString());
+			rows.Insert(ban.expiresAt.ToString());
 		}
-		controller.SendAdminBanPage(identities, labels, m_PageParams.offset / 10, m_Api.GetTotalItemCount(), m_iRequestId);
+		controller.SendAdminBanPage(rows, m_Api.GetPage(), m_Api.GetTotalItemCount(), m_iRequestId, outcome);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool FindObservedName(string identity, out string name)
+	{
+		return m_mObservedNames.Find(identity, name);
 	}
 
 	//------------------------------------------------------------------------------------------------

@@ -270,6 +270,11 @@ modded class GC_AdminSession
 		target += string.Format(" name=%1 expiresAt=%2 requestId=%3", GetGame().GetPlayerManager().GetPlayerName(targetId), expiresAt, requestId);
 		if (!AuthorizeAdminAction(requesterId, action, target))
 			return "rejected-not-logged-in";
+		if ((action == "player-ban" || action == "player-unban") && !GC_AdminSession.Cast(this).CanManageBans(requesterId))
+		{
+			GC_AdminActionLogger.Log(requesterId, action, target, "rejected-ban-permission", targetId, expectedIdentity);
+			return "rejected-ban-permission";
+		}
 		if (expiresAt != 0)
 		{
 			int now = System.GetUnixTime();
@@ -361,7 +366,7 @@ modded class GC_AdminSession
 			record.m_sReason = reason;
 			record.m_iExpiresAt = expiresAt;
 		}
-		NotifyModerationChanged();
+		NotifyModerationChanged(action == "Banned" || action == "Unbanned");
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -371,19 +376,31 @@ modded class GC_AdminSession
 		if (!AuthorizeAdminAction(requesterId, "copy-player-details", identity))
 			return "rejected-not-logged-in";
 		SCR_PlayerController controller = SCR_PlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(requesterId));
+		string name;
+		string steamId;
+		bool known;
 		foreach (GC_AdminSessionPlayer record : m_aModerationHistory)
 		{
-			if (record.m_sIdentity != identity || !controller)
+			if (record.m_sIdentity != identity)
 				continue;
-			string name = record.m_sName;
+			known = true;
+			name = record.m_sName;
+			steamId = record.m_sSteamId;
 			PlayerManager players = GetGame().GetPlayerManager();
 			if (players.IsPlayerConnected(record.m_iPlayerId)
 				&& SCR_PlayerIdentityUtils.GetPlayerIdentityId(record.m_iPlayerId) == identity)
 				name = players.GetPlayerName(record.m_iPlayerId);
+			break;
+		}
+		if (!known && m_AdminBanService)
+			known = m_AdminBanService.FindObservedName(identity, name);
+		if (controller && known)
+		{
+			if (name.IsEmpty())
+				name = "Unknown player";
 			// Keep the three labels unambiguous even if a displayed name contains line breaks.
 			name.Replace("\r", " ");
 			name.Replace("\n", " ");
-			string steamId = record.m_sSteamId;
 			if (steamId.IsEmpty())
 				steamId = "Unavailable";
 			controller.SendPlayerDetailsToClipboard("Name: " + name + "\nSteam ID: " + steamId + "\nArma UID: " + identity);
@@ -395,7 +412,7 @@ modded class GC_AdminSession
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void NotifyModerationChanged()
+	protected void NotifyModerationChanged(bool bansChanged = false)
 	{
 		if (!Replication.IsServer() || GetManager() != this)
 			return;
@@ -405,7 +422,7 @@ modded class GC_AdminSession
 		{
 			SCR_PlayerController controller = SCR_PlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
 			if (controller)
-				controller.SendModerationChanged();
+				controller.SendModerationChanged(bansChanged);
 		}
 	}
 
@@ -465,7 +482,7 @@ modded class GC_AdminSession
 				expiry = record.m_iExpiresAt.ToString();
 			rows.Insert(expiry);
 		}
-		controller.SendModerationRows(rows, requestId);
+		controller.SendModerationRows(rows, requestId, GC_AdminSession.Cast(this).CanManageBans(requesterId));
 		GC_AdminActionLogger.Log(requesterId, "moderation-session", "", "returned");
 	}
 

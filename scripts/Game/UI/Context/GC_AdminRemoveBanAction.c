@@ -16,10 +16,8 @@ class GC_AdminRemoveBanAction : GC_ContextMenuAction
 	//------------------------------------------------------------------------------------------------
 	override bool CanExecute(GC_ContextMenuContext context)
 	{
-		PlayerController local = GetGame().GetPlayerController();
 		return context && !context.GetPlayerIdentity().IsEmpty() && GC_AdminSession.GetManager()
-			&& local && SCR_Global.IsAdmin(local.GetPlayerId())
-			&& context.GetModerationForm() && !context.GetModerationForm().IsBusy();
+			&& context.GetModerationForm() && context.GetModerationForm().CanManageBans() && !context.GetModerationForm().IsBusy();
 	}
 
 	//------------------------------------------------------------------------------------------------

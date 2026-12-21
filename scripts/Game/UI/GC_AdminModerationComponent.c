@@ -11,6 +11,15 @@ class GC_AdminModerationComponent : SCR_ScriptedWidgetComponent
 	protected SCR_ComboBoxComponent m_Expiry;
 	protected TextWidget m_Status;
 	protected ref array<string> m_aRows = {};
+	protected ref array<string> m_aSession = {};
+	protected ref array<string> m_aBans = {};
+	protected ref array<string> m_aIncoming = {};
+	protected ref map<string, string> m_mBanDetails = new map<string, string>();
+	protected int m_iBanRequest = -1;
+	protected int m_iPage;
+	protected int m_iRetries;
+	protected bool m_bComplete;
+	protected bool m_bCanManageBans;
 	protected ref map<SCR_ButtonBaseComponent, int> m_mRows = new map<SCR_ButtonBaseComponent, int>();
 	protected int m_iSelected = -1;
 	protected int m_iPending = -1;
@@ -54,6 +63,8 @@ class GC_AdminModerationComponent : SCR_ScriptedWidgetComponent
 		if (m_Controller)
 		{
 			m_Controller.m_OnModerationRows.Insert(OnRows);
+			m_Controller.m_OnAdminBanPage.Insert(OnBanPage);
+			m_Controller.m_OnAdminBansChanged.Insert(LoadBans);
 			m_Controller.m_OnModerationChanged.Insert(OnDataChanged);
 			m_Controller.m_OnAdminModerationResult.Insert(OnResult);
 			m_Controller.m_OnPlayerDetailsCopied.Insert(OnCopyResult);
@@ -89,7 +100,69 @@ class GC_AdminModerationComponent : SCR_ScriptedWidgetComponent
 	void Open()
 	{
 		if (!IsBusy())
+		{
 			LoadRoster();
+			LoadBans();
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void LoadBans()
+	{
+		if (!HasAccess())
+			return;
+		GetGame().GetCallqueue().Remove(RequestPage);
+		m_iPage = 0;
+		m_iRetries = 0;
+		m_aIncoming.Clear();
+		if (!IsBusy())
+			m_Status.SetText("Loading server bans...");
+		RequestPage();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void RequestPage()
+	{
+		if (!HasAccess())
+			return;
+		m_iBanRequest = m_Controller.GC_ReserveAdminReadRequest();
+		m_Controller.RequestAdminPlayerAction("ban-list", 0, "", "", 0, m_iPage, m_iBanRequest);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnBanPage(array<string> rows, int page, int total, int requestId, string outcome)
+	{
+		if (!HasAccess() || requestId != m_iBanRequest)
+			return;
+		m_iBanRequest = -1;
+		if (outcome == "rejected-ban-service-busy" && m_iRetries < 5)
+		{
+			m_iRetries++;
+			GetGame().GetCallqueue().CallLater(RequestPage, 500 * m_iRetries);
+			return;
+		}
+		if (outcome != "applied" || page != m_iPage || rows.Count() % 6 != 0 || (rows.IsEmpty() && total > 0))
+		{
+			if (!IsBusy())
+				m_Status.SetText("Server bans unavailable. Showing session records.");
+			m_bComplete = false;
+			m_aBans.Clear();
+			MergeRows();
+			return;
+		}
+		m_aIncoming.InsertAll(rows);
+		m_iRetries = 0;
+		if (m_aIncoming.Count() / 6 < total)
+		{
+			m_iPage++;
+			RequestPage();
+			return;
+		}
+		m_aBans.Copy(m_aIncoming);
+		m_bComplete = true;
+		MergeRows();
+		if (!IsBusy() && m_Status.GetText() == "Loading server bans...")
+			m_Status.SetText(m_mBanDetails.Get(m_Identity.GetText()));
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -132,13 +205,76 @@ class GC_AdminModerationComponent : SCR_ScriptedWidgetComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void OnRows(array<string> rows, int requestId)
+	protected void OnRows(array<string> rows, int requestId, bool canManageBans)
 	{
 		if (!HasAccess() || requestId != m_iRosterRequest || rows.Count() % 7 != 0)
 			return;
+		m_bCanManageBans = canManageBans;
+		m_aSession.Copy(rows);
+		MergeRows();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected string BanTime(string seconds)
+	{
+		if (seconds == "0")
+			return "time unavailable";
+		string value = Timestamp.FromEpochSeconds(seconds.ToInt()).ToIsoString().Substring(0, 19);
+		value.Replace("T", " ");
+		return value + " UTC";
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Preserve session IDs for kicks. Only a complete backend snapshot supersedes session bans.
+	protected void MergeRows()
+	{
 		bool hadSelection = m_iSelected >= 0;
 		string selectedIdentity = m_Identity.GetText();
-		m_aRows.Copy(rows);
+		array<string> rows = m_aRows;
+		rows.Copy(m_aSession);
+		m_mBanDetails.Clear();
+		map<string, int> byIdentity = new map<string, int>();
+		for (int i; i < rows.Count(); i += 7)
+		{
+			byIdentity.Set(rows[i + 2], i);
+			if (!m_bComplete || rows[i + 6].IsEmpty())
+				continue;
+			rows[i + 4] = "Disconnected";
+			if (rows[i].ToInt() > 0)
+				rows[i + 4] = "Connected";
+			rows[i + 5] = "";
+			rows[i + 6] = "";
+		}
+		for (int b; b < m_aBans.Count(); b += 6)
+		{
+			string uid = m_aBans[b];
+			string name = m_aBans[b + 1];
+			string current = m_aBans[b + 2];
+			if (name.IsEmpty())
+				name = current;
+			int row;
+			if (!byIdentity.Find(uid, row))
+			{
+				row = rows.Count();
+				byIdentity.Set(uid, row);
+				rows.InsertAll({"0", "", uid, "", "", "", ""});
+			}
+			if (!name.IsEmpty())
+				rows[row + 1] = name;
+			if (rows[row + 1].IsEmpty())
+				rows[row + 1] = "Unknown player";
+			rows[row + 4] = "Banned";
+			rows[row + 5] = m_aBans[b + 3];
+			rows[row + 6] = m_aBans[b + 5];
+			string details = "Banned " + BanTime(m_aBans[b + 4]);
+			if (rows[row + 6] == "0")
+				details += "   /   Permanent";
+			else
+				details += "   /   Expires " + BanTime(rows[row + 6]);
+			if (!current.IsEmpty() && current != name)
+				details += "   /   Now " + current;
+			m_mBanDetails.Set(uid, details);
+		}
 		m_OnRosterChanged.Invoke();
 		array<string> labels = {"All players"};
 		array<string> values = {""};
@@ -148,7 +284,7 @@ class GC_AdminModerationComponent : SCR_ScriptedWidgetComponent
 			labels.Insert(rows[playerIndex + 1]);
 			values.Insert(rows[playerIndex + 2]);
 			terms.Insert(rows[playerIndex + 2] + " " + rows[playerIndex + 3] + " " + rows[playerIndex + 4]
-				+ " " + rows[playerIndex + 5] + " " + ExpiryText(rows[playerIndex + 6]));
+				+ " " + rows[playerIndex + 5] + " " + ExpiryText(rows[playerIndex + 6]) + " " + m_mBanDetails.Get(rows[playerIndex + 2]));
 		}
 		m_Players.SetChoices(labels, values, terms);
 		m_iSelected = -1;
@@ -208,7 +344,6 @@ class GC_AdminModerationComponent : SCR_ScriptedWidgetComponent
 				return false;
 		}
 
-		// This roster reports session-observed bans, not the backend's complete ban list.
 		string expiry = m_aRows[index + 6];
 		bool banned = !expiry.IsEmpty() && (expiry == "0" || expiry.ToInt() > System.GetUnixTime());
 		string status = "Not banned";
@@ -218,10 +353,11 @@ class GC_AdminModerationComponent : SCR_ScriptedWidgetComponent
 		if (m_BanStatus.HasChoice() && !banFilter.IsEmpty() && status != banFilter)
 			return false;
 		string search = m_aRows[index + 1] + " " + m_aRows[index + 2] + " " + m_aRows[index + 3] + " " + m_aRows[index + 4] + " " + m_aRows[index + 5] + " " + ExpiryText(m_aRows[index + 6]);
+		search += " " + m_mBanDetails.Get(m_aRows[index + 2]);
 		if (m_aRows[index + 3].IsEmpty())
 			search += " Unavailable";
 		if (ExpiryText(m_aRows[index + 6]) == "Expired")
-			search += " Ban expired (session record)";
+			search += " Ban expired";
 		search.ToLower();
 		banFilter.ToLower();
 		return search.Contains(query) && (m_BanStatus.HasChoice() || search.Contains(banFilter));
@@ -269,7 +405,7 @@ class GC_AdminModerationComponent : SCR_ScriptedWidgetComponent
 		{
 			string expiry = ExpiryText(m_aRows[index + 6]);
 			if (expiry == "Expired")
-				TextWidget.Cast(button.GetRootWidget().FindAnyWidget("Cell2")).SetText("Ban expired (session record)");
+				TextWidget.Cast(button.GetRootWidget().FindAnyWidget("Cell2")).SetText("Ban expired");
 			TextWidget.Cast(button.GetRootWidget().FindAnyWidget("Cell6")).SetText(expiry);
 		}
 	}
@@ -284,7 +420,7 @@ class GC_AdminModerationComponent : SCR_ScriptedWidgetComponent
 		// The native edit field exposes the full saved note, including clipped table text.
 		m_Reason.SetText(m_aRows[selected + 5]);
 		m_iSelected = selected;
-		m_Status.SetText("");
+		m_Status.SetText(m_mBanDetails.Get(m_aRows[selected + 2]));
 		RebuildRows();
 		Refresh();
 	}
@@ -342,7 +478,7 @@ class GC_AdminModerationComponent : SCR_ScriptedWidgetComponent
 	//------------------------------------------------------------------------------------------------
 	protected void OnOpenExpiry(SCR_ButtonBaseComponent button)
 	{
-		if (HasAccess() && !IsBusy())
+		if (CanManageBans() && !IsBusy())
 			m_Expiry.OpenList();
 	}
 
@@ -361,7 +497,16 @@ class GC_AdminModerationComponent : SCR_ScriptedWidgetComponent
 		if (m_iSelected >= 0 && m_iSelected + 6 < m_aRows.Count())
 			playerId = m_aRows[m_iSelected].ToInt();
 		m_wRoot.FindAnyWidget("ModerationKick").SetEnabled(!IsBusy() && playerId > 0);
-		m_wRoot.FindAnyWidget("ModerationBan").SetEnabled(!IsBusy());
+		bool allowed = CanManageBans() && !IsBusy();
+		m_wRoot.FindAnyWidget("ModerationBan").SetEnabled(allowed);
+		m_wRoot.FindAnyWidget("ModerationExpiry").SetEnabled(allowed);
+		m_Amount.SetEnabled(allowed);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool CanManageBans()
+	{
+		return HasAccess() && m_bCanManageBans;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -394,6 +539,8 @@ class GC_AdminModerationComponent : SCR_ScriptedWidgetComponent
 		string action;
 		if (name == "ModerationBan")
 		{
+			if (!CanManageBans())
+				return;
 			int mode = m_Expiry.GetCurrentIndex();
 			if (mode == 4)
 			{
@@ -426,7 +573,7 @@ class GC_AdminModerationComponent : SCR_ScriptedWidgetComponent
 	//------------------------------------------------------------------------------------------------
 	void RemoveBan(UUID identity)
 	{
-		if (HasAccess() && !IsBusy())
+		if (CanManageBans() && !IsBusy())
 			Submit("player-unban", 0, identity, "", 0, 0);
 	}
 
@@ -457,6 +604,7 @@ class GC_AdminModerationComponent : SCR_ScriptedWidgetComponent
 	{
 		GetGame().GetCallqueue().Remove(LoadRoster);
 		GetGame().GetCallqueue().Remove(UpdateExpiries);
+		GetGame().GetCallqueue().Remove(RequestPage);
 		foreach (SCR_EventHandlerComponent events : m_aEditEvents)
 		{
 			// Child handlers can already be destroyed when the menu closes.
@@ -472,6 +620,8 @@ class GC_AdminModerationComponent : SCR_ScriptedWidgetComponent
 		if (m_Controller)
 		{
 			m_Controller.m_OnModerationRows.Remove(OnRows);
+			m_Controller.m_OnAdminBanPage.Remove(OnBanPage);
+			m_Controller.m_OnAdminBansChanged.Remove(LoadBans);
 			m_Controller.m_OnModerationChanged.Remove(OnDataChanged);
 			m_Controller.m_OnAdminModerationResult.Remove(OnResult);
 			m_Controller.m_OnPlayerDetailsCopied.Remove(OnCopyResult);

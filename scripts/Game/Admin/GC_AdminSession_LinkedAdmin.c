@@ -37,6 +37,18 @@ modded class GC_AdminSession
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! A vote and a linked grant share the native session role. Only the grant owner can distinguish them.
+	bool CanManageBans(int playerId)
+	{
+		if (!Replication.IsServer() || GetManager() != this || playerId <= 0)
+			return false;
+		if (GetGame().GetPlayerManager().HasPlayerRole(playerId, EPlayerRole.ADMINISTRATOR))
+			return true;
+		GC_LinkedAdminSession session;
+		return m_GC_LinkedAdmins.Find(playerId, session) && session && session.HasActiveGrant();
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void GC_ObserveLinkedRole(int playerId)
 	{
 		GC_LinkedAdminSession session;

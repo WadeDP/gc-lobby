@@ -10,6 +10,7 @@ modded class SCR_PlayerController
 	protected int m_iAdminActionRequestId;
 	protected int m_iGC_AdminReadRequestId;
 	ref ScriptInvoker m_OnAdminBanPage = new ScriptInvoker();
+	ref ScriptInvoker m_OnAdminBansChanged = new ScriptInvoker();
 	ref ScriptInvoker m_OnAdminActionResult = new ScriptInvoker();
 	ref ScriptInvoker m_OnAdminModerationResult = new ScriptInvoker();
 	ref ScriptInvoker m_OnModerationRows = new ScriptInvoker();
@@ -257,33 +258,37 @@ modded class SCR_PlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void SendModerationRows(array<string> rows, int requestId)
+	void SendModerationRows(array<string> rows, int requestId, bool canManageBans)
 	{
 		if (Replication.IsServer() && GC_AdminSession.HasAccess(this))
-			Rpc(RpcDo_ModerationRows, rows, requestId);
+			Rpc(RpcDo_ModerationRows, rows, requestId, canManageBans);
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void SendModerationChanged()
+	void SendModerationChanged(bool bansChanged)
 	{
 		if (Replication.IsServer() && GC_AdminSession.HasAccess(this))
-			Rpc(RpcDo_ModerationChanged);
+			Rpc(RpcDo_ModerationChanged, bansChanged);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
-	protected void RpcDo_ModerationChanged()
+	protected void RpcDo_ModerationChanged(bool bansChanged)
 	{
 		if (GetGame().GetPlayerController() == this && GC_AdminSession.HasAccess(this))
+		{
 			m_OnModerationChanged.Invoke();
+			if (bansChanged)
+				m_OnAdminBansChanged.Invoke();
+		}
 	}
 
 	//------------------------------------------------------------------------------------------------
 	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
-	protected void RpcDo_ModerationRows(array<string> rows, int requestId)
+	protected void RpcDo_ModerationRows(array<string> rows, int requestId, bool canManageBans)
 	{
 		if (GetGame().GetPlayerController() == this && GC_AdminSession.HasAccess(this))
-			m_OnModerationRows.Invoke(rows, requestId);
+			m_OnModerationRows.Invoke(rows, requestId, canManageBans);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -303,7 +308,13 @@ modded class SCR_PlayerController
 	{
 		GC_AdminSession manager = GC_GetRequestSession();
 		if (manager)
-			SendAdminActionResult(manager.ExecuteAdminPlayerAction(GetPlayerId(), action, targetId, identity, reason, duration, page, requestId, expiresAt), requestId);
+		{
+			string outcome = manager.ExecuteAdminPlayerAction(GetPlayerId(), action, targetId, identity, reason, duration, page, requestId, expiresAt);
+			if (action != "ban-list")
+				SendAdminActionResult(outcome, requestId);
+			else if (!outcome.StartsWith("pending-"))
+				SendAdminBanPage({}, page, 0, requestId, outcome);
+		}
 		else
 			GC_AdminActionLogger.Log(GetPlayerId(), action, identity, "rejected-inactive-mode");
 	}
@@ -316,19 +327,19 @@ modded class SCR_PlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void SendAdminBanPage(array<string> identities, array<string> labels, int page, int total, int requestId)
+	void SendAdminBanPage(array<string> rows, int page, int total, int requestId, string outcome)
 	{
 		if (Replication.IsServer() && GC_AdminSession.HasAccess(this))
-			Rpc(RpcDo_AdminBanPage, identities, labels, page, total, requestId);
+			Rpc(RpcDo_AdminBanPage, rows, page, total, requestId, outcome);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
-	protected void RpcDo_AdminBanPage(array<string> identities, array<string> labels, int page, int total, int requestId)
+	protected void RpcDo_AdminBanPage(array<string> rows, int page, int total, int requestId, string outcome)
 	{
-		if (!GC_AdminSession.GetManager() || GetGame().GetPlayerController() != this || !GC_AdminSession.HasAccess(this) || requestId != m_iAdminActionRequestId)
+		if (!GC_AdminSession.GetManager() || GetGame().GetPlayerController() != this || !GC_AdminSession.HasAccess(this))
 			return;
-		m_OnAdminBanPage.Invoke(identities, labels, page, total);
+		m_OnAdminBanPage.Invoke(rows, page, total, requestId, outcome);
 	}
 
 	//------------------------------------------------------------------------------------------------

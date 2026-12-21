@@ -200,7 +200,7 @@ class GC_AdminLogsComponent : SCR_ScriptedWidgetComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void OnPlayers(array<string> rows, int requestId)
+	protected void OnPlayers(array<string> rows, int requestId, bool canManageBans)
 	{
 		if (!m_bActive || !HasAccess() || requestId != m_iRosterRequest || rows.Count() % 7 != 0)
 			return;

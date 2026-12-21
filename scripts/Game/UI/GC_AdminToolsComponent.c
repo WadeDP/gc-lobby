@@ -934,6 +934,8 @@ class GC_AdminToolsComponent : SCR_ScriptedWidgetComponent
 	{
 		if (!HasAccess())
 			Close();
+		else if (m_Controller.GetPlayerId() == playerId && m_Moderation)
+			m_Moderation.Open();
 	}
 
 	//------------------------------------------------------------------------------------------------

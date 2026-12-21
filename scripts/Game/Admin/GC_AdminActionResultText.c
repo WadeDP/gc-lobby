@@ -19,6 +19,8 @@ class GC_AdminActionResultText
 				return "Another admin changed the faction rules. Review their current state.";
 			case "unsupported-local-host-kick":
 				return "The local host cannot be kicked. Use a remote player session for this action.";
+			case "rejected-ban-permission":
+				return "Only full admins can issue or remove bans.";
 			case "unsupported-ban-dedicated-only":
 				return "Persistent bans require a dedicated server; unavailable in this session.";
 			case "unavailable-ban-service":
