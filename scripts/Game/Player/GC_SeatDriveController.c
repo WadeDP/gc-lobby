@@ -172,20 +172,44 @@ modded class GC_LobbyPlayerController
 			return;
 		VehicleControllerComponent controller = GC_GetSeatController();
 		if (controller && Replication.FindItemId(controller.GetOwner()) == m_GC_DriveVehicle)
-			GC_FilterTurretInput(input);
+			GC_FilterTurretInput(input, CarControllerComponent.Cast(controller) && GC_HasDriveTurret());
 	}
 
-	protected void GC_FilterTurretInput(ActionManager input)
+	//------------------------------------------------------------------------------------------------
+	protected bool GC_HasDriveTurret()
+	{
+		ChimeraCharacter body = ChimeraCharacter.Cast(GetControlledEntity());
+		BaseCompartmentSlot seat = body.GetCompartmentAccessComponent().GetCompartment();
+		return seat.GetAttachedTurret() || TurretControllerComponent.Cast(seat.GetController());
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_FilterTurretInput(ActionManager input, bool groundTurret)
 	{
 		// CarSteering includes mouse X. Keep relative motion for looking and aiming.
 		if (input.GetActionInputType("CarSteering") == EActionValueType.ANALOG_RELATIVE)
 			input.SetActionValue("CarSteering", 0);
-		// Rotation and mouse aim are distinct actions. Suppress the four
-		// rotation actions even if opposing keys cancel out on a driving axis.
-		input.SetActionValue("TurretRotateUp", 0);
-		input.SetActionValue("TurretRotateDown", 0);
-		input.SetActionValue("TurretRotateLeft", 0);
-		input.SetActionValue("TurretRotateRight", 0);
+		// Native car and turret actions both combine WASD and arrows. Their
+		// capped sums cannot distinguish A + Left from Left alone.
+		float up, down, left, right;
+		if (groundTurret)
+		{
+			up = input.GetActionValue("GC_DriveTurretUp");
+			down = input.GetActionValue("GC_DriveTurretDown");
+			left = input.GetActionValue("GC_DriveTurretLeft");
+			right = input.GetActionValue("GC_DriveTurretRight");
+			if (up)
+				input.SetActionValue("CarThrust", input.GetActionValue("GC_DriveTurretThrust"));
+			if (down)
+				input.SetActionValue("CarBrake", input.GetActionValue("GC_DriveTurretBrake"));
+			if (left || right)
+				input.SetActionValue("CarSteering", input.GetActionValue("GC_DriveTurretSteering"));
+		}
+
+		input.SetActionValue("TurretRotateUp", up);
+		input.SetActionValue("TurretRotateDown", down);
+		input.SetActionValue("TurretRotateLeft", left);
+		input.SetActionValue("TurretRotateRight", right);
 	}
 
 	// Mouse motion belongs to the gunner. Leave the pilot's keyboard and stick bindings intact.
@@ -199,7 +223,7 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	protected void GC_ReadFlight(VehicleControllerComponent controller, ActionManager input)
 	{
-		GC_FilterTurretInput(input);
+		GC_FilterTurretInput(input, false);
 		float pitch = GC_CyclicInput(input, "HelicopterCyclicForward") - GC_CyclicInput(input, "HelicopterCyclicBack");
 		float roll = GC_CyclicInput(input, "HelicopterCyclicLeft") - GC_CyclicInput(input, "HelicopterCyclicRight");
 		float yaw = input.GetActionValue("HelicopterAntiTorqueLeft") - input.GetActionValue("HelicopterAntiTorqueRight");
@@ -225,7 +249,10 @@ modded class GC_LobbyPlayerController
 	//------------------------------------------------------------------------------------------------
 	protected void GC_ReadSeatDrive(VehicleControllerComponent controller, ActionManager input)
 	{
-		GC_FilterTurretInput(input);
+		bool groundTurret = GC_HasDriveTurret();
+		if (groundTurret)
+			GetGame().GetInputManager().ActivateContext("GC_DriveTurretContext");
+		GC_FilterTurretInput(input, groundTurret);
 		vector axes = Vector(input.GetActionValue("CarThrust"), input.GetActionValue("CarBrake"), input.GetActionValue("CarSteering"));
 
 		int buttons;
