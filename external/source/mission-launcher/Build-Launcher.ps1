@@ -7,6 +7,10 @@ $reader = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'GcNativeBlock.cs')).T
 $loader = 'Add-Type -Path "$PSScriptRoot\GcNativeBlock.cs"'
 if (!$script.Contains($loader)) { throw 'Cannot locate native reader loader' }
 $script = $script.Replace($loader, "Add-Type -TypeDefinition @'" + [Environment]::NewLine + $reader + [Environment]::NewLine + "'@" + [Environment]::NewLine)
+$policy = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'compatibility.json')).Trim()
+$policyLoader = '[IO.File]::ReadAllText("$PSScriptRoot\compatibility.json")'
+if (!$script.Contains($policyLoader)) { throw 'Cannot locate compatibility policy loader' }
+$script = $script.Replace($policyLoader, "@'" + [Environment]::NewLine + $policy + [Environment]::NewLine + "'@")
 $stub = @'
 @echo off
 setlocal DisableDelayedExpansion

@@ -1,0 +1,7 @@
+[
+  {
+    "name": "ACE RHS Compat Dev",
+    "modId": "69D0C0E789FF456C",
+    "requires": ["65AD7D0D9941A380", "595F2BF2F44836FB"]
+  }
+]

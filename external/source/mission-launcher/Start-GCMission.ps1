@@ -547,7 +547,8 @@ foreach ($id in $optionalMods) {
     Set-Field $entries[$id] required $false
 }
 Set-Field $template.game scenarioId $scenario
-Set-Field $template.game mods @($entries.Values)
+$policyJson = [IO.File]::ReadAllText("$PSScriptRoot\compatibility.json")
+$compatibility = @($policyJson | ConvertFrom-Json)
 function Get-Projects($paths, $directories) {
     foreach ($dir in $directories) {
         foreach ($child in Get-ChildItem -Directory -LiteralPath $dir) {
@@ -614,6 +615,7 @@ function Read-WorkshopPage($id) {
 }
 
 function Get-WorkshopRelease($id) {
+    if ($workshopReleases -and $workshopReleases.ContainsKey($id)) { return $workshopReleases[$id] }
     $asset = (Read-WorkshopPage $id).asset
     $version = $asset.currentVersionNumber
     $release = @($asset.versions | Where-Object { $_.version -ceq $version -and $_.published })
@@ -625,7 +627,9 @@ function Get-WorkshopRelease($id) {
         if ($deps.ContainsKey($dep) -or !$row.asset.name) { throw "Invalid Workshop dependencies for $id." }
         $deps[$dep] = $row.asset.name
     }
-    [pscustomobject]@{id=$id; name=$asset.name; version=$version; deps=$deps}
+    $releaseInfo = [pscustomobject]@{id=$id; name=$asset.name; version=$version; deps=$deps}
+    if ($null -ne $workshopReleases) { $workshopReleases[$id] = $releaseInfo }
+    return $releaseInfo
 }
 
 function Test-RequiredWorkshopRoot($entry, $requiredByDefault) {
@@ -668,14 +672,57 @@ function Get-WorkshopReview($entries, $requiredByDefault) {
     [pscustomobject]@{addons=$wanted; unexpected=$unexpected}
 }
 
+# Only mandatory roots may activate another required mod. An optional RHS
+# baseline entry must never become mandatory through its compatibility patch.
+function Add-CompatibilityMods($index) {
+    $pending = [Collections.Generic.Stack[string]]::new()
+    $seen = @{}
+    foreach ($id in $entries.Keys) {
+        if (Test-RequiredWorkshopRoot $entries[$id] $template.game.modsRequiredByDefault) { $pending.Push($id) }
+    }
+    do {
+        while ($pending.Count) {
+            $id = Get-AddonGuid $pending.Pop()
+            if ($id -in $stock -or $seen.ContainsKey($id)) { continue }
+            $seen[$id] = $true
+            if ($index.ContainsKey($id)) {
+                $deps = $index[$id].dependencies
+            } elseif ($Local) {
+                throw "Cannot verify dependency $id. Its addon.gproj is missing."
+            } else {
+                $deps = (Get-WorkshopRelease $id).deps.Keys
+            }
+            foreach ($dep in $deps) { $pending.Push($dep) }
+        }
+        foreach ($rule in $compatibility) {
+            $id = Get-AddonGuid $rule.modId
+            if (!$rule.requires.Count) { throw "Empty compatibility condition for $id" }
+            if ($entries.Contains($id) -or $seen.ContainsKey($id) -or $id -in $omitted) { continue }
+            $missing = @($rule.requires | Where-Object { !$seen.ContainsKey((Get-AddonGuid $_)) })
+            if (!$missing.Count) {
+                $entries[$id] = [pscustomobject]@{modId=$id;name=$rule.name;required=$true}
+                $pending.Push($id)
+            }
+        }
+    } while ($pending.Count)
+}
+
 if ($entries.Contains('6B8E05204D634FA9')) { throw 'GC Workshop is an authoring collection' }
 $selected = $null
+$workshopReleases = @{}
 if ($Local) {
     $paths = @($metadata.ownerProject) + $Project
     $installed = Get-Projects $paths $AddonDirectory
+    Add-CompatibilityMods $installed
     $selected = Get-Dependencies $installed $entries.Keys
     foreach ($id in $versionPins.Keys) { Assert-AddonVersion $selected[$id] $id $versionPins[$id] }
+} else {
+    $cached = @{}
+    $folder = Join-Path $AddonDownloadDirectory 'addons'
+    if (Test-Path -LiteralPath $folder -PathType Container) { $cached = Get-Projects @() @($folder) }
+    Add-CompatibilityMods $cached
 }
+Set-Field $template.game mods @($entries.Values)
 $plan = [pscustomobject]@{scenario=$scenario; world=$world; worldFile=$knownWorldFile; coverage=$coverage; mods=@($entries.Values); baseline=$baseline; excluded=$omitted; optional=$optionalMods}
 if ($Local) { Set-Field $plan localAddonIds @($selected.Keys | Sort-Object) }
 if ($PlanOnly -and !$Local -and $coverage -eq 'reviewed mission runtime requirements' -and $metadata.ownerId -eq '62D55563549DA97C') {

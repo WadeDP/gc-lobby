@@ -46,6 +46,22 @@ class ServerPlanTests(unittest.TestCase):
         return make_plan(self.assignment, self.deployment, self.installed, ["0000000000000001"],
                          {"bindPort": 2010, "game": {"name": "test", "mods": [{"modId": "OLD"}]}}, mode)
 
+    def test_compatibility_requires_both_transitive_dependencies(self):
+        ace, rhs, patch = "65AD7D0D9941A380", "595F2BF2F44836FB", "69D0C0E789FF456C"
+        for key in (ace, rhs, patch):
+            self.installed[key] = dict(self.installed["0000000000000006"], id=key)
+        deps = self.installed["0000000000000005"]["dependencies"]
+        for triggers in ([ace], [rhs], [ace, "1337C0DE5DABBEEF"], [ace, rhs]):
+            deps[:] = triggers
+            if "1337C0DE5DABBEEF" in triggers:
+                self.installed[triggers[1]] = self.installed["0000000000000006"]
+            for mode in ("workshop", "local"):
+                ids = [mod["modId"] for mod in self.plan(mode)["mods"]]
+                self.assertEqual(ids.count(patch), int(ace in triggers and rhs in triggers))
+        del self.installed[patch]
+        with self.assertRaisesRegex(ValueError, patch):
+            self.plan()
+
     def test_selected_closure_and_cycles(self):
         plan = self.plan()
         self.assertEqual([m["modId"] for m in plan["mods"]], [f"{x:016X}" for x in range(1, 6)])

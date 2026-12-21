@@ -19,6 +19,25 @@ empty cache can still download a new release. If the version cannot be verified,
 the launcher warns and lets Reforger try. Install the rebuilt
 `external/Start-GCMission.bat` on the server to use this check.
 
+## Conditional compatibility addons
+
+Add a row to `compatibility.json` with the patch name, Workshop `modId` and
+all prerequisite GUIDs in `requires`. Rebuild with `Build-Launcher.ps1` and
+deploy the resulting batch file. The dedicated Python planner reads the same
+file alongside `server_plan.py`.
+
+Both planners expand mandatory roots through native dependencies before
+selecting patches. New patches can satisfy further rules. ACE RHS Compat Dev
+activates for ACE Core Dev plus RHS Status Quo, including RHS required by
+another mod. An isolated RHS content pack does not require Status Quo.
+An optional baseline entry alone cannot trigger a required patch. Explicit
+patch selections and exclusions in the Windows launcher take precedence.
+
+The Windows launcher uses installed projects and queries Workshop for missing
+projects on remote launches. Check the plan after updating the server cache.
+Manual game presets and standalone Workbench launches bypass the launcher.
+GC Workshop selects the patch explicitly because that collection includes RHS.
+
 ## Before publishing Missions Dev
 
 On the publishing machine, run this from the GC Lobby checkout with Python 3

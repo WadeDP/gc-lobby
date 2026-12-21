@@ -20,6 +20,14 @@ try {
         $id = [regex]::Match($Uri, '[0-9A-F]{16}').Value
         $asset = @{id=$id;name=$id;currentVersionNumber='1.0.0';dependencies=@()
             versions=@(@{version='1.0.0';published=$true;dependenciesCount=0})}
+        if ($id -in @($owner,'623555110E2B2CA1')) {
+            $asset.dependencies = @(@{asset=@{id='65AD7D0D9941A380';name='ACE Core'}})
+            $asset.versions[0].dependenciesCount = 1
+        }
+        if ($id -eq '1111222233334444') {
+            $asset.dependencies = @(@{asset=@{id='595F2BF2F44836FB';name='RHS'}})
+            $asset.versions[0].dependenciesCount = 1
+        }
         $body = @{props=@{pageProps=@{asset=$asset}}} | ConvertTo-Json -Depth 8 -Compress
         [pscustomobject]@{Content='<script id="__NEXT_DATA__">'+$body+'</script>'}
     }
@@ -40,6 +48,31 @@ try {
         if ($managed.mods | Where-Object { $_.PSObject.Properties['version'] }) { throw 'Workshop launch pinned a mod version.' }
     }
     Write-Output 'Manual and managed plans match before and after editing the server baseline.'
+    $patch = '69D0C0E789FF456C'
+    foreach ($case in @(
+        @{root='595F2BF2F44836FB';required=$true;expected=1},
+        @{root='1111222233334444';required=$true;expected=1},
+        @{root='595F2BF2F44836FB';required=$false;expected=0},
+        @{root='1337C0DE5DABBEEF';required=$true;expected=0}
+    )) {
+        @{game=@{mods=@(@{modId=$case.root;required=$case.required})}} |
+            ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $config
+        $result = & $launcher @options
+        if (@($result.mods | Where-Object modId -eq $patch).Count -ne $case.expected) {
+            throw "Wrong patch selection for $($case.root), required=$($case.required)"
+        }
+    }
+    $rhs = '595F2BF2F44836FB'
+    $choice = @{standard=$false;exclude=@($patch);include=@($rhs);optional=@()}
+    $job = @{scenario=$metadata.scenario;world=$metadata.world;modSelection=$choice}
+    $job | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $root 'assignment.json')
+    $result = & $launcher @options -WorkerDirectory $root
+    if ($patch -in $result.mods.modId) { throw 'An explicitly excluded patch was reintroduced.' }
+    $choice.exclude = @()
+    $choice.include = @($rhs,$patch)
+    $job | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $root 'assignment.json')
+    $result = & $launcher @options -WorkerDirectory $root
+    if (@($result.mods | Where-Object modId -eq $patch).Count -ne 1) { throw 'Duplicate patch.' }
     $extra='CCCCCCCCCCCCCCCC'
     $choice=@{standard=$false;exclude=@($csi);include=@($extra);optional=@($extra)}
     $job=@{scenario=$metadata.scenario;world=$metadata.world;modSelection=$choice}

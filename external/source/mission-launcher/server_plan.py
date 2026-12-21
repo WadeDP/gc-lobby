@@ -142,6 +142,18 @@ def make_plan(assignment, deployment, installed, core_ids, template, mode):
         add(identity, "mission addon version requirement")
         if mode == "local" and selected[identity]["version"] != version:
             raise ValueError(f"Installed addon version mismatch for {identity}={version}")
+    rules = json.loads(Path(__file__).with_name("compatibility.json").read_text(encoding="utf-8"))
+    while True:
+        before = len(selected)
+        for rule in rules:
+            target = guid(rule["modId"])
+            triggers = {guid(x) for x in rule["requires"]}
+            if not triggers:
+                raise ValueError(f"Empty compatibility condition for {target}")
+            if target not in selected and triggers.issubset(selected):
+                add(target, "compatibility for " + ", ".join(sorted(triggers)))
+        if len(selected) == before:
+            break
     world_guid, world_path = reference(world)
     world_files = []
     for mod in selected.values():
