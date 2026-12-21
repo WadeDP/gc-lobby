@@ -662,7 +662,7 @@ modded class SCR_InventoryMenuUI
 			return;
 		}
 		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
-		if (controller && GC_GearSession.IsAdmin(m_Player) && GC_GearSession.s_bCrate)
+		if (controller && GC_GearSession.IsAdmin(m_Player) && (GC_GearSession.s_bCrate || GC_GearSession.s_bAllPlayers))
 		{
 			if (!GC_CatalogueTransfer.Insert(entry, m_Player, this))
 				GC_CatalogueTransferResult(false);

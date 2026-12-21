@@ -73,6 +73,9 @@ StringTable {
   CustomStringTableItem "{8A00323DE2000007}" { Id "GC-Vehicle_NoSpace" Target_en_us "No clear spawn position nearby." }
   CustomStringTableItem "{8A00323DE2000008}" { Id "GC-Vehicle_Spawned" Target_en_us "Vehicle spawned." }
   CustomStringTableItem "{618DBD5BF860DA02}" { Id "GC-Gear_Crate" Target_en_us "Crate" }
+  CustomStringTableItem "{618DBD5BF860DB40}" { Id "GC-Gear_AllPlayers" Target_en_us "All players" }
+  CustomStringTableItem "{618DBD5BF860DB41}" { Id "GC-Gear_AllEach" Target_en_us "All players (amount per player)" }
+  CustomStringTableItem "{618DBD5BF860DB42}" { Id "GC-Gear_AllResult" Target_en_us "Full amount received by %1 of %2 players. Partial grants: %3." }
   CustomStringTableItem "{618DBD5BF860DA03}" { Id "GC-Gear_Vicinity" Target_en_us "Vicinity" }
   CustomStringTableItem "{618DBD5BF860DA04}" { Id "GC-Gear_Amount" Target_en_us "Amount" }
   CustomStringTableItem "{618DBD5BF860DA05}" { Id "GC-Gear_Add" Target_en_us "Add" }

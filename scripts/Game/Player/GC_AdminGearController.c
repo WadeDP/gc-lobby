@@ -3,6 +3,7 @@ modded class GC_LobbyPlayerController
 {
 	protected bool m_bGC_GearPending;
 	protected bool m_bGC_GearServerBusy;
+	protected ref GC_AllGearGrant m_GC_AllGrant;
 	protected int m_iGC_GearRequestRevision;
 	protected RplId m_GC_GearCrate;
 	protected RplId m_GC_ServerGearCrate;
@@ -164,6 +165,8 @@ modded class GC_LobbyPlayerController
 		if (!m_bGC_GearAuditOpen)
 			return;
 		m_bGC_GearAuditOpen = false;
+		if (m_GC_AllGrant)
+			m_GC_AllGrant.m_bCancelled = true;
 		GC_AdminActionLogger.Log(GetPlayerId(), "gear-close", "character=" + GC_AdminGearAudit.Entity(GetControlledEntity()), "client-reported-close");
 	}
 
@@ -243,6 +246,8 @@ modded class GC_LobbyPlayerController
 	{
 		if (m_iGC_GearView < 0 || GC_IsGearPending() || !GC_GearSession.IsAdmin(GetControlledEntity()))
 			return false;
+		if (GC_GearSession.s_bAllPlayers)
+			return GC_RequestGearAmount(prefab, 1);
 		RplId targetId;
 		if (target)
 			targetId = Replication.FindItemId(target);
@@ -272,7 +277,81 @@ modded class GC_LobbyPlayerController
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void GC_InsertGearItem(ResourceName prefab, RplId characterId, RplId storageId, int slot, bool automatic, bool toCrate, RplId crateId, int view, bool depositOnly = false, bool last = false)
+	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
+	protected void GC_RpcAskAllGear(ResourceName prefab, RplId characterId, int amount)
+	{
+		string context = string.Format("all-players prefab=%1 per-player=%2 character=%3", prefab, amount, characterId);
+		if (!GC_AuthorizeGear("gear-spawn", context))
+		{
+			Rpc(GC_RpcDoGearResult, false, "Admin login required.");
+			return;
+		}
+		GC_ItemCatalogueEntry entry = GC_ItemCatalogue.ReadResource(prefab);
+		if (!m_bGC_GearAuditOpen || m_bGC_GearServerBusy || m_GC_AllGrant || m_GC_ServerGearView
+			|| !characterId.IsValid() || characterId != GC_GearEntityId(GetControlledEntity()) || amount < 1 || !entry || !entry.m_bPortable)
+		{
+			GC_AdminActionLogger.Log(GetPlayerId(), "gear-spawn", context, "rejected-unavailable");
+			Rpc(GC_RpcDoGearResult, false, "Item or inventory unavailable.");
+			return;
+		}
+
+		PlayerManager players = GetGame().GetPlayerManager();
+		m_GC_AllGrant = new GC_AllGearGrant();
+		m_GC_AllGrant.m_sContext = context;
+		m_GC_AllGrant.m_sPrefab = prefab;
+		m_GC_AllGrant.m_Actor = characterId;
+		m_GC_AllGrant.m_iAmount = amount;
+		players.GetPlayers(m_GC_AllGrant.m_aPlayers);
+		foreach (int id : m_GC_AllGrant.m_aPlayers)
+			m_GC_AllGrant.m_aBodies.Insert(GC_GearEntityId(players.GetPlayerControlledEntity(id)));
+		GC_AdminActionLogger.Log(GetPlayerId(), "gear-spawn", context, "accepted");
+		GC_ContinueAllGear();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_ContinueAllGear()
+	{
+		GC_AllGearGrant grant = m_GC_AllGrant;
+		if (!grant)
+			return;
+		if (grant.m_bCancelled || !m_bGC_GearAuditOpen || grant.m_Actor != GC_GearEntityId(GetControlledEntity())
+			|| !GC_AuthorizeGear("gear-spawn", grant.m_sContext))
+		{
+			GC_EndAllGear(true);
+			return;
+		}
+		if (grant.m_iIndex >= grant.m_aPlayers.Count())
+		{
+			GC_EndAllGear(false);
+			return;
+		}
+		GC_InsertGearItem(grant.m_sPrefab, grant.m_Actor, RplId.Invalid(), -1, true, false, RplId.Invalid(), 0, true, false, grant);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_EndAllGear(bool stopped)
+	{
+		GC_AllGearGrant grant = m_GC_AllGrant;
+		if (stopped && grant.m_iAdded > 0)
+			grant.m_iPartial++;
+		string result = string.Format("full=%1 partial=%2 total=%3 stopped=%4", grant.m_iFull, grant.m_iPartial, grant.m_aPlayers.Count(), stopped);
+		GC_AdminActionLogger.Log(GetPlayerId(), "gear-spawn", grant.m_sContext, result);
+		Rpc(GC_RpcDoAllGear, grant.m_iFull, grant.m_iPartial, grant.m_aPlayers.Count(), stopped);
+		m_GC_AllGrant = null;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
+	protected void GC_RpcDoAllGear(int full, int partial, int total, bool stopped)
+	{
+		string message = string.Format(WidgetManager.Translate("#GC-Gear_AllResult"), full, total, partial);
+		if (stopped)
+			message = "Grant stopped. " + message;
+		GC_RpcDoGearResult(full > 0 || partial > 0, message);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_InsertGearItem(ResourceName prefab, RplId characterId, RplId storageId, int slot, bool automatic, bool toCrate, RplId crateId, int view, bool depositOnly = false, bool last = false, GC_AllGearGrant grant = null)
 	{
 		m_iGC_GearAuditRequest++;
 		string context = string.Format("request=%1 prefab=%2 quantity=1 requested-character=%3 requested-storage=%4 requested-slot=%5 automatic=%6 to-crate=%7 requested-crate=%8",
@@ -280,13 +359,15 @@ modded class GC_LobbyPlayerController
 		context += " character=" + GC_AdminGearAudit.Entity(GetControlledEntity());
 		if (view != 0)
 			context += " view=" + view;
-		if (!GC_AuthorizeGear("gear-spawn", context))
+		if (grant)
+			context += " all-players player=" + grant.m_aPlayers[grant.m_iIndex];
+		else if (!GC_AuthorizeGear("gear-spawn", context))
 		{
 			Rpc(GC_RpcDoGearResult, false, "Admin login required.");
 			return;
 		}
 		IEntity owner = GetControlledEntity();
-		if (m_bGC_GearServerBusy)
+		if (m_bGC_GearServerBusy || m_GC_AllGrant != grant)
 		{
 			GC_AdminActionLogger.Log(GetPlayerId(), "gear-spawn", context, "rejected-busy");
 			Rpc(GC_RpcDoGearResult, false, "Inventory busy.");
@@ -297,7 +378,22 @@ modded class GC_LobbyPlayerController
 			GC_FinishGear(false, context, "Character changed or inventory busy.");
 			return;
 		}
-		if (view != 0)
+		if (grant)
+		{
+			int id = grant.m_aPlayers[grant.m_iIndex];
+			PlayerManager players = GetGame().GetPlayerManager();
+			ChimeraCharacter body = ChimeraCharacter.Cast(players.GetPlayerControlledEntity(id));
+			if (!players.IsPlayerConnected(id) || !body || body.IsDeleted() || !grant.m_aBodies[grant.m_iIndex].IsValid()
+				|| GC_GearEntityId(body) != grant.m_aBodies[grant.m_iIndex] || body.FindComponent(GC_LobbySpectatorBodyComponent)
+				|| !body.GetCharacterController() || body.GetCharacterController().IsDead())
+			{
+				GC_FinishGear(false, context, "Player inventory unavailable.");
+				return;
+			}
+			owner = body;
+			context += " recipient=" + GC_AdminGearAudit.Entity(owner);
+		}
+		else if (view != 0)
 		{
 			owner = GC_ResolveGearView(view);
 			if (!owner || toCrate)
@@ -355,7 +451,7 @@ modded class GC_LobbyPlayerController
 		callback.m_sContext = context;
 		callback.m_iActorId = GetPlayerId();
 		callback.m_sActorIdentity = SCR_PlayerIdentityUtils.GetPlayerIdentityId(GetPlayerId());
-		if (depositOnly)
+		if (depositOnly && !grant)
 		{
 			callback.m_sCountedItem = WidgetManager.Translate(entry.m_sName);
 			if (callback.m_sCountedItem.IsEmpty())
@@ -381,6 +477,12 @@ modded class GC_LobbyPlayerController
 			outcome = "completed: " + message;
 		if (logResult)
 			GC_AdminActionLogger.Log(GetPlayerId(), "gear-spawn", context, outcome);
+		if (m_GC_AllGrant)
+		{
+			m_GC_AllGrant.Record(success);
+			GetGame().GetCallqueue().CallLater(GC_ContinueAllGear, 1);
+			return;
+		}
 		Rpc(GC_RpcDoGearResult, success, message);
 	}
 
@@ -439,6 +541,13 @@ modded class GC_LobbyPlayerController
 	{
 		if (m_iGC_GearView < 0 || amount < 1 || GC_IsGearPending() || !GC_GearSession.IsAdmin(GetControlledEntity()))
 			return false;
+		if (GC_GearSession.s_bAllPlayers)
+		{
+			m_bGC_GearPending = true;
+			m_iGC_GearRequestRevision = GC_GearSession.GetRevision();
+			Rpc(GC_RpcAskAllGear, prefab, GC_GearEntityId(GetControlledEntity()), amount);
+			return true;
+		}
 		m_sGC_GearAmountPrefab = prefab;
 		m_iGC_GearAmount = amount;
 		m_iGC_GearAdded = 0;
@@ -625,6 +734,8 @@ modded class GC_LobbyPlayerController
 		if (Replication.IsServer() && m_bGC_GearAuditOpen)
 		{
 			m_bGC_GearAuditOpen = false;
+			if (m_GC_AllGrant)
+				m_GC_AllGrant.m_bCancelled = true;
 			GC_AdminActionLogger.Log(GetPlayerId(), "gear-close", "character=" + GC_AdminGearAudit.Entity(GetControlledEntity()), "controller-shutdown");
 		}
 		m_bGC_GearPending = false;
@@ -835,7 +946,7 @@ modded class GC_LobbyPlayerController
 		if (item)
 			inventory = InventoryItemComponent.Cast(item.FindComponent(InventoryItemComponent));
 		if (!manager || !source || !inventory || !inventory.GetParentSlot() || inventory.GetParentSlot().GetStorage() != source
-			|| (!crate && !manager.Contains(item)) || m_bGC_GearServerBusy || manager.IsInventoryLocked())
+			|| (!crate && !manager.Contains(item)) || m_bGC_GearServerBusy || m_GC_AllGrant || manager.IsInventoryLocked())
 		{
 			GC_AdminActionLogger.Log(GetPlayerId(), "gear-edit", context, "rejected-unavailable");
 			Rpc(GC_RpcDoGearResult, false, "Inventory changed or busy.");
@@ -884,6 +995,37 @@ modded class GC_LobbyPlayerController
 			accepted = manager.TryMoveItemToStorage(item, target, slot, callback);
 		if (!accepted)
 			callback.OnFailed();
+	}
+}
+
+//! Server snapshot. A changed body cannot inherit a queued grant.
+class GC_AllGearGrant
+{
+	ref array<int> m_aPlayers = {};
+	ref array<RplId> m_aBodies = {};
+	ResourceName m_sPrefab;
+	string m_sContext;
+	RplId m_Actor;
+	int m_iAmount;
+	int m_iIndex;
+	int m_iAdded;
+	int m_iFull;
+	int m_iPartial;
+	bool m_bCancelled;
+
+	//------------------------------------------------------------------------------------------------
+	void Record(bool success)
+	{
+		if (success)
+			m_iAdded++;
+		if (success && m_iAdded < m_iAmount)
+			return;
+		if (m_iAdded == m_iAmount)
+			m_iFull++;
+		else if (m_iAdded > 0)
+			m_iPartial++;
+		m_iIndex++;
+		m_iAdded = 0;
 	}
 }
 

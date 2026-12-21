@@ -5,6 +5,7 @@ class GC_GearQuantityDialog : SCR_EditboxDialogUi
 	protected string m_sItemName;
 	protected int m_iRevision;
 	protected bool m_bCrate;
+	protected bool m_bAllPlayers;
 	protected int m_iView;
 	protected bool m_bSynchronizing;
 	protected SCR_SliderComponent m_Slider;
@@ -20,6 +21,7 @@ class GC_GearQuantityDialog : SCR_EditboxDialogUi
 		m_sItemName = entry.m_sName;
 		m_iRevision = GC_GearSession.GetRevision();
 		m_bCrate = GC_GearSession.s_bCrate;
+		m_bAllPlayers = GC_GearSession.s_bAllPlayers;
 		m_iView = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController()).GC_GetGearView();
 	}
 
@@ -29,6 +31,8 @@ class GC_GearQuantityDialog : SCR_EditboxDialogUi
 		super.OnMenuOpen(preset);
 		SetTitle(string.Format(WidgetManager.Translate("#GC-Gear_AddItem"), m_sItemName));
 		string destination = WidgetManager.Translate("#GC-Gear_Inventory");
+		if (m_bAllPlayers)
+			destination = WidgetManager.Translate("#GC-Gear_AllEach");
 		if (m_bCrate)
 			destination = WidgetManager.Translate("#GC-Gear_Crate");
 		if (m_iView > 0)
@@ -139,7 +143,7 @@ class GC_GearQuantityDialog : SCR_EditboxDialogUi
 		if (!controller || !ParseAmount(m_Editbox.GetValue(), amount))
 			return;
 		if (!GC_GearSession.IsAdmin(controller.GetControlledEntity()) || m_iRevision != GC_GearSession.GetRevision()
-			|| m_bCrate != GC_GearSession.s_bCrate || m_iView != controller.GC_GetGearView())
+			|| m_bAllPlayers != GC_GearSession.s_bAllPlayers || m_bCrate != GC_GearSession.s_bCrate || m_iView != controller.GC_GetGearView())
 		{
 			Close();
 			return;

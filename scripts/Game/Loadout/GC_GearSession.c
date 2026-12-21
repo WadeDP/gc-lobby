@@ -6,6 +6,7 @@ class GC_GearSession
 	protected static GC_LobbyPlayerController s_AdminController;
 	protected static int s_iRevision;
 	static bool s_bCrate;
+	static bool s_bAllPlayers;
 
 	//------------------------------------------------------------------------------------------------
 	static int GetRevision()
@@ -61,6 +62,7 @@ class GC_GearSession
 		s_iRevision++;
 		s_Mode = GC_LobbyGameMode.GetGameMode();
 		s_bCrate = false;
+		s_bAllPlayers = false;
 		GC_AdminToolsComponent.Close();
 		manager.OpenInventory();
 		return true;
@@ -80,6 +82,7 @@ class GC_GearSession
 		s_Owner = null;
 		s_Mode = null;
 		s_bCrate = false;
+		s_bAllPlayers = false;
 	}
 
 	//------------------------------------------------------------------------------------------------

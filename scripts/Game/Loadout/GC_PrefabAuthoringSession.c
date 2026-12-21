@@ -23,7 +23,7 @@ class GC_PrefabAuthoringSession
 			return false;
 		if (!GC_GearSession.IsWorkbench(owner) && !GC_GearSession.IsAdmin(owner))
 			return false;
-		return controller.GC_GetGearView() == 0 && !GC_GearSession.s_bCrate
+		return controller.GC_GetGearView() == 0 && !GC_GearSession.s_bCrate && !GC_GearSession.s_bAllPlayers
 			&& Workbench.GetModule(WorldEditor) && owner.FindComponent(SCR_InventoryStorageManagerComponent);
 	}
 

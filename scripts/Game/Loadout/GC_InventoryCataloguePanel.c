@@ -136,6 +136,7 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 			m_Destination.AddItem("#GC-Gear_Inventory");
 			m_Destination.AddItem("#GC-Gear_Crate");
 			m_Destination.AddItem("#GC-Vehicle_Browser");
+			m_Destination.AddItem("#GC-Gear_AllPlayers");
 			m_GearPlayers = GC_AdminPlayerPicker.Cast(m_DestinationRoot.FindAnyWidget("GearPlayers").FindHandler(GC_AdminPlayerPicker));
 			m_GearPlayers.m_OnChanged.Insert(OnGearPlayer);
 			m_VehiclePanel = m_DestinationRoot.FindAnyWidget("VehiclePanel");
@@ -886,12 +887,7 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 		if (m_Destination)
 		{
 			m_Destination.GetRootWidget().SetEnabled(true);
-			int index;
-			if (GC_GearSession.s_bCrate)
-				index = 1;
-			if (m_bVehicleView)
-				index = 2;
-			m_Destination.SetCurrentItem(index, false, false, false);
+			m_Destination.SetCurrentItem(GearDestinationIndex(), false, false, false);
 		}
 		m_fFeedbackTime = 4;
 		TextWidget.Cast(m_Root.FindAnyWidget("Status")).SetText(message);
@@ -904,6 +900,7 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 		if (!controller || !GC_GearSession.IsAdmin(controller.GetControlledEntity()))
 			return;
 		m_GearPlayers.CloseRoster();
+		GC_GearSession.s_bAllPlayers = false;
 		GC_GearSession.s_bCrate = false;
 		SetCrateView(false);
 		SetVehicleView(false);
@@ -961,6 +958,18 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 	}
 
 	//------------------------------------------------------------------------------------------------
+	protected int GearDestinationIndex()
+	{
+		if (GC_GearSession.s_bAllPlayers)
+			return 3;
+		if (m_bVehicleView)
+			return 2;
+		if (GC_GearSession.s_bCrate)
+			return 1;
+		return 0;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void OnDestination(SCR_ComboBoxComponent combo, int index)
 	{
 		GC_LobbyPlayerController controller = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
@@ -968,15 +977,11 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 			return;
 		if (controller.GC_IsGearPending())
 		{
-			int current;
-			if (GC_GearSession.s_bCrate)
-				current = 1;
-			if (m_bVehicleView)
-				current = 2;
-			combo.SetCurrentItem(current, false, false, false);
+			combo.SetCurrentItem(GearDestinationIndex(), false, false, false);
 			return;
 		}
 		ResetGearPlayer(controller);
+		GC_GearSession.s_bAllPlayers = index == 3;
 		SetVehicleView(index == 2);
 		if (index != 1)
 			GC_GearSession.s_bCrate = false;
