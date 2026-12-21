@@ -204,6 +204,10 @@ modded class GC_LobbyPlayerController
 				input.SetActionValue("CarBrake", input.GetActionValue("GC_DriveTurretBrake"));
 			if (left || right)
 				input.SetActionValue("CarSteering", input.GetActionValue("GC_DriveTurretSteering"));
+
+			// Q/E traverse independently of the arrow keys and steering.
+			left = Math.Max(left, input.GetActionValue("GC_DriveTurretQ"));
+			right = Math.Max(right, input.GetActionValue("GC_DriveTurretE"));
 		}
 
 		input.SetActionValue("TurretRotateUp", up);
@@ -274,7 +278,10 @@ modded class GC_LobbyPlayerController
 		if (input.GetActionTriggered("CarTurbo") || m_bGC_DriveTurbo)
 			buttons |= GC_SeatDrive.TURBO;
 
-		int shift = GC_ReadGear(input);
+		// Q/E tap to shift and hold for reverse/first. Reserve both gestures for traverse.
+		int shift;
+		if (!groundTurret || (!input.GetActionValue("GC_DriveTurretQ") && !input.GetActionValue("GC_DriveTurretE")))
+			shift = GC_ReadGear(input);
 		int change;
 		if (shift != m_iGC_LastShift)
 			change = shift;

@@ -27,8 +27,9 @@ its own setting and one AI driver life.
 
 During the match, enter a non-driver seat with the pilot or driver seat empty.
 Press **F8** to seat the AI and take control. Press **F8** again to release it.
-In ground turrets, WASD drives, the arrows rotate the turret where supported,
-and the mouse aims. In helicopters, Shift/Ctrl control collective, W/S pitch,
+In ground turrets, WASD drives and Q/E turn the turret left/right instead of
+shifting gears. Arrow keys also rotate the turret where supported. The mouse
+aims. In helicopters, Shift/Ctrl control collective, W/S pitch,
 A/D roll and Q/E yaw. If the AI dies or loses consciousness, control ends.
 Removing the casualty or toggling the setting cannot restore that vehicle's AI life.
 
