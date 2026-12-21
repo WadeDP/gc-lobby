@@ -12,6 +12,26 @@ ID/mount is `GlobalConflictsLobbyDev`; its addon GUID remains `6A115D5DFF7ED870`
 Existing resource GUIDs, profile paths, database schema, `Lobby2` tool argument
 keys and the `LOBBY2` compatibility define retain their existing contracts.
 
+## AI drivers
+
+AI driving is off by default. Each supported ground vehicle or helicopter has
+its own setting and one AI driver life.
+
+- **Workbench** — Add `GC_AIDriverComponent` under **GC Lobby → Mission** to the
+  vehicle root and save the mission. Adding it to a prefab enables every instance
+  of that prefab.
+- **Game Master** — Log in as an admin, right-click the vehicle, open **Edit
+  Properties → Lobby**, change **AI Driver** and confirm. This overrides the
+  authored setting for that vehicle until the session ends. Disabling it releases
+  control and removes a healthy AI immediately. Land or park first.
+
+During the match, enter a non-driver seat with the pilot or driver seat empty.
+Press **F8** to seat the AI and take control. Press **F8** again to release it.
+In ground turrets, WASD drives, the arrows rotate the turret where supported,
+and the mouse aims. In helicopters, Shift/Ctrl control collective, W/S pitch,
+A/D roll and Q/E yaw. If the AI dies or loses consciousness, control ends.
+Removing the casualty or toggling the setting cannot restore that vehicle's AI life.
+
 ## Join in progress
 
 Set **Join in progress** on the GC Lobby game mode. **Manual** is the default.

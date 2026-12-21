@@ -82,7 +82,7 @@ modded class GC_LobbyPlayerController
 			return null;
 
 		Vehicle vehicle = Vehicle.Cast(seat.GetOwner().GetRootParent());
-		if (!vehicle || !vehicle.GetPhysics())
+		if (!vehicle || !vehicle.GetPhysics() || !mode.GC_CanUseAIDriver(vehicle))
 			return null;
 
 		GC_LobbyPlayerController player = GC_LobbyPlayerController.Cast(this);

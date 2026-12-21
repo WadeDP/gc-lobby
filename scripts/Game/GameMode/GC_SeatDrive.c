@@ -403,8 +403,89 @@ class GC_SeatDrive
 modded class GC_LobbyGameMode
 {
 	protected ref array<ref GC_SeatDrive> m_aGC_SeatDrives = {};
-	// Weak references bind the spent life to this vehicle instance, even after body removal.
-	protected ref array<VehicleControllerComponent> m_aGC_LostDrivers = {};
+	// Replicate only departures from the authored setting, including to late joiners.
+	[RplProp()]
+	protected ref array<RplId> m_aGC_DriverOverrides = {};
+	[RplProp()]
+	protected ref array<RplId> m_aGC_LostDrivers = {};
+
+	//------------------------------------------------------------------------------------------------
+	bool GC_SupportsAIDriver(Vehicle vehicle)
+	{
+		if (!vehicle || !Replication.FindItemId(vehicle).IsValid())
+			return false;
+
+		VehicleControllerComponent controller = VehicleControllerComponent.Cast(vehicle.GetVehicleController());
+		return controller && controller.GetPilotCompartmentSlot()
+			&& (CarControllerComponent.Cast(controller) || HelicopterControllerComponent.Cast(controller));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool GC_IsAIDriverEnabled(Vehicle vehicle)
+	{
+		bool authored = vehicle.FindComponent(GC_AIDriverComponent) != null;
+		return authored != m_aGC_DriverOverrides.Contains(Replication.FindItemId(vehicle));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool GC_CanUseAIDriver(Vehicle vehicle)
+	{
+		return GC_IsAIDriverEnabled(vehicle) && !m_aGC_LostDrivers.Contains(Replication.FindItemId(vehicle));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GC_PruneDriverVehicles(array<RplId> ids)
+	{
+		for (int i = ids.Count() - 1; i >= 0; i--)
+		{
+			if (!Replication.FindItem(ids[i]))
+				ids.Remove(i);
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void GC_SetAIDriverEnabled(int requester, Vehicle vehicle, bool enabled)
+	{
+		if (!Replication.IsServer() || GetGameMode() != this)
+			return;
+
+		string target = string.Format("vehicle=%1 enabled=%2", vehicle, enabled);
+		GC_LobbyManager lobby = GetLobbyManagerComponent();
+		if (!lobby)
+		{
+			GC_AdminActionLogger.Log(requester, "editor-ai-driver", target, "rejected-no-lobby");
+			return;
+		}
+		if (!lobby.AuthorizeAdminAction(requester, "editor-ai-driver", target))
+			return;
+
+		if (!GC_SupportsAIDriver(vehicle))
+		{
+			GC_AdminActionLogger.Log(requester, "editor-ai-driver", target, "rejected-vehicle");
+			return;
+		}
+
+		if (GC_IsAIDriverEnabled(vehicle) != enabled)
+		{
+			GC_PruneDriverVehicles(m_aGC_DriverOverrides);
+			RplId id = Replication.FindItemId(vehicle);
+			if (m_aGC_DriverOverrides.Contains(id))
+				m_aGC_DriverOverrides.RemoveItem(id);
+			else
+				m_aGC_DriverOverrides.Insert(id);
+			Replication.BumpMe();
+
+			if (!enabled)
+			{
+				for (int i = m_aGC_SeatDrives.Count() - 1; i >= 0; i--)
+				{
+					if (m_aGC_SeatDrives[i].m_Controller == vehicle.GetVehicleController())
+						GC_EndSeatDrive(i);
+				}
+			}
+		}
+		GC_AdminActionLogger.Log(requester, "editor-ai-driver", target, "accepted");
+	}
 
 	//------------------------------------------------------------------------------------------------
 	protected void GC_EndSeatDrive(int index)
@@ -414,8 +495,12 @@ modded class GC_LobbyGameMode
 		drive.Release();
 		if (drive.DriverAlive())
 			drive.RemoveDriver();
-		else if (drive.m_Controller)
-			m_aGC_LostDrivers.Insert(drive.m_Controller);
+		else if (drive.m_Controller && drive.m_Controller.GetOwner())
+		{
+			GC_PruneDriverVehicles(m_aGC_LostDrivers);
+			m_aGC_LostDrivers.Insert(Replication.FindItemId(drive.m_Controller.GetOwner()));
+			Replication.BumpMe();
+		}
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -435,12 +520,7 @@ modded class GC_LobbyGameMode
 			return true;
 		}
 
-		for (int i = m_aGC_LostDrivers.Count() - 1; i >= 0; i--)
-		{
-			if (!m_aGC_LostDrivers[i])
-				m_aGC_LostDrivers.Remove(i);
-		}
-		if (!take || player.GC_HasSeatDrive() || m_aGC_LostDrivers.Contains(controller))
+		if (!take || player.GC_HasSeatDrive())
 			return false;
 
 		ChimeraCharacter body = ChimeraCharacter.Cast(player.GetControlledEntity());
