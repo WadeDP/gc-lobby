@@ -596,18 +596,10 @@ class GC_KilledFromSnapshot
 		// deliberately rewrites near-vertical roots, which is inappropriate for
 		// a forensic killed-from reconstruction.
 		entity.GetWorldTransform(rootTransform);
-		if (!SCR_PlayerArsenalLoadout.ARSENALLOADOUT_COMPONENTS_TO_CHECK)
-			SCR_ArsenalManagerComponent.GetArsenalLoadoutComponentsToCheck(SCR_PlayerArsenalLoadout.ARSENALLOADOUT_COMPONENTS_TO_CHECK);
-		JsonSaveContext loadoutContext = new JsonSaveContext();
-		bool loadoutCaptured = SCR_PlayerArsenalLoadout.ReadLoadoutString(entity, loadoutContext);
-		if (loadoutCaptured)
-		{
-			loadout = loadoutContext.SaveToString();
-		}
-		else
-		{
-			PrintFormat("GC | Killed From | event=loadout-capture role=%1 result=failed entity=%2", role, entity, level: LogLevel.ERROR);
-		}
+		string failure;
+		if (!GC_VisualLoadout.Capture(entity, loadout, failure))
+			PrintFormat("GC | Killed From | event=loadout-capture role=%1 result=skipped reason=%2 entity=%3", role, failure, entity, level: LogLevel.WARNING);
+
 		VObject visualObject = entity.GetVObject();
 		if (visualObject)
 			visualObjectName = visualObject.GetResourceName();

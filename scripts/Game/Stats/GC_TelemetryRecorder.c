@@ -78,6 +78,9 @@ class GC_TelemetryRecorder
 	protected int m_iQueuedBytes;
 	protected ref GC_TelemetryBinaryBatch m_Binary = new GC_TelemetryBinaryBatch();
 	protected int m_iDropped;
+	protected int m_iSkippedAppearances;
+	protected int m_iObservationGaps;
+	protected int m_iMaxObservationGapMs;
 	protected float m_fBytes;
 	protected float m_fByteLimit;
 	protected int m_iActorSequence;
@@ -170,7 +173,25 @@ class GC_TelemetryRecorder
 		return string.Format("recording=%1 running=%2 sealed=%3 records=%4 batches=%5 bytes=%6 dropped=%7 actors=%8", m_sRecordingId, m_bRunning, m_bSealed, m_iSequence, m_iRevision, m_fBytes, m_iDropped, m_aActors.Count())
 			+ string.Format(" steps=%1 captureMs=%2 maxCaptureMs=%3 writeMs=%4 maxWriteMs=%5 stop=%6", m_iSteps, m_iCaptureMs, m_iMaxCaptureMs, m_iWriteMs, m_iMaxWriteMs, m_sStopReason)
 			+ string.Format(" tickMs=%1 maxTickMs=%2 flushes=%3 slowTicks=%4", m_iTickMs, m_iMaxTickMs, m_iFlushes, m_iSlowTicks)
+			+ string.Format(" skippedAppearances=%1 observationGaps=%2 maxObservationGapMs=%3", m_iSkippedAppearances, m_iObservationGaps, m_iMaxObservationGapMs)
 			+ " quotaMiB=" + (m_fByteLimit / 1048576.0);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void ObservationGap(string actor, float now, float interval)
+	{
+		m_iObservationGaps++;
+		m_iMaxObservationGapMs = Math.Max(m_iMaxObservationGapMs, Math.Round(interval));
+		if (m_iObservationGaps <= 5)
+			PrintFormat("GC | Telemetry gap | recording=%1 entity=%2 sessionMs=%3 intervalMs=%4", m_sRecordingId, actor, Math.Round(now), Math.Round(interval), level: LogLevel.WARNING);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void SkipAppearance(string actor, string reason)
+	{
+		m_iSkippedAppearances++;
+		if (m_iSkippedAppearances <= 5)
+			PrintFormat("GC | Telemetry appearance | recording=%1 entity=%2 sessionMs=%3 skipped=%4", m_sRecordingId, actor, Math.Round(Now()), reason, level: LogLevel.WARNING);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -212,12 +233,17 @@ class GC_TelemetryRecorder
 	}
 
 	//------------------------------------------------------------------------------------------------
-	int CommitRecord(JsonSaveContext context)
+	int CommitRecord(JsonSaveContext context, bool optionalAppearance = false)
 	{
 		if (!m_bRunning)
 			return 0;
 		context.EndObject();
 		string record = context.SaveToString();
+		// Optional appearance payloads can grow when JSON escapes nested loadouts.
+		// Leave the actor's revision pending for the next appearance sample.
+		if (optionalAppearance && (!context.IsValid() || !FitsRecord(record)))
+			return 0;
+
 		if (!context.IsValid())
 		{
 			Stop("overflow");
@@ -274,11 +300,17 @@ class GC_TelemetryRecorder
 	}
 
 	//------------------------------------------------------------------------------------------------
+	protected bool FitsRecord(string record)
+	{
+		return record.Length() >= 2 && m_iQueuedBytes + record.Length() + 1 <= MAX_QUEUED_BYTES && m_iRecordCount < 512;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected int CommitEncoded(string record)
 	{
 		if (!m_bRunning)
 			return 0;
-		if (record.Length() < 2 || m_iQueuedBytes + record.Length() + 1 > MAX_QUEUED_BYTES || m_iRecordCount >= 512)
+		if (!FitsRecord(record))
 		{
 			m_iDropped++;
 			Stop("overflow");

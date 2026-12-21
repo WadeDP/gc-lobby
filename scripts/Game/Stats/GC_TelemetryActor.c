@@ -422,7 +422,10 @@ class GC_TelemetryActor
 		vector velocity;
 		if (m_Entity.GetPhysics())
 			velocity = m_Entity.GetPhysics().GetVelocity();
-		bool discontinuity = m_fLastSample < 0 || now - m_fLastSample > 1000 || vector.DistanceSq(m_vLastPosition, position) > 10000;
+		bool observationGap = m_fLastSample >= 0 && now - m_fLastSample > 1000;
+		if (observationGap)
+			m_Recorder.ObservationGap(m_sId, now, now - m_fLastSample);
+		bool discontinuity = m_fLastSample < 0 || observationGap || vector.DistanceSq(m_vLastPosition, position) > 10000;
 		// Advance only after a successful observation, not a failed capture attempt.
 		m_vLastPosition = position;
 		m_fLastSample = now;
@@ -453,7 +456,7 @@ class GC_TelemetryActor
 		if (now - m_fLastAppearance >= 5000)
 		{
 			m_fLastAppearance = now;
-			SampleAppearance(finalState);
+			SampleAppearance();
 		}
 	}
 
@@ -654,34 +657,41 @@ class GC_TelemetryActor
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void SampleAppearance(bool finalState)
+	protected void SampleAppearance()
 	{
 		if (!m_Entity.GetVObject())
 			return;
-		if (!SCR_PlayerArsenalLoadout.ARSENALLOADOUT_COMPONENTS_TO_CHECK)
-			SCR_ArsenalManagerComponent.GetArsenalLoadoutComponentsToCheck(SCR_PlayerArsenalLoadout.ARSENALLOADOUT_COMPONENTS_TO_CHECK);
-		JsonSaveContext gear = new JsonSaveContext();
-		if (!SCR_PlayerArsenalLoadout.ReadLoadoutString(m_Entity, gear))
+		string loadout;
+		string failure;
+		if (!GC_VisualLoadout.Capture(m_Entity, loadout, failure))
+		{
+			m_Recorder.SkipAppearance(m_sId, failure);
 			return;
-		string loadout = gear.SaveToString();
+		}
 		if (loadout.Length() > 65536)
 		{
-			m_Recorder.Stop("overflow");
+			m_Recorder.SkipAppearance(m_sId, "oversized-loadout");
 			return;
 		}
 		string faction = FactionKey();
 		if (loadout == m_sLoadout && faction == m_sFaction)
 			return;
-		m_sLoadout = loadout;
-		m_sFaction = faction;
 		JsonSaveContext context = m_Recorder.BeginRecord("appearance");
 		context.WriteValue("entity", m_sId);
-		context.WriteValue("revision", m_iAppearanceRevision++);
+		context.WriteValue("revision", m_iAppearanceRevision);
 		context.WriteValue("faction", faction);
 		context.WriteValue("visualResource", m_Entity.GetVObject().GetResourceName());
 		context.WriteValue("loadoutFormat", "SCR_PlayerArsenalLoadout");
 		context.WriteValue("loadout", loadout);
-		m_Recorder.CommitRecord(context);
+		if (!m_Recorder.CommitRecord(context, true))
+		{
+			m_Recorder.SkipAppearance(m_sId, "record-unavailable");
+			return;
+		}
+
+		m_sLoadout = loadout;
+		m_sFaction = faction;
+		m_iAppearanceRevision++;
 	}
 
 }
