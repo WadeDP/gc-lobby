@@ -175,6 +175,7 @@ StringTable {
    Id "GC-Catalogue_Clothing"
    Target_en_us "Clothing"
   }
+  CustomStringTableItem "{618DBD5BF860DB43}" { Id "GC-Catalogue_Medical" Target_en_us "Medical" }
   CustomStringTableItem "{DC391DA320AF0009}" {
    Id "GC-Catalogue_Equipment"
    Target_en_us "Equipment"

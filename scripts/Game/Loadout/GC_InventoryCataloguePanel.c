@@ -112,7 +112,7 @@ class GC_InventoryCataloguePanel : ScriptedWidgetEventHandler
 			m_Opened.SetOpacity(0);
 		}
 		m_Root.AddHandler(this);
-		array<string> buttonNames = {"CategoryAll", "CategoryWeapons", "CategoryMagazines", "CategoryGrenades", "CategoryHeadwear", "CategoryClothing", "CategoryVests", "CategoryBackpacks", "CategoryEquipment", "CategoryAttachments"};
+		array<string> buttonNames = {"CategoryAll", "CategoryWeapons", "CategoryMagazines", "CategoryGrenades", "CategoryHeadwear", "CategoryClothing", "CategoryVests", "CategoryBackpacks", "CategoryEquipment", "CategoryMedical", "CategoryAttachments"};
 		foreach (string buttonName : buttonNames)
 			BindButton(m_Root.FindAnyWidget(buttonName));
 		m_Paging = SCR_SpinBoxPagingComponent.GetSpinBoxPagingComponent("CataloguePaging", m_Root);

@@ -9,6 +9,7 @@ class GC_ItemCatalogueEntry
 	ref array<string> m_aSourceAddons = {};
 	string m_sCategory;
 	bool m_bPortable;
+	bool m_bMedical;
 	string m_sEquipmentSlot;
 	string m_sSearch;
 	string m_sFactions;
@@ -16,6 +17,29 @@ class GC_ItemCatalogueEntry
 	typename m_MagazineWell;
 	ref array<string> m_aMountNames = {};
 	ref array<typename> m_aMountTypes = {};
+
+	//------------------------------------------------------------------------------------------------
+	//! Kits, medical storage and custom treatments may have no native health effect.
+	bool HasMedicalName()
+	{
+		string path = m_sPrefab.GetPath();
+		path.ToLower();
+		if (path.Contains("/medicine/") || path.Contains("/medical/"))
+			return true;
+
+		string file = FilePath.StripPath(path);
+		if (file.Contains("medical") || file.Contains("medbag") || file.Contains("medkit")
+			|| file.Contains("ifak") || file.Contains("firstaidkit") || file.Contains("first_aid_kit"))
+			return true;
+		if (file.Contains("bandage") || file.Contains("fielddressing") || file.Contains("tourniquet")
+			|| file.Contains("chestseal") || file.Contains("salinebag") || file.Contains("bloodbag"))
+			return true;
+
+		string displayName = m_sName;
+		displayName.ToLower();
+		return displayName.Contains("medical pouch") || displayName.Contains("medical bag")
+			|| displayName.Contains("medical kit") || displayName.Contains("first aid kit");
+	}
 
 	//------------------------------------------------------------------------------------------------
 	string GetSortKey(bool descending)
@@ -35,6 +59,8 @@ class GC_ItemCatalogueEntry
 	//------------------------------------------------------------------------------------------------
 	string GetCategoryLabel()
 	{
+		if (m_bMedical && m_sCategory == "Equipment")
+			return "#GC-Catalogue_Medical";
 		string label = m_sCategory;
 		if (m_sEquipmentSlot.StartsWith("Loadout"))
 		{
@@ -357,6 +383,17 @@ class GC_ItemCatalogue
 			typename componentType = className.ToType();
 			if (!componentType)
 				continue;
+			if (!entry.m_bMedical && componentType.IsInherited(SCR_ConsumableItemComponent))
+			{
+				BaseContainer effect = component.GetObject("m_ConsumableEffect");
+				if (effect)
+				{
+					typename effectType = effect.GetClassName().ToType();
+					// Canteens also inherit the health effect for stamina recovery.
+					entry.m_bMedical = effectType && effectType.IsInherited(SCR_ConsumableEffectHealthItems)
+						&& !effectType.IsInherited(SCR_ConsumableFlaskEffect);
+				}
+			}
 			if (!weapon && componentType.IsInherited(WeaponComponent))
 				weapon = component;
 			if (!magazine && componentType.IsInherited(BaseMagazineComponent))
@@ -481,8 +518,13 @@ class GC_ItemCatalogue
 				entry.m_sFactions += " " + m_aFactionKeys[f] + " ";
 		}
 		entry.m_sName.TrimInPlace();
+		// Keep the primary category for placement and the original equipment filters.
+		if (!entry.m_bMedical)
+			entry.m_bMedical = entry.HasMedicalName();
 		entry.m_sSearch = entry.m_sName + " " + entry.m_sNameKey + " " + prefab + " " + source + " " + entry.m_sCategory + " " + entry.m_sEquipmentSlot + " " + entry.m_sFactions;
 		entry.m_sSearch += " " + WidgetManager.Translate(entry.GetCategoryLabel());
+		if (entry.m_bMedical)
+			entry.m_sSearch += " medical";
 		foreach (string addon : entry.m_aSourceAddons)
 			entry.m_sSearch += " " + addon;
 		entry.m_sSearch.ToLower();
@@ -564,7 +606,7 @@ class GC_ItemCatalogue
 		if (!m_aItems.IsIndexValid(index) || !terms)
 			return false;
 		GC_ItemCatalogueEntry entry = m_aItems[index];
-		if (!category.IsEmpty() && entry.m_sCategory != category)
+		if (!category.IsEmpty() && entry.m_sCategory != category && !(category == "Medical" && entry.m_bMedical))
 			return false;
 		if (!equipmentSlot.IsEmpty() && entry.m_sEquipmentSlot != equipmentSlot)
 			return false;
