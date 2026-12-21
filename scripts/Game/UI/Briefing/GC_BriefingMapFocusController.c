@@ -1,8 +1,10 @@
 //! Owns the asynchronous map-pan/zoom lifecycle for briefing marker links.
 class GC_BriefingMapFocusController
 {
-	protected static const float PAN_DURATION = 0.4;
-	protected static const float ZOOM_DURATION = 0.7;
+	protected static const float PAN_DURATION = 1.6;
+	protected static const float ZOOM_DURATION = 2.8;
+	// Six standard wheel-down steps in SCR_MapCursorModule (0.94^6).
+	protected static const float FOCUS_ZOOM_SCALE = 0.69;
 	protected static const float TARGET_SCREEN_FRACTION = 0.34;
 	protected static const float CENTER_TOLERANCE = 0.05;
 	protected static const float ZOOM_TOLERANCE = 0.05;
@@ -106,10 +108,8 @@ class GC_BriefingMapFocusController
 	        float targetVisualPixels = mapShortSide * TARGET_SCREEN_FRACTION;
 	        targetZoom = currentZoom * targetVisualPixels / currentVisualPixels;
 
-	        if (targetZoom < mapEntity.GetMinZoom())
-	            targetZoom = mapEntity.GetMinZoom();
-	        else if (targetZoom > mapEntity.GetMaxZoom())
-	            targetZoom = mapEntity.GetMaxZoom();
+			targetZoom = Math.Min(targetZoom, mapEntity.GetMaxZoom());
+			targetZoom = Math.Max(targetZoom * FOCUS_ZOOM_SCALE, mapEntity.GetMinZoom());
 	    }
 
 	    vector markerPosition = focusMarker.GetWorldPosition();
