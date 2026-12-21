@@ -39,13 +39,25 @@ class GC_SeatDrive
 	//! Use the occupant's faction and character prefab without joining their group or claiming a role.
 	bool SeatDriver(ChimeraCharacter operatorBody)
 	{
+		PilotCompartmentSlot pilot = m_Controller.GetPilotCompartmentSlot();
+		if (!pilot || pilot.IsOccupied() || pilot.IsReserved())
+			return false;
+
+		EntitySlotInfo mount = pilot.GetPassengerPointInfo();
+		if (!mount)
+			return false;
+
 		Resource prefab = Resource.Load(SCR_ResourceNameUtils.GetPrefabName(operatorBody));
 		if (!prefab || !prefab.IsValid())
 			return false;
 
 		EntitySpawnParams params = new EntitySpawnParams();
 		params.TransformMode = ETransformMode.WORLD;
-		operatorBody.GetWorldTransform(params.Transform);
+		// The character spawns standing before the engine applies its seated pose.
+		// Lower it along the seat's up axis so its head starts below seated head
+		// height, near the driver and away from the operator's line of fire.
+		mount.GetWorldTransform(params.Transform);
+		params.Transform[3] = params.Transform[3] - params.Transform[1] * 1.1;
 		m_Driver = ChimeraCharacter.Cast(GetGame().SpawnEntityPrefab(prefab, null, params));
 		if (!m_Driver)
 			return false;
@@ -65,9 +77,8 @@ class GC_SeatDrive
 		if (affiliation && faction)
 			affiliation.SetAffiliatedFactionByKey(faction.GetFactionKey());
 
-		PilotCompartmentSlot pilot = m_Controller.GetPilotCompartmentSlot();
 		CompartmentAccessComponent access = m_Driver.GetCompartmentAccessComponent();
-		if (!pilot || pilot.IsOccupied() || pilot.IsReserved() || !access || !Replication.FindItemId(m_Driver).IsValid())
+		if (pilot.IsOccupied() || pilot.IsReserved() || !access || !Replication.FindItemId(m_Driver).IsValid())
 			return false;
 		m_DriverController = SCR_CharacterControllerComponent.Cast(m_Driver.GetCharacterController());
 		if (!m_DriverController || !access.GetInVehicle(pilot.GetOwner(), pilot, true, -1, ECloseDoorAfterActions.INVALID, false))
