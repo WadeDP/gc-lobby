@@ -22,8 +22,8 @@ AudioClass {
    }
    path "{CF1F9C4B120DE5F8}Sounds/VON/Von.sig"
   }
-  SignalClass "91001" {
-   id 91001
+  SignalClass "92173" {
+   id 92173
    name "Spectator routing"
    tl -512 -352
    res "{D392A10030000025}Sounds/VON/GC_FactionVoice.sig"
@@ -433,8 +433,8 @@ AudioClass {
     1 0
    }
   }
-  BusClass "91002" {
-   id 91002
+  BusClass "93191" {
+   id 93191
    name "Clean spectator speech"
    version 7
    tl -128 -128
@@ -442,8 +442,8 @@ AudioClass {
     ConnectionsClass "con:0" {
      id 0
      links {
-      ConnectionClass "91001:3" {
-       id 91001
+      ConnectionClass "92173:3" {
+       id 92173
        port 3
       }
      }
@@ -465,8 +465,8 @@ AudioClass {
     1 0
    }
   }
-  BusClass "91003" {
-   id 91003
+  BusClass "94215" {
+   id 94215
    name "Monitored radio"
    version 7
    tl -128 -256
@@ -474,8 +474,8 @@ AudioClass {
     ConnectionsClass "con:0" {
      id 0
      links {
-      ConnectionClass "91001:5" {
-       id 91001
+      ConnectionClass "92173:5" {
+       id 92173
        port 5
       }
      }
@@ -497,8 +497,8 @@ AudioClass {
     1 0
    }
   }
-  BusClass "91004" {
-   id 91004
+  BusClass "95239" {
+   id 95239
    name "Lobby receiver gain"
    version 7
    tl 32 -256
@@ -515,12 +515,12 @@ AudioClass {
     ConnectionsClass "con:64" {
      id 64
      links {
-      ConnectionClass "91002:65" {
-       id 91002
+      ConnectionClass "93191:65" {
+       id 93191
        port 65
       }
-      ConnectionClass "91003:65" {
-       id 91003
+      ConnectionClass "94215:65" {
+       id 94215
        port 65
       }
      }
@@ -711,8 +711,8 @@ AudioClass {
     ConnectionsClass "con:64" {
      id 64
      links {
-      ConnectionClass "91004:65" {
-       id 91004
+      ConnectionClass "95239:65" {
+       id 95239
        port 65
       }
      }

@@ -25,15 +25,15 @@ AudioSignalResClass {
     }
    }
    Intervals {
-    IOPItemOpConvertorRange Normal {
-     min 2.5
-     max 3.5
-     "out" 1
-    }
     IOPItemOpConvertorRange Lowered {
      min 1.5
      max 2.5
      "out" 0.3
+    }
+    IOPItemOpConvertorRange Normal {
+     min 2.5
+     max 3.5
+     "out" 1
     }
    }
   }
