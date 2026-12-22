@@ -11,6 +11,22 @@ Use **$reforger** for source research, scripting, Workbench and live verificatio
 
 **Local files.** Keep all non-Reforger mission work (notes, documents, references, drafts, scratch scripts, screenshots, logs and reports) under one local folder, `gc-reforger-missions/external/`. Use per-mission subfolders as useful. Before writing, ensure the Missions root `.gitignore` contains `/external/`, verify with `git check-ignore` and create the folder if absent. Never use Lobby's tracked `external/` for these files. Keep required game assets, metadata and catalogues in their native locations.
 
+## Mod scope
+
+Before planning edits, assign each change to the mod that owns the affected behavior or resource. Split requests across mods when needed. Recheck ownership when scope changes and before delivery.
+
+| Mod | What belongs here |
+| --- | --- |
+| GC Core | GC-wide base-game configuration, patches to third-party mods and dependencies, and integrations between them. Core owns changes to another mod's behavior or UI even when only Lobby matches use them. |
+| GC Lobby | The Lobby game mode, its phases, roles, briefing, after-action report and authoring tools. Extend Lobby when a mission needs a capability from the mode itself. Keep unrelated features out. |
+| GC Units | Unit definitions and associated content, including group and character prefabs, vehicles, equipment and loadouts. |
+| GC Missions | Scenario worlds, layers, headers, mission-local prefabs, data and custom scripts. Use existing Lobby capabilities here to implement a scenario's rules. |
+| GC Workshop | Dependency declarations only. The collection lets users download, update and load the full mod set together. Keep scripts, assets, patches and gameplay configuration out. |
+
+**Never mod or override an existing prefab in GC Missions.** For a mission-specific variant, inherit from or duplicate the source into a new resource with its own path and GUID. Reference the variant from the mission. Verify the source stays unchanged and still resolves for other consumers.
+
+**If no scope fits, propose a separate custom mod.** Explain why it is needed, any viable in-scope alternative, who must download and load it separately, and what it means for server setup, distribution, updates and maintenance. Always wait for explicit user confirmation of the custom mod and those implications before creating it or making the mission depend on it. A feature request alone is insufficient. Continue independent in-scope work while waiting.
+
 ## Creator folders
 
 Put all new GC Missions content and all mission-specific GC Units content under the mission creator's name. Use the creator's existing spelling and capitalization as the first folder after the required resource or script module root, before the mission name. Confirm the creator if unclear.

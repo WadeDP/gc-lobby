@@ -16,13 +16,15 @@ Start with every applicable standard below. Where the brief is silent, follow th
 
 Workbench checkouts normally live under `~/Documents/My Games/ArmaReforgerWorkbench/addons`. Check active mounts, manifests, branches and existing edits. Keep Dev and release identities separate.
 
-| Checkout | Dev GUID | Owns |
+Apply the [mod scope rules](../SKILL.md#mod-scope) to each change. Keep the full Workshop collection out of the server baseline.
+
+| Checkout | Dev GUID | Mod |
 | --- | --- | --- |
-| `gc-reforger-workshop` | `6B8E05204D634FA9` | Full authoring collection. Keep it out of the server baseline. |
-| `gc-reforger-missions` | `62D55563549DA97C` | Mission worlds, headers, local content and per-scenario providers. |
-| `gc-reforger-units` | `6156F2F771D5D73E` | Shared groups, characters, equipment, vehicles and loadouts. |
-| `gc-reforger-core` | `623555110E2B2CA1` | Shared systems and third-party integration including ACE and CSI. |
-| `gc-lobby` | `6A115D5DFF7ED870` | Phases, slot claims, framework, briefing, AAR and GC authoring tools. |
+| `gc-reforger-workshop` | `6B8E05204D634FA9` | GC Workshop |
+| `gc-reforger-missions` | `62D55563549DA97C` | GC Missions |
+| `gc-reforger-units` | `6156F2F771D5D73E` | GC Units |
+| `gc-reforger-core` | `623555110E2B2CA1` | GC Core |
+| `gc-lobby` | `6A115D5DFF7ED870` | GC Lobby |
 
 - Preserve author credit and valid resource identities. Check agreement before redesigning someone else's work. Prefer `worlds/<Author>/<Name>/<Name>.ent` with sibling `<Name>_Layers/` and local `Prefabs/`. New headers go in `Missions/<Author>/<Name>.conf`. Use PascalCase filenames without type or count.
 - Use a concise title within the wiki's 50-character budget. Fill structured type and min/max fields. Keep compatible legacy names. Use `TVT (24-48) Last Bastion` style in submissions.
