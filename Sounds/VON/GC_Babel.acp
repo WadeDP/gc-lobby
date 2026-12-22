@@ -371,6 +371,36 @@ AudioClass {
     Q 0.8
    }
   }
+  FilterClass "103222" {
+   id 103222
+   name "Babel speech level compensation"
+   version 5
+   tl -832 -928
+   ins {
+    ConnectionsClass "con:0" {
+     id 0
+     links {
+      ConnectionClass "92173:4" {
+       id 92173
+       port 4
+      }
+     }
+    }
+   }
+   pi {
+    1 0
+   }
+   pu {
+    1 0
+   }
+   wetDry 0
+   DSPObject BiquadDSPTypeClass dsp {
+    biquadType LowShelf
+    fc 5000
+    Q 0.707
+    gain 10
+   }
+  }
   FilterClass "33814" {
    id 33814
    name "Filter Bitcrusher"
@@ -673,11 +703,20 @@ AudioClass {
       }
      }
     }
+    ConnectionsClass "con:14" {
+     id 14
+     links {
+      ConnectionClass "103222:65" {
+       id 103222
+       port 65
+      }
+     }
+    }
    }
    pi {
-    16382 0
+    32766 0
    }
-   ports 13
+   ports 14
   }
  }
  vars {
