@@ -92,9 +92,9 @@ AudioClass {
  filters {
   FilterClass "94006" {
    id 94006
-   name "Babel vowel band"
+   name "Babel speech band"
    version 5
-   tl -832 -1424
+   tl -832 -1568
    ins {
     ConnectionsClass "con:0" {
      id 0
@@ -114,15 +114,15 @@ AudioClass {
    }
    wetDry 0
    DSPObject BiquadDSPTypeClass dsp {
-    fc 390
+    fc 1650
     Q 0.8
    }
   }
   FilterClass "95030" {
    id 95030
-   name "Babel consonant rolloff"
+   name "Babel fast pitch modulation"
    version 5
-   tl -832 -1296
+   tl -832 -1440
    ins {
     ConnectionsClass "con:0" {
      id 0
@@ -141,16 +141,20 @@ AudioClass {
     1 0
    }
    wetDry 0
-   DSPObject BiquadDSPTypeClass dsp {
-    fc 470
-    Q 0.8
+   DSPObject FlangerDSPTypeClass dsp {
+    delayTime 9.8
+    feedback 0
+    frequency 8.7
+    depth 0.95
+    damping 3500
+    spread 0
    }
   }
   FilterClass "96054" {
    id 96054
-   name "Babel syllable smear"
+   name "Babel syllable overlap A"
    version 5
-   tl -832 -1168
+   tl -832 -1312
    ins {
     ConnectionsClass "con:0" {
      id 0
@@ -170,15 +174,82 @@ AudioClass {
    }
    wetDry 0
    DSPObject QuadDelayDSPTypeClass dsp {
-    delayTime1 61
-    delayTime2 103
-    delayTime3 149
-    delayTime4 191
+    delayTime1 22
+    delayTime2 86
+    delayTime3 157
+    delayTime4 249
     attenuationFactor 0.4
     dampingMin 0.1
     dampingMax 0.3
-    feedbackMin 0.1
-    feedbackMax 0.2
+    feedbackMin 0
+    feedbackMax 0
+   }
+  }
+  FilterClass "97078" {
+   id 97078
+   name "Babel slow pitch modulation"
+   version 5
+   tl -832 -1184
+   ins {
+    ConnectionsClass "con:0" {
+     id 0
+     links {
+      ConnectionClass "92173:4" {
+       id 92173
+       port 4
+      }
+     }
+    }
+   }
+   pi {
+    1 0
+   }
+   pu {
+    1 0
+   }
+   wetDry 0
+   DSPObject FlangerDSPTypeClass dsp {
+    delayTime 8.6
+    feedback 0
+    frequency 5.3
+    depth 0.95
+    damping 3500
+    spread 0
+   }
+  }
+  FilterClass "98102" {
+   id 98102
+   name "Babel syllable overlap B"
+   version 5
+   tl -832 -1056
+   ins {
+    ConnectionsClass "con:0" {
+     id 0
+     links {
+      ConnectionClass "92173:4" {
+       id 92173
+       port 4
+      }
+     }
+    }
+   }
+   pi {
+    1 0
+   }
+   pu {
+    1 0
+   }
+   wetDry 0
+   DSPObject QuadDelayDSPTypeClass dsp {
+    delayTime1 13
+    delayTime2 55
+    delayTime3 161
+    delayTime4 231
+    attenuationFactor 0.4
+    dampingMin 0.1
+    dampingMax 0.3
+    feedbackMin 0
+    feedbackMax 0
    }
   }
   FilterClass "33814" {
@@ -429,11 +500,29 @@ AudioClass {
       }
      }
     }
+    ConnectionsClass "con:8" {
+     id 8
+     links {
+      ConnectionClass "97078:65" {
+       id 97078
+       port 65
+      }
+     }
+    }
+    ConnectionsClass "con:9" {
+     id 9
+     links {
+      ConnectionClass "98102:65" {
+       id 98102
+       port 65
+      }
+     }
+    }
    }
    pi {
-    254 0
+    1022 0
    }
-   ports 7
+   ports 9
   }
  }
  vars {

@@ -30,8 +30,9 @@ child of each participating character prefab in your mission addon.
    Translators understand their entire list whichever language they speak.
 
 An unconfigured endpoint or unavailable speaker body leaves speech clear.
-The listener applies two low-pass filters and four delayed taps to unfamiliar
-speech before direct and radio playback. This approximates the effect described
+For unfamiliar speech, the listener alternates two pitch modulation stages
+with two four-tap delays. This overlaps fragments of consecutive syllables
+before direct and radio playback. It approximates the effect described
 in [ACRE2 Babel](https://acre2.idi-systems.com/wiki/user/feature-list) without
 sample reversal. It does not guarantee secrecy.
 
