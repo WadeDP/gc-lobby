@@ -4,6 +4,14 @@ enum GC_ELobbyPlayerState
 	PLAYING
 }
 
+class GC_ReceivedLobbyVoice
+{
+	int m_iSlot;
+	float m_fExpiry;
+	bool m_bLowered;
+	GC_LobbySpectatorBodyComponent m_Body;
+}
+
 class GC_LobbyPlayerControllerClass : SCR_PlayerControllerClass
 {
 }
@@ -90,7 +98,9 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	protected int m_iLobbyVoiceSlot = -1;
 	protected bool m_bLobbyVoiceHeld;
 	protected SCR_VoNComponent m_LobbyObservedVoice;
-	ref ScriptInvoker m_OnLobbyVoiceReset = new ScriptInvoker();
+	protected ref map<int, ref GC_ReceivedLobbyVoice> m_mReceivedVoices = new map<int, ref GC_ReceivedLobbyVoice>();
+	protected GC_LobbyManager m_VoiceMixManager;
+	protected bool m_bLobbyMixLowered;
 	protected SCR_VoNComponent m_LobbyObservedCapture;
 	ref ScriptInvoker<int, bool, bool> m_OnVoiceActivity = new ScriptInvoker<int, bool, bool>();
 	ref ScriptInvoker m_OnLobbyRadioChanged = new ScriptInvoker();
@@ -462,6 +472,9 @@ class GC_LobbyPlayerController : SCR_PlayerController
 			{
 				m_LobbyObservedVoice = SCR_VoNComponent.Cast(body.FindComponent(GC_SpectatorReceiveVoNComponent));
 				m_LobbyObservedCapture = SCR_VoNComponent.Cast(body.FindComponent(GC_SpectatorTransmitVoNComponent));
+				// Register the receiver variable before the first VoN packet.
+				if (m_LobbyObservedVoice)
+					AudioSystem.PlayEventInitialize("{D392A10030000021}Sounds/VON/von_spectator_receive.acp");
 			}
 		}
 		if (m_LobbyObservedVoice)
@@ -496,29 +509,134 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	//------------------------------------------------------------------------------------------------
 	void ResetLobbyVoiceGain()
 	{
-		m_OnLobbyVoiceReset.Invoke();
+		if (m_VoiceMixManager)
+			m_VoiceMixManager.m_OnPriorityVoiceChanged.Remove(RefreshLobbyVoiceMix);
+		m_VoiceMixManager = null;
+		GetGame().GetCallqueue().Remove(ExpireLobbyVoices);
+		foreach (GC_ReceivedLobbyVoice voice : m_mReceivedVoices)
+		{
+			if (voice.m_Body && voice.m_bLowered)
+				voice.m_Body.SetLobbyVoiceLowered(false);
+		}
+		m_mReceivedVoices.Clear();
+		SetLobbyMixLowered(false);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void SetLobbyMixLowered(bool lowered)
+	{
+		if (m_bLobbyMixLowered == lowered)
+			return;
+
+		float gain = 1;
+		if (lowered)
+			gain = 0.3;
+		if (AudioSystem.SetVariableByName("GC_LobbyRadioGain", gain, "{49CE1A7D3B74F5F3}Sounds/VON/GC_VAR_VON.conf"))
+			m_bLobbyMixLowered = lowered;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Only use receiver gain when every stream qualifies. Mixed speech needs
+	//! individual gains, and applying both would leave a voice at nine percent.
+	protected void RefreshLobbyVoiceMix()
+	{
+		if (!m_VoiceMixManager || !m_VoiceMixManager.AllowsPriorityVoice() || GetGame().GetPlayerController() != this
+			|| !GetControlledEntity() || !GetControlledEntity().FindComponent(GC_LobbySpectatorBodyComponent))
+		{
+			ResetLobbyVoiceGain();
+			return;
+		}
+
+		bool lowerAll = !m_mReceivedVoices.IsEmpty();
+		foreach (int playerId, GC_ReceivedLobbyVoice voice : m_mReceivedVoices)
+		{
+			voice.m_bLowered = m_VoiceMixManager.ShouldLowerLobbyVoice(playerId, GetPlayerId(), voice.m_iSlot);
+			if (!voice.m_bLowered)
+				lowerAll = false;
+		}
+
+		SetLobbyMixLowered(lowerAll);
+		foreach (GC_ReceivedLobbyVoice voice : m_mReceivedVoices)
+		{
+			if (voice.m_Body)
+				voice.m_Body.SetLobbyVoiceLowered(voice.m_bLowered && !m_bLobbyMixLowered);
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void ExpireLobbyVoices()
+	{
+		float now = GetGame().GetWorld().GetWorldTime();
+		for (int i = m_mReceivedVoices.Count() - 1; i >= 0; i--)
+		{
+			GC_ReceivedLobbyVoice voice = m_mReceivedVoices.GetElement(i);
+			if (voice.m_fExpiry > now)
+				continue;
+			if (voice.m_Body && voice.m_bLowered)
+				voice.m_Body.SetLobbyVoiceLowered(false);
+			m_mReceivedVoices.Remove(m_mReceivedVoices.GetKey(i));
+		}
+		if (m_mReceivedVoices.IsEmpty())
+			ResetLobbyVoiceGain();
+		else
+			RefreshLobbyVoiceMix();
 	}
 
 	//------------------------------------------------------------------------------------------------
 	protected void UpdateLobbyVoiceGain(int playerId, BaseTransceiver receiver)
 	{
 		GC_LobbyManager manager = GC_LobbyManager.GetManager();
-		if (!manager || !manager.AllowsPriorityVoice() || GetGame().GetPlayerController() != this)
-			return;
-		IEntity sender = GetGame().GetPlayerManager().GetPlayerControlledEntity(playerId);
-		if (!sender)
-			return;
-		GC_LobbySpectatorBodyComponent spectator = GC_LobbySpectatorBodyComponent.Cast(sender.FindComponent(GC_LobbySpectatorBodyComponent));
-		if (!spectator)
+		if (!manager || GetGame().GetPlayerController() != this)
 			return;
 
-		// OnReceive can report a different frequency from the tuned receiver.
+		IEntity sender = GetGame().GetPlayerManager().GetPlayerControlledEntity(playerId);
+		GC_LobbySpectatorBodyComponent body;
+		if (sender)
+			body = GC_LobbySpectatorBodyComponent.Cast(sender.FindComponent(GC_LobbySpectatorBodyComponent));
+
+		// Reassert clean playback on spectator packets, including after possession.
+		if (!manager.AllowsPriorityVoice())
+		{
+			if (body)
+				body.SetLobbyVoiceLowered(false);
+			return;
+		}
+
+		if (m_VoiceMixManager != manager)
+		{
+			ResetLobbyVoiceGain();
+			m_VoiceMixManager = manager;
+			manager.m_OnPriorityVoiceChanged.Insert(RefreshLobbyVoiceMix);
+			GetGame().GetCallqueue().CallLater(ExpireLobbyVoices, 100, true);
+		}
+
+		// The callback frequency may differ from the tuned receiver.
 		int slot = -1;
 		if (IsLobbyTransceiver(receiver, GC_LobbyRadio.CHAT))
 			slot = GC_LobbyRadio.CHAT;
 		else if (IsLobbyTransceiver(receiver, GC_LobbyRadio.FACTION))
 			slot = GC_LobbyRadio.FACTION;
-		spectator.ReceiveLobbyVoice(manager, playerId, slot);
+
+		GC_ReceivedLobbyVoice voice = m_mReceivedVoices.Get(playerId);
+		float expiry = GetGame().GetWorld().GetWorldTime() + 500;
+		if (voice && voice.m_Body == body && voice.m_iSlot == slot)
+		{
+			voice.m_fExpiry = expiry;
+			return;
+		}
+
+		if (!voice)
+		{
+			voice = new GC_ReceivedLobbyVoice();
+			m_mReceivedVoices.Set(playerId, voice);
+		}
+		else if (voice.m_Body && voice.m_Body != body)
+			voice.m_Body.SetLobbyVoiceLowered(false);
+
+		voice.m_Body = body;
+		voice.m_iSlot = slot;
+		voice.m_fExpiry = expiry;
+		RefreshLobbyVoiceMix();
 	}
 
 	//------------------------------------------------------------------------------------------------

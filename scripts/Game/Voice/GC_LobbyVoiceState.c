@@ -102,53 +102,41 @@ class GC_LobbyVoiceState
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Check the sender's incoming route independently of the listener's transmit key.
+	//! Every listener evaluates the same two receivers tuned by RefreshPlayerRadio.
 	bool ShouldLowerVoice(int playerId, int listenerId, int slot, GC_LobbyRoster roster)
 	{
 		if (m_mPriorityRooms.IsEmpty() || m_mPriorityRooms.Contains(playerId))
 			return false;
+
+		GC_VoiceChannelAssignment sender = Get(playerId);
 		GC_VoiceChannelAssignment listener = Get(listenerId);
-		if (!listener)
+		if (!sender || !listener || listener.IsDeafened())
 			return false;
 
-		Faction listenerFaction = roster.GetPlayerFaction(listenerId);
-		string room;
+		Faction faction;
 		if (slot == GC_LobbyRadio.FACTION)
 		{
-			if (!listenerFaction || roster.GetPlayerFaction(playerId) != listenerFaction)
-				return false;
-			room = "faction:" + listenerFaction.GetFactionKey();
-		}
-		else if (slot == GC_LobbyRadio.CHAT)
-		{
-			room = listener.GetRoomKey();
-			GC_VoiceChannelAssignment sender = Get(playerId);
-			if (!sender || sender.GetRoomKey() != room)
+			faction = roster.GetPlayerFaction(playerId);
+			if (!faction || roster.GetPlayerFaction(listenerId) != faction)
 				return false;
 		}
-		else
+		else if (slot != GC_LobbyRadio.CHAT || sender.GetRoomKey() != listener.GetRoomKey())
 			return false;
 
 		foreach (int speakerId, string activeRoom : m_mPriorityRooms)
 		{
-			// A priority speaker monitors their room and faction while using either key.
-			if (speakerId == listenerId && activeRoom != ADMIN_BROADCAST)
-				return true;
-			if (activeRoom != room)
+			if (activeRoom == ADMIN_BROADCAST)
 				continue;
-			if (slot == GC_LobbyRadio.FACTION)
-				return true;
-
-			// Global and admin-assigned rooms can mix factions. Only admin and
-			// manually granted priority can lower voices across faction lines.
 			GC_VoiceChannelAssignment priority = Get(speakerId);
-			if (!priority)
+			if (!priority || priority.IsDeafened())
 				continue;
-			if (priority.HasManualPriority() || SCR_Global.IsAdmin(speakerId))
-				return true;
 
-			Faction commandFaction = roster.GetPlayerFaction(speakerId);
-			if (commandFaction && listenerFaction == commandFaction && roster.GetPlayerFaction(playerId) == commandFaction)
+			if (slot == GC_LobbyRadio.FACTION)
+			{
+				if (roster.GetPlayerFaction(speakerId) == faction)
+					return true;
+			}
+			else if (priority.GetRoomKey() == sender.GetRoomKey())
 				return true;
 		}
 		return false;
