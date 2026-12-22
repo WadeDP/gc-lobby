@@ -457,6 +457,7 @@ class GC_LobbyPlayerController : SCR_PlayerController
 	//! Native capture/receive callbacks describe locally observed speech only.
 	protected void BindLobbyVoiceActivity(IEntity body)
 	{
+		GC_LobbyPlayerController.Cast(this).GC_ClearLanguageMix();
 		ResetLobbyVoiceGain();
 		if (m_LobbyObservedVoice)
 			m_LobbyObservedVoice.m_OnReceivedVON.Remove(OnLobbyVoiceReceived);
@@ -503,6 +504,8 @@ class GC_LobbyPlayerController : SCR_PlayerController
 			return;
 		if (GC_SpectatorReceiveVoNComponent.Cast(m_LobbyObservedVoice))
 			UpdateLobbyVoiceGain(playerId, receiver);
+		else if (!IsLobbyAdminTransceiver(receiver))
+			GC_LobbyPlayerController.Cast(this).GC_ReceiveLanguage(playerId);
 		m_OnVoiceActivity.Invoke(playerId, IsLobbyAdminTransceiver(receiver) && SCR_Global.IsAdmin(playerId), true);
 	}
 

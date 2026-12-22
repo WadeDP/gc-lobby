@@ -519,6 +519,13 @@ class GC_LobbyManager : SCR_BaseGameModeComponent
 	//! SCR_BaseGameMode.
 	override void OnGameStateChanged(SCR_EGameModeState state)
 	{
+		if (state != SCR_EGameModeState.GAME)
+		{
+			GC_LobbyPlayerController listener = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+			if (listener)
+				listener.GC_ClearLanguageMix();
+		}
+
 		if (!IsPriorityVoicePhase(state))
 			EndPriorityVoice();
 

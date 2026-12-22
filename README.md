@@ -12,6 +12,36 @@ ID/mount is `GlobalConflictsLobbyDev`; its addon GUID remains `6A115D5DFF7ED870`
 Existing resource GUIDs, profile paths, database schema, `Lobby2` tool argument
 keys and the `LOBBY2` compatibility define retain their existing contracts.
 
+## Babel voice prototype
+
+Babel is off on existing characters. To try it in a GC Lobby match, use a
+child of each participating character prefab in your mission addon.
+
+1. Add `GC_BabelComponent` to the character with its existing signals manager.
+   Set the existing `SCR_VoNComponent` Filename to
+   `{D392A10030000036}Sounds/VON/GC_Babel.acp`. Use the same setup for listeners
+   and speakers. Leave the shared character base and spectator prefab alone.
+2. In the Faction Manager, edit each faction's **GC Lobby** language list.
+   For example, give one faction English and another German. Use identical
+   spelling and case for languages shared by multiple factions.
+3. Leave the unit list empty to inherit. To make a translator, set the unit
+   list to English and German. It replaces the faction list. The first entry
+   is the default for a new body. Type `/language` in match chat to cycle.
+   Translators understand their entire list whichever language they speak.
+
+An unconfigured endpoint or unavailable speaker body leaves speech clear.
+The listener applies two low-pass filters and four delayed taps to unfamiliar
+speech before direct and radio playback. This approximates the effect described
+in [ACRE2 Babel](https://acre2.idi-systems.com/wiki/user/feature-list) without
+sample reversal. It does not guarantee secrecy.
+
+The prototype temporarily marks the remote character's local
+`IsInPlayerVehicle` audio signal at 0.001 or 0.999 because native VoN forwards
+only specific signals. It restores the endpoint after speech if the marker is
+still present. Verify vehicle transitions, overlapping direct and radio speech,
+first syllables, translator switches and distant radio reception with real peers
+before mission use. Do not stack another VoN Filename override on these units.
+
 ## AI drivers
 
 AI driving is off by default. Each supported ground vehicle or helicopter has

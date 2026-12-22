@@ -16,6 +16,9 @@ modded class SCR_ChatPanelManager
 	//! Native invokers persist across sessions. Keep mode-only commands local to this list.
 	void GC_CollectChatCommands(GC_ChatCompletion list, bool allowPrivateMessages)
 	{
+		GC_BabelComponent babel = GC_GetTranslator();
+		if (babel)
+			list.Add("language", "Switch language (" + babel.Spoken() + ")");
 		list.Add(GC_LOTTERY_COMMAND, "Enter lottery");
 		if (allowPrivateMessages)
 			list.Add(GC_ChatArguments.PM, "Private message");
@@ -47,8 +50,31 @@ modded class SCR_ChatPanelManager
 	}
 
 	//------------------------------------------------------------------------------------------------
+	protected GC_BabelComponent GC_GetTranslator()
+	{
+		GC_LobbyPlayerController local = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
+		if (!local)
+			return null;
+
+		GC_BabelComponent babel = local.GC_LocalBabel();
+		if (!babel)
+			return null;
+
+		if (babel.NextLanguage() == babel.Spoken())
+			return null;
+
+		return babel;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	override void Internal_OnChatCommand(SCR_ChatPanel panel, string command, string otherData)
 	{
+		if (command == "language" && GC_GetTranslator())
+		{
+			GC_LobbyPlayerController.Cast(GetGame().GetPlayerController()).GC_CycleLanguage();
+			return;
+		}
+
 		if (command == GC_ChatArguments.PM && GC_LobbyManager.GetManager())
 		{
 			GC_LobbyPlayerController sender = GC_LobbyPlayerController.Cast(GetGame().GetPlayerController());
