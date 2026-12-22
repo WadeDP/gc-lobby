@@ -53,14 +53,14 @@ Read all matching sections before acting and revisit the table when scope change
 | Conditions, timers, objectives or outcomes | [Mission logic](references/logic.md) |
 | Dependencies, download size or Workshop preview | [Mods](references/mods.md) |
 | Port or reconcile examples | [Sources and migration](references/sources.md) |
-| Save, register, test or deliver | [Verification](references/verification.md) |
+| Create or refresh mission headers, save, register, test or deliver | [Verification](references/verification.md) |
 | Change shared mods or submit a PR | [Submission](references/submission.md) |
 
 ## Delivery
 
 Follow relevant repo instructions. Use `burn0ut7/gc-lobby` on `main` for Lobby source, examples, authoring tools and tests. The addon still uses its Dev identity. Prefer existing capabilities, active source, resolved resources and live behavior when examples disagree.
 
-**Mandatory for new and updated missions.** Run GC **Create Mission Data** through the [parameterized Workbench workflow](references/verification.md#save-and-register) after the final changes. Verify the saved authored fields, roster and addon scan against the actual mission before delivery, push or PR. A hand-written snapshot or CLI scan alone never qualifies.
+**Last authoring step before delivery, push or PR.** For every new or updated mission, use the [Create Mission Data workflow](references/verification.md#save-and-register). Run `mission_data.py choices`, review the create or refresh request with `--dry-run`, then stage it, reload through Reforger MCP and run `finish`. Require native success and verify the saved fields, roster and addon scan against the final mission. Repeat after any mission change.
 
 For a build, deliver a saved playable mission. Check the result against the standards and applicable verification steps. Fix unexplained deviations in scope or flag them in a review. Retest changes and distinguish evidence from untested assumptions.
 

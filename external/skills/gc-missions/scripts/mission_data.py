@@ -11,13 +11,35 @@ import time
 import uuid
 from pathlib import Path
 
-from check_mission import check, identity, read, section, value
+from check_mission import check, identity, read, ref, section, value
 
 ROOT = Path.cwd().resolve()
 LOCAL = ROOT / "external/mission-data"
 PROFILE = ROOT.parent.parent / "profile"
 SCRIPT = PROFILE / "scripts/WorkbenchGame/GC_MissionDataJob.c"
 TEMPLATE = Path(__file__).with_name("GC_MissionDataJob.c.in")
+CATALOG = Path(__file__).resolve().parents[4] / "scripts/Game/Mission/GC_CatalogMissionMetadata.c"
+
+
+def choices():
+    """Read the form's display labels, including the generated decade range."""
+    source = CATALOG.read_text(encoding="utf-8-sig")
+    result = {}
+    for field, method in (("era", "Eras"), ("type", "MissionTypes"),
+                          ("objectives", "Objectives"), ("assets", "ForceComposition")):
+        body = source.partition(f"static ParamEnumArray {method}()")[2].partition("return choices;")[0]
+        labels = [label for label, code in re.findall(r'new ParamEnum\("([^"]+)",\s*"([^"]*)"', body)
+                  if code and code not in ("TEST", "BROKEN")]
+        if not labels:
+            raise ValueError(f"Cannot read {method} from {CATALOG}")
+        if field == "era":
+            years = re.search(r'int year = (\d+); year <= (\d+); year \+= (\d+)', body)
+            if not years:
+                raise ValueError(f"Cannot read decade range from {CATALOG}")
+            start, end, step = map(int, years.groups())
+            labels[:0] = [f"{year}s" for year in range(start, end + 1, step)]
+        result[field] = labels
+    return result
 
 
 def resource(path):
@@ -42,14 +64,22 @@ def fields(path):
 
 
 def validate(data):
+    missing = []
     for key in ("name", "author", "description", "era", "type", "objectives", "assets"):
         val = data[key]
         if not val or any(not text.strip() for text in ([val] if isinstance(val, str) else val)):
-            raise ValueError(f"Missing authored field: {key}")
+            missing.append(key)
+    if missing:
+        raise ValueError("Missing authored fields: " + ", ".join(missing))
     if not 1 <= data["minimum"] <= data["players"] <= 10000:
         raise ValueError("Check minimum and maximum players")
-    if data["type"].upper() in {"NOT SET", "TESTING", "TEST", "BROKEN"}:
-        raise ValueError("Choose the actual playable mission type")
+    for field, allowed in choices().items():
+        selected = data[field]
+        for label in selected if isinstance(selected, list) else [selected]:
+            if label not in allowed:
+                raise ValueError(f"Invalid {field} {label!r}. Choose from {allowed}")
+    if data["image"] and not ref(data["image"])[1].endswith(".edds"):
+        raise ValueError("Expected a GUID-qualified .edds preview")
 
 
 def stage(args):
@@ -70,7 +100,7 @@ def stage(args):
             raise ValueError("Expected the registered mission subscene .ent")
         world, header = resource(source), ""
         data = {k: v.strip() if isinstance(v, str) else v for k, v in vars(args).items()
-                if k not in ("mode", "source")}
+                if k not in ("mode", "source", "dry_run")}
         for k in ("assets", "objectives"):
             data[k] = sorted(set(data[k]))
         data.update(loading=data["image"], required=[])
@@ -85,10 +115,14 @@ def stage(args):
     validate(data)
     if not world.endswith(".ent"):
         raise ValueError("Expected a registered mission .ent")
+    request = dict(data, mode=mode, world=world, header=header, target=target)
+    if args.dry_run:
+        print(json.dumps(request, indent=2, ensure_ascii=False))
+        return
     if SCRIPT.exists():
         raise ValueError("A job is staged. Inspect its result before finishing or cancelling it.")
     job = uuid.uuid4().hex
-    request = dict(data, mode=mode, world=world, header=header, target=target, expires=int(time.time()) + 300)
+    request["expires"] = int(time.time()) + 300
     LOCAL.mkdir(parents=True, exist_ok=True)
     SCRIPT.parent.mkdir(parents=True, exist_ok=True)
     (LOCAL / (job + ".json")).write_text(json.dumps(request, ensure_ascii=False), encoding="utf-8")
@@ -145,7 +179,8 @@ def finish(cancel):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="mode", required=True)
-    create = actions.add_parser("create")
+    actions.add_parser("choices", help="list submission labels from GC Lobby as JSON")
+    create = actions.add_parser("create", help="stage a new header for a registered world")
     create.add_argument("source", type=Path, help="registered world .ent")
     for field in ("name", "author", "description", "era", "type"):
         create.add_argument("--" + field, required=True)
@@ -154,12 +189,20 @@ def main():
     for field in ("objective", "asset"):
         create.add_argument("--" + field, dest=field + "s", action="append", required=True)
     create.add_argument("--image", default="", help="GUID-qualified imported EDDS")
-    actions.add_parser("refresh").add_argument("source", type=Path, help="registered mission header .conf")
+    refresh = actions.add_parser("refresh", help="preserve authored fields and refresh metadata")
+    refresh.add_argument("source", type=Path, help="registered mission header .conf")
+    for action in (create, refresh):
+        action.add_argument("--dry-run", action="store_true", help="validate and print JSON without staging")
     actions.add_parser("finish")
     actions.add_parser("cancel", help="remove an unexecuted or failed job after checking Workbench")
     args = parser.parse_args()
+    if args.mode == "choices":
+        print(json.dumps(choices(), indent=2))
+        return
     if not (ROOT / "addon.gproj").is_file() or 'ID "GlobalConflictsMissionsDev"' not in (ROOT / "addon.gproj").read_text():
         parser.error("Run in the Workbench addons/gc-reforger-missions root")
+    if getattr(args, "dry_run", False):
+        return stage(args)
     if not PROFILE.is_dir() or subprocess.run(["git", "check-ignore", "-q", "external/mission-data/check"]).returncode:
         parser.error("Verify the Workbench profile and ignored Missions /external/ directory")
     if args.mode in ("finish", "cancel"):

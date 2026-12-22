@@ -69,6 +69,12 @@ unused offer, even before the window opens. Returning to the same role
 does not restore it. A new connection starts a new eligibility check.
 Session logs record JIP under slot events with the slot ID, mode and outcome.
 
+## Mission headers
+
+For Codex, Claude and other agents, follow the [GC Missions export workflow](external/skills/gc-missions/references/verification.md#save-and-register)
+as the last authoring step before a mission PR. The helper lists valid choices, previews the
+request and stages **GC → Create Mission Data** for Workbench. Submission uses the saved result.
+
 ## Mission images
 
 Use a **1920 × 1080 (16:9)** landscape image. In World Editor, open **GC → Create Mission Data**

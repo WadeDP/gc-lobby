@@ -4,21 +4,37 @@
 
 **GC → Create Mission Data is mandatory.** Use the script below with the correct mods and saved, registered Missions Dev child subscene active in World Editor edit mode. Check for pending unrelated edits first. The exporter saves the world. Look for an existing registered header referencing that world under both `Missions/` and `Configs/Missions/`.
 
-- **New** — Pass the readable title, credited author, short spoiler-free overview, viable minimum, real player capacity, era, mission type, objectives and force types available to players. Use labels from Lobby `GC_MissionCatalogChoices`. An optional imported EDDS supplies both loading and preview images. Compare with the briefing, actual roles, objectives and assets. Resolve unknowns before submission. Never ship placeholder counts, Testing, Broken or an unexamined Other.
+- **New** — Use the readable title, credited author folder spelling and a short spoiler-free overview. An optional imported 1920 × 1080 EDDS sets both loading and preview images.
 - **Existing** — Review and correct authored fields in place first, including scripted addon requirements. Use **Refresh metadata only** with the existing header. The dialog preloads the saved header for the active world. Refresh preserves authored data and resource identities. Never create another header to correct one.
 - **Confirm** — Require native success, then reopen the saved files. Match the exact world path and GUID in `World`, `.ent.meta` and generated `m_sWorld`. Verify `.conf.meta`, every authored choice, `m_iMinPlayers`, `m_iPlayerCount`, generated slots against the roster and verified runtime roots. Include the adjacent `.conf.catalog` for `m_bExternalCatalog 1`. Preserve compatibility fields. Run both checks below.
 - **Failure** — Inspect partial saves first. Registration or addon verification can fail after the world or header was written. Fix the cause and refresh the registered result. If still blocked, report the error and withhold delivery and submission. Never substitute copied metadata, fabricated receipts, scripted text generation or a standalone scanner.
 
 ### Parameterized export
 
-From the Workbench `addons/gc-reforger-missions` root, use **one** of these with verified values. Repeat `--objective` or `--asset` for additional choices. Supply `--image` only for a registered EDDS. No form clicking is needed.
+From the Workbench `addons/gc-reforger-missions` root, list the exact submission labels. Use the full strings, including punctuation, e.g. `"TVT - Team versus team"`. The helper reads Lobby's `GC_MissionCatalogChoices`.
 
 ```powershell
 $job = '../gc-lobby/external/skills/gc-missions/scripts/mission_data.py'
-python -B $job create $world --name $title --author $author --description $overview --players $capacity --minimum $minimum --era $era --type $type --objective $objective --asset $asset
-# OR, for the existing registered header
-python -B $job refresh $header
+python -B $job choices
 ```
+
+| Field | Evidence to use |
+| --- | --- |
+| Players / minimum | Simultaneously playable roles across sides at full attendance and the smallest viable lineup. Account for mutually exclusive variants, required crews and balance. Exclude AI-only roles and spectators. |
+| Era | Decade of the scenario date in the briefing. Use Other only for a setting outside the listed decades. |
+| Type | CO-OP for players against AI, TVT for opposing player teams, COTVT when both forms of play are central. Incidental AI alone doesn't make TVT hybrid. Reserve Training and LOL for deliberate drills and non-serious missions. |
+| Objectives | Match briefing tasks to win conditions. Use Attack & Defend for opposing sides contesting a defended objective, Assault for taking a position, Defense for holding it. Include distinct tasks such as rescuing hostages only when actually assigned. |
+| Assets | Classify player forces across all sides. Use Motorized for cars/trucks, Mechanized for APCs/IFVs, Armored for tanks, Airborne for parachute or crewed air operations and Artillery for mortars or guns. Exclude scenery, enemy AI equipment and inaccessible vehicles. |
+
+Resolve uncertain choices with the mission author. Preview **one** request using repository-relative paths. Repeat `--objective` and `--asset` for multiple selections. Add `--image "{GUID}path.edds"` only for a registered preview.
+
+```powershell
+python -B $job create $world --name $title --author $author --description $overview --players $capacity --minimum $minimum --era $era --type $type --objective $objective --asset $asset --dry-run
+# OR, for the existing registered header
+python -B $job refresh $header --dry-run
+```
+
+Compare the JSON world, target and fields with the mission. For creation, search existing headers for the world GUID even if the title differs. Switch to refresh if a header already references it. Correct any missing legacy fields in the registered header before refresh. The preview checks local inputs only. Once satisfied, rerun the same command **without `--dry-run`** to stage it.
 
 Staging writes the request under ignored `external/mission-data/` and a temporary Workbench profile script. Verify the active project and world first. Within five minutes call Reforger MCP `workbench_reload_scripts` once and poll to completion. Reload stops Play. The script runs the same `GC_CreateMissionHeaderPlugin.SaveMissionData` as the form, guarded by exact resource identity. Run `python -B $job finish` after its native result arrives. This verifies saved fields and removes the temporary script. If the result is missing or still running, inspect Workbench, logs and files before retrying. Only use `cancel` to clean up an abandoned job after resolving its state.
 
