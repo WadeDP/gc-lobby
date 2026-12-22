@@ -25,6 +25,10 @@ Before planning edits, assign each change to the mod that owns the affected beha
 
 **Never mod or override an existing prefab in GC Missions.** For a mission-specific variant, inherit from or duplicate the source into a new resource with its own path and GUID. Reference the variant from the mission. Verify the source stays unchanged and still resolves for other consumers.
 
+**Mission input exception.** Reuse existing actions, player bindings and control hints first. For handheld gadgets, check `GadgetActivate` and `GadgetCancel` before assigning mouse buttons. If a mission needs an additional binding, including for a third-party feature, use the single addon-level `Configs/System/chimeraInputCommon.conf` in GC Missions. Reuse equivalent actions across missions. Never create per-mission input config overrides.
+
+Activate controls only for the relevant mission and interaction. Release listeners on exit and verify normal controls and hints in other missions. This exception covers input configuration only. Pack-wide remaps and third-party behavior changes still belong in Core.
+
 **If no scope fits, propose a separate custom mod.** Explain why it is needed, any viable in-scope alternative, who must download and load it separately, and what it means for server setup, distribution, updates and maintenance. Always wait for explicit user confirmation of the custom mod and those implications before creating it or making the mission depend on it. A feature request alone is insufficient. Continue independent in-scope work while waiting.
 
 ## Creator folders
