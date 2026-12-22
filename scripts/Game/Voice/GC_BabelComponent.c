@@ -20,6 +20,10 @@ class GC_BabelComponent : ScriptComponent
 	protected static const float ON_FOOT = 0.001;
 	protected static const float IN_VEHICLE = 0.999;
 
+	// OnReceive marks packet arrival, not playback completion. Keep the wet path
+	// through GC_Babel.acp's 293 + 239 + 323 ms taps, modulation and buffering.
+	protected static const int PLAYBACK_TAIL_MS = 1400;
+
 	//------------------------------------------------------------------------------------------------
 	static GC_BabelComponent Find(IEntity body)
 	{
@@ -159,9 +163,9 @@ class GC_BabelComponent : ScriptComponent
 			return;
 
 		signals.SetSignalValue(m_iSignal, m_fMarker);
-		m_fReleaseAt = GetGame().GetWorld().GetWorldTime() + 300;
+		m_fReleaseAt = GetGame().GetWorld().GetWorldTime() + PLAYBACK_TAIL_MS;
 		if (!pending)
-			GetGame().GetCallqueue().CallLater(ExpireMarker, 300);
+			GetGame().GetCallqueue().CallLater(ExpireMarker, PLAYBACK_TAIL_MS);
 	}
 
 	//------------------------------------------------------------------------------------------------
