@@ -34,7 +34,7 @@ class GC_AreaControlCondition : GC_ConditionBase
 	[Attribute("0", UIWidgets.ComboBox, "Standard allows a takeover while the previous side loses progress. Tug of War requires clearing that progress first. Ties and empty areas freeze progress.", enums: {ParamEnum("Standard", "0"), ParamEnum("Tug of War", "1")})]
 	GC_EAreaControlMode m_eCaptureMode;
 
-	[Attribute("30", UIWidgets.EditBox, "Seconds to capture or lose control. Zero means instant capture.", "0 86400")]
+	[Attribute("30", UIWidgets.EditBox, "Seconds to capture. Neutralization removes progress five times as fast. Zero means instant capture.", "0 86400")]
 	float m_fCaptureSeconds;
 
 	[Attribute("0", UIWidgets.CheckBox, "Keep control with the first faction to complete capture.")]

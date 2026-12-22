@@ -665,7 +665,7 @@ class GC_MissionAreaTracker
 					if (tied || waiting)
 						capture.Pause(m_fSampleTime);
 					else
-						status = capture.Sample(check.m_Capture, answer, m_fSampleTime);
+						status = capture.Sample(check.m_Capture, answer, m_fSampleTime, check.IsCaptureReversed());
 					if (row)
 					{
 						row.m_bLeftEnd = objective && objective.UsesLeftEnd(check);
@@ -673,7 +673,7 @@ class GC_MissionAreaTracker
 					}
 					if (status >= 0 && messages && check.m_Capture.m_Messages)
 					{
-						bool reversed = (check.m_bLocalFactionShare && check.m_bShareAtMost) || check.m_bAreaProportionAtMost;
+						bool reversed = check.IsCaptureReversed();
 						GC_RuleAction message = check.m_Capture.m_Messages.BuildMessage(status, check.m_aAreaFactions, reversed);
 						if (message)
 							messages.Insert(message);

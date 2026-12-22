@@ -10,7 +10,7 @@ enum GC_ECaptureAudience
 [BaseContainerProps(), BaseContainerCustomStringTitleField("Capture")]
 class GC_AreaCaptureOptions
 {
-	[Attribute("0", UIWidgets.EditBox, "Seconds of a changed area requirement needed to capture or lose the area. Zero changes instantly.", "0 86400")]
+	[Attribute("0", UIWidgets.EditBox, "Seconds to capture. Neutralization removes progress five times as fast. Zero changes instantly.", "0 86400")]
 	float m_fSeconds;
 	[Attribute("1", UIWidgets.EditBox, "Seconds between capture checks, in whole seconds. Uses the existing area sampler. No catch-up ticks are invented after a delayed server update.", "1 3600 1")]
 	int m_iCheckInterval;
@@ -56,6 +56,8 @@ class GC_AreaCaptureOptions
 //! One condition's capture memory; native factions and entities remain owned by the game.
 class GC_AreaCaptureState
 {
+	protected static const float NEUTRALIZATION_RATE = 5.0;
+
 	protected bool m_bInitialized;
 	protected bool m_bCaptured;
 	protected bool m_bStopped;
@@ -92,7 +94,7 @@ class GC_AreaCaptureState
 
 	//------------------------------------------------------------------------------------------------
 	//! Returns a changed message status, or -1. No UI, callbacks or clock reads.
-	int Sample(GC_AreaCaptureOptions options, bool requirement, float now)
+	int Sample(GC_AreaCaptureOptions options, bool requirement, float now, bool reversed = false)
 	{
 		if (!options || !options.IsValid() || now < m_fLastCheck || m_bStopped)
 			return -1;
@@ -116,6 +118,9 @@ class GC_AreaCaptureState
 		if (!options.m_bUseElapsedTime)
 			delta = Math.Min(delta, options.m_iCheckInterval);
 		m_fLastCheck = now;
+		// Keep progress in capture seconds for both partial rollback and loss of control.
+		if (requirement == reversed)
+			delta *= NEUTRALIZATION_RATE;
 		int direction;
 		if (m_bCaptured)
 			direction = 3;

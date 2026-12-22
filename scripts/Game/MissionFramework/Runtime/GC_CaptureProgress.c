@@ -23,7 +23,7 @@ class GC_CaptureProgress
 		m_Area = area;
 		m_Options = check.m_Capture;
 		m_Teams = check.m_ControlTeams;
-		m_bReverse = (check.m_bLocalFactionShare && check.m_bShareAtMost) || check.m_bAreaProportionAtMost;
+		m_bReverse = check.IsCaptureReversed();
 		m_sTitle = check.m_sAreaName;
 		GC_CaptureMessages messages = m_Options.m_Messages;
 		if (messages && !messages.m_sLocation.IsEmpty() && messages.m_sLocation != "the objective")

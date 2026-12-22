@@ -93,6 +93,12 @@ class GC_RuleCondition
 	string m_sInteractionEntity;
 
 	//------------------------------------------------------------------------------------------------
+	bool IsCaptureReversed()
+	{
+		return (m_bLocalFactionShare && m_bShareAtMost) || m_bAreaProportionAtMost;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	//! Validate before inversion, so malformed data can never become a passing check.
 	bool IsValid(int depth = 0)
 	{

@@ -60,7 +60,8 @@ needs more people inside than all other counted factions combined. A tie
 or empty area holds progress. Set **Who** and **Ignored Factions** under
 Advanced to change the population.
 
-Use the same area and **Capture Seconds** to compare the two timing modes.
+In both modes, neutralization removes five seconds of capture progress per
+second, including partial captures. Checks run once per second.
 
 - **A. Independent** is the existing default. Each condition keeps its timer.
   When an opponent advances, one side can gain progress while the other loses
@@ -68,7 +69,8 @@ Use the same area and **Capture Seconds** to compare the two timing modes.
 - **B. Tug of War** applies to the whole area when enabled on any of its Area
   Control conditions. Only one faction can have progress. A challenger first
   pushes the current side to neutral, then starts capturing from the center.
-  With 30 seconds per side, a full takeover takes 60 seconds. Zero is instant.
+  With 30 seconds per side, a full takeover takes 6 seconds to neutralize
+  and 30 seconds to capture. Zero is instant.
   A majority must belong to a configured side to move the bar. Otherwise
   progress holds. All participating conditions must use the same population
   filters and one duration per faction. Incompatible settings log an error
