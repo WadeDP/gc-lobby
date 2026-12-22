@@ -744,7 +744,7 @@ class GC_SpectatorGroupEditableEntityUIComponent : SCR_GroupEditableEntityUIComp
 //! allocated while the entity is inside the spectator overlay's draw distance.
 class GC_SpectatorEditableEntityMarker
 {
-	protected static const float DEAD_CHARACTER_MAX_DISTANCE = 200.0;
+	protected static const float DEAD_CHARACTER_MAX_DISTANCE = 1000.0;
 	protected static const float VIEWPORT_ACTIVATION_MARGIN = 160.0;
 	protected static const float OUTLINE_DISTANCE = 500.0;
 	protected static const float VIEWPORT_DEACTIVATION_MARGIN = 240.0;
