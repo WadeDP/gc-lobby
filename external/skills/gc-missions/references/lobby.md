@@ -21,6 +21,8 @@ Use closed polygons from `Prefabs/Logic/Mission/`. Inspect the relevant componen
 
 ## Standard GC briefings
 
+**The category title is the main heading for every briefing tab.** Set it once in `m_sTitle`. Start `m_sContent` directly with the briefing text. Never repeat the title in the body or add a second main heading, even with different wording or formatting. For example, when the title is `Mission`, begin with “Defend Brussels Farm for 40 minutes.”
+
 Use the page names and relative order from `worlds/TemplateMission/TemplateMission_GC_Settings.et` in Missions. **Include only pages that give the player useful information.** Start with a public Summary and a Mission for each playable side. Add known enemy and friendly forces where relevant. Omit any other page that would repeat those facts, explain the interface or reveal a surprise.
 
 | Order | Page title | What belongs here |
@@ -37,7 +39,7 @@ Use the page names and relative order from `worlds/TemplateMission/TemplateMissi
 
 Read the win and loss conditions first. Describe the action players need to take, keeping implementation details in author notes. Distinguish what actually starts capture from what merely makes it likely. Verify deadlines against the match clock without publishing an event schedule.
 
-Use plain sentences by default. Avoid headings inside short pages. For longer entries, use a heading or bullets only to separate distinct topics. Ask of each sentence “What would a player do differently knowing this?” Cut repetition, obvious map or HUD details and anything players should discover through play. Keep deliberate surprises intact even on faction pages.
+Use plain sentences by default. Keep short pages free of subheadings. On longer pages, use subheadings or bullets only to separate distinct topics. Ask of each sentence “What would a player do differently knowing this?” Cut repetition, obvious map or HUD details and anything players should discover through play. Keep deliberate surprises intact even on faction pages.
 
 For example, Brussels Farm uses one public page and three faction pages. The labels below are page titles, never repeated in the body.
 
@@ -59,7 +61,7 @@ Check `scripts/Game/Briefing/GC_Briefing.c`. `DEFAULT` without keys includes eve
 - Default to plain text. Keep the task and friendly composition readable without a link. If a map link is useful, use the exact entity name and put the interactive text inside a single plain paragraph, for example `<p>Meet at the <marker name="RelayPoint">relay</marker>.</p>`. Escape quotes in serialized resources. A bare marker outside `<p>…</p>` can replace the entire page with “Invalid GC Lobby briefing interaction tag.” Check `scripts/Game/UI/Briefing/GC_BriefingInteractiveRenderer.c` when troubleshooting.
 - Use `MapMarker.et` with `GC_BriefingMarkerComponent`. Check imageset quad, label, rotation, color and size. For private intel set `m_bRestrictToListedFactions`, `m_aFactionKeys`, `m_bHideWithoutFaction` and phase gating. `GC_MapMarkerVisibilityAction` updates named markers while respecting phase rules.
 - Reuse the current project, world and Play session for briefing checks. Compare the visible tabs and text with the saved orders, content and audience. For stale pages, check the loaded addon, inherited pages and runtime updates first. Preserve unsaved work and refresh in place. Reopen the affected world or restart Play only if required to load the changes.
-- Select each visible page and inspect its rendered body. Exercise links, check logs for interaction errors and confirm no briefing reveals event times, barrage placement or other surprises. Check unassigned, faction, spectator and late-join views as relevant. State any missing live coverage.
+- Select each visible page and verify that the category title appears once and the body begins with useful information. Exercise links, check logs for interaction errors and confirm no briefing reveals event times, barrage placement or other surprises. Check unassigned, faction, spectator and late-join views as relevant. State any missing live coverage.
 
 ## Examples to consult
 
