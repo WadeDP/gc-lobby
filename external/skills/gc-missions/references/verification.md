@@ -68,7 +68,7 @@ Start with the [script and prefab inventory](submission.md#script-and-prefab-rev
 
 **Required before mission submission or PR creation.** After Create Mission Data and the saved-file checks, test the exact candidate locally through Workbench's Dedicated Server Tool. Use Reforger MCP directly for verification. Keep GC Tools submission separate from Workbench.
 
-1. Verify the target world, matching mission header, runtime addons and build. Start the dedicated server and connect at least one player. Confirm the connection on the server.
+1. Verify the target world, matching mission header, runtime addons and build. Start the dedicated server and connect at least one player. Confirm the connection on the server. Slots start locked by default (`m_bSlotsStartLocked`) and a local test server has no admin. Assign the slot and advance the phases with a temporary test script outside the release files, and remove it afterwards.
 2. Claim a real playable role and advance normally through Lobby and Briefing. Confirm the server reaches `GAME` and the client controls the intended character at the correct spawn. Check that play can begin under the intended setup rules. Inspect fresh server and client logs for blocking errors.
 3. Record the tested revision or exact saved changes, world/header, build, addon set, role, server phase and client observations. Include a short log excerpt or timestamp supporting the pass. A running process, editor Play, Peer Tool alone, a loading screen or reaching Briefing is insufficient.
 
